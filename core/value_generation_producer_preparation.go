@@ -281,7 +281,7 @@ func (s *StateSession) prepareGeneratedProducerExchange(ctx context.Context, per
 		}
 		return nil, refused(InvalidRelation)
 	}
-	p := &generatedPreparation{reservation: permit.prior.reservation, operation: &cryptoOperation{observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance,
+	p := &generatedPreparation{reservation: permit.prior.reservation, operation: &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance,
 		authority: s.admission.recipient, context: q.Context, deadline: permit.deadline, bindings: bindings, sourceCount: 1 + currentOpens}}
 	p.attempt = a.record.AttemptID
 	p.managedProducer = a.expected.Template.SemanticLifecycleMode() == contract.GeneratorLifecycleManaged
@@ -298,7 +298,7 @@ func (s *StateSession) prepareGeneratedProducerExchange(ctx context.Context, per
 			p.operation.sourceCount++
 		}
 	}
-	p.operation.qualificationCounts = s.generatedQualificationCounts(bindings)
+	p.operation.qualificationCounts = s.generatedQualificationCounts(bindings, cryptoPublicReadLimit(permit.crypto, s.admission.store.Contracts.KMS))
 	reply, res := p.exchange(ctx, contract.CryptoCompare, body)
 	if res.Outcome != 0 {
 		return nil, res

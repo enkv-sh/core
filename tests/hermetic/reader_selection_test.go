@@ -266,6 +266,13 @@ func TestReaderReadFailuresKeepExactSafeReasons(t *testing.T) {
 				}
 				d.DomainID = e.expectedDomain
 				d.NormalSigning.Binding.Domain = e.expectedDomain
+				configuration := env.Store.(contract.StoreConfigurationSource).StoreConfiguration()
+				configuration.DomainID = e.expectedDomain
+				storeID, err := contract.StoreConfigurationID(configuration)
+				if err != nil {
+					t.Fatal("independent domain Store configuration refused", err)
+				}
+				d.StoreID, d.NormalSigning.Binding.Store = storeID, storeID
 				encoded, err := contract.EncodeGenesisDescriptorCore(d)
 				if err != nil {
 					t.Fatal(err)
@@ -276,6 +283,7 @@ func TestReaderReadFailuresKeepExactSafeReasons(t *testing.T) {
 				otherEnv := env
 				otherEnv.Domain = expected
 				e, _, _ = readerEngineWithPublicBasisFixture(t, otherEnv, f.session, basis)
+				e.expectedStore.Identity = storeID
 				want = contract.ReasonDomainBasisInvalid
 			case "root":
 				candidate.root.Body = append([]byte(nil), candidate.root.Body...)

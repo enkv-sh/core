@@ -2,6 +2,7 @@ package compositionaws
 
 import (
 	"context"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"time"
 
 	"enkv.sh/core"
@@ -105,7 +106,7 @@ func newMaterializationCustody(ctx context.Context, c MaterializationConfig, bas
 		if entry.Entry.ConfidentialityClass != contract.Secret {
 			continue
 		}
-		key, ok := contract.ParseAWSKeySelector(binding.KeySelector, false)
+		key, ok := awskeyselector.Parse(binding.KeySelector, false)
 		if !ok {
 			return nil, invalid
 		}

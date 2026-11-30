@@ -16,6 +16,7 @@ type generatedRegistryAdmission struct {
 	refs             []contract.Ref
 	before           contract.MutationReceiptWindows
 	public           map[contract.ID]PublicKeyQualifier
+	profiles         map[contract.ID]contract.KeyQualificationProfile
 	changed          bool
 }
 
@@ -221,8 +222,9 @@ func (a *generatedAdmission) qualifyGeneratedRecipients(ctx context.Context, out
 			return contract.CryptoCancelled
 		}
 		binding := a.bindings[applyBindingIndex(a.bindings, row.RecipientID)]
+		profile := a.registry.profiles[row.RecipientID]
 		result := route.Qualify(ctx, binding.Binding)
-		expected := contract.PublicKeyQualificationUseCount(binding.Binding.Provider)
+		expected := profile.PublicReadLimit
 		if expected == 0 || !appendKeyUses(out, binding, contract.KeyUsePublicKeyRead, result.Uses, uint64(expected)) {
 			return contract.CryptoResponseUnknown
 		}
@@ -232,7 +234,7 @@ func (a *generatedAdmission) qualifyGeneratedRecipients(ctx context.Context, out
 		if result.Status != KeyOK {
 			return keyResultCode(result.Status)
 		}
-		if result.Uses != (KeyUses{Completed: expected}) {
+		if !qualificationComplete(binding.Binding, profile, result) {
 			return contract.CryptoResponseUnknown
 		}
 	}

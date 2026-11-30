@@ -374,7 +374,15 @@ func productionPackages(command goEnvironmentCommand, ctx context.Context, root,
 	if directory != "crypto" && directory != "core" {
 		return []string{"./..."}, nil
 	}
-	body, err := command(ctx, root, directory, nil, append(compilerBuildFlags([]string{"list", "-mod=readonly", "-find", "-json=ImportPath"}, raceEnabled(ctx)), "./...")...)
+	flags := []string{"list", "-mod=readonly", "-find", "-json=ImportPath"}
+	if input := moduleTestModfile(root, directory); input != "" {
+		if _, err := os.Stat(input); err == nil {
+			flags = append(flags, "-modfile="+input)
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
+	}
+	body, err := command(ctx, root, directory, nil, append(compilerBuildFlags(flags, raceEnabled(ctx)), "./...")...)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +393,7 @@ func productionPackages(command goEnvironmentCommand, ctx context.Context, root,
 	var roots []string
 	for _, p := range packages {
 		testRoot := directory == "crypto" && withinModule(p.ImportPath, modulePrefix+"crypto/testsupport") ||
-			directory == "core" && p.ImportPath == modulePrefix+"core/testsupport/nativeprocess"
+			directory == "core" && (p.ImportPath == modulePrefix+"core/testsupport/nativeprocess" || p.ImportPath == modulePrefix+"core/testsupport/qualifiedcell")
 		if !testRoot {
 			roots = append(roots, p.ImportPath)
 		}
@@ -474,7 +482,7 @@ func sourcePath(root, logical string) (string, error) {
 	if logical == "" {
 		return records.SafePath(root, ".")
 	}
-	for _, source := range moduleSources {
+	for _, source := range sourceOwners() {
 		if logical == source.Selector || strings.HasPrefix(logical, source.Selector+"/") {
 			owner, err := moduleSourceDirectory(root, source)
 			if err != nil {
@@ -490,7 +498,7 @@ func sourcePath(root, logical string) (string, error) {
 }
 
 func sourceLabel(root, physical string) (string, error) {
-	for _, source := range moduleSources {
+	for _, source := range sourceOwners() {
 		owner, err := moduleSourceDirectory(root, source)
 		if err != nil {
 			return "", err

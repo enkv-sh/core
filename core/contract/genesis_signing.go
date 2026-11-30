@@ -20,12 +20,14 @@ type SigningQualificationResult struct {
 	Provider             Family
 	Qualified            uint8
 	Reason               Reason
+	Usage                *TrustUsageRecord
 }
 
 // QualifyingTrust can qualify an exact configured public signing route and its profile.
 // Qualification does not establish candidate readiness or selection.
 type QualifyingTrust interface {
-	Trust
+	ScopedTrust
+	ScopedSigningQualifier
 	QualifySigningBinding(context.Context, PublicSigningBinding) SigningQualificationResult
 }
 

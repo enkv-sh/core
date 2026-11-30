@@ -154,7 +154,7 @@ func TestAcceptedGeneratedMutationIgnoresUnpreparedProposal(t *testing.T) {
 						store.descriptor = i.ExpectedStore
 						trust = &configurationObservationTrust{id: i.ExpectedControl.NormalSigning.Binding.Trust, family: i.ExpectedControl.Provider}
 						i.Store, i.Trust = store, trust
-						i.ConfigurationValidator = core.NewPublicConfigurationValidator(nil)
+						i.ConfigurationValidator = core.NewPublicConfigurationValidator(publicProviderSelection, nil)
 						i.CloseInstalled = func() { closes++ }
 						i.AdmitCustody = func(context.Context, contract.CryptoCompareRequest, contract.ControlCore, []contract.RecipientRecord, []contract.MembershipRow, contract.DescriptorVector, *contract.GeneratedSupportTransition, contract.ID, contract.MutationReceiptWindows, uint8, time.Time) (*core.InstalledApplyCustody, error) {
 							private++
@@ -210,7 +210,7 @@ func TestContinuedApplyPublicationIgnoresUnpreparedProposal(t *testing.T) {
 					store.descriptor = i.ExpectedStore
 					trust = &configurationObservationTrust{id: i.ExpectedControl.NormalSigning.Binding.Trust, family: i.ExpectedControl.Provider}
 					i.Store, i.Trust = store, trust
-					i.ConfigurationValidator = core.NewPublicConfigurationValidator(nil)
+					i.ConfigurationValidator = core.NewPublicConfigurationValidator(publicProviderSelection, nil)
 					i.CloseInstalled = func() { closes++ }
 					i.AdmitCustody = func(context.Context, contract.CryptoCompareRequest, contract.ControlCore, []contract.RecipientRecord, []contract.MembershipRow, contract.DescriptorVector, *contract.GeneratedSupportTransition, contract.ID, contract.MutationReceiptWindows, uint8, time.Time) (*core.InstalledApplyCustody, error) {
 						private++

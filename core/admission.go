@@ -17,6 +17,7 @@ type OpenContext struct{ admission *openAdmission }
 type openAdmission struct {
 	domain, trust, interpretation, recipient, composition contract.ID
 	outputInterpreter                                     PublicOutputInterpreter
+	outputContinuity                                      PublicOutputContinuityQualifier
 	publicationNamespaces                                 []publicationNamespace
 	publicationPremise                                    func(contract.ID, contract.OutputTarget) (contract.ID, error)
 	endWorkInvocation                                     contract.ID
@@ -32,7 +33,7 @@ type openAdmission struct {
 }
 
 func (a openAdmission) valid(store contract.Store) bool {
-	if store == nil || !a.store.Valid() || a.store != store.Descriptor() || a.domain.IsZero() || a.trust.IsZero() || a.interpretation != contract.InterpretationID() || a.recipient.IsZero() || a.composition.IsZero() || a.controlIncarnation.IsZero() || a.epoch == 0 || !time.Now().Before(a.expires) {
+	if store == nil || !a.store.Valid() || a.store != store.Descriptor() || a.domain.IsZero() || a.trust.IsZero() || a.interpretation != a.store.Contracts.InterpretationID() || a.recipient.IsZero() || a.composition.IsZero() || a.controlIncarnation.IsZero() || a.epoch == 0 || !time.Now().Before(a.expires) {
 		return false
 	}
 	_, ok := a.currentControl()
@@ -56,7 +57,7 @@ func (a openAdmission) domainBasis() (contract.GenesisDescriptorCore, bool) {
 	if err != nil {
 		return contract.GenesisDescriptorCore{}, false
 	}
-	return d, d.DomainID == a.domain && d.Provider == a.store.Family && d.StoreID == a.store.Identity && d.CoordinateID == a.store.Coordinate && d.NonBodyID == a.store.NonBody && d.TrustID == a.trust && d.InterpretationID == a.interpretation && d.TrustInterpretationID == contract.TrustInterpretationID() && d.CryptoSupportID == contract.CryptoSupportID() && d.CompatibilityID == contract.CompatibilityID() && d.AuthorityRecipientID == a.recipient && d.NormalSigning.Binding == binding(a)
+	return d, d.DomainID == a.domain && d.Provider == a.store.Family && d.StoreID == a.store.Identity && d.CoordinateID == a.store.Coordinate && d.NonBodyID == a.store.NonBody && d.TrustID == a.trust && d.InterpretationID == a.interpretation && d.TrustInterpretationID == a.store.Contracts.TrustInterpretationID() && d.CryptoSupportID == a.store.Contracts.CryptoSupportID() && d.CompatibilityID == contract.CompatibilityID() && d.AuthorityRecipientID == a.recipient && d.NormalSigning.Binding == binding(a)
 }
 func publicKey(der []byte) (*ecdsa.PublicKey, bool) {
 	if len(der) == 0 || len(der) > contract.MaxPublicKey {

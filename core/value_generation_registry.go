@@ -296,11 +296,11 @@ func generatedRegistryChangedSubjects(before, after *StateSession) ([]contract.C
 	return out, nil
 }
 
-func (s *StateSession) generatedQualificationCounts(bindings []contract.BindingTableRow) map[contract.ID]uint32 {
+func (s *StateSession) generatedQualificationCounts(bindings []contract.BindingTableRow, limit uint32) map[contract.ID]uint32 {
 	counts := make(map[contract.ID]uint32)
 	for _, row := range bindings {
 		if row.SubjectKind == contract.OrdinaryWrapSubject && s.recipientRecord(row.SubjectID) == nil {
-			counts[row.Binding.BindingID] = contract.PublicKeyQualificationUseCount(row.Binding.Provider)
+			counts[row.Binding.BindingID] = limit
 		}
 	}
 	return counts

@@ -171,6 +171,17 @@ func (s packagedSequenceTrust) Sign(ctx context.Context, request contract.SignRe
 	return s.QualifyingTrust.Sign(ctx, request)
 }
 
+func (s packagedSequenceTrust) SignScoped(ctx context.Context, request contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	s.observation.mu.Lock()
+	if len(s.observation.signs) == cap(s.observation.signs) {
+		s.observation.mu.Unlock()
+		s.observation.t.Fatal("controlled Trust observation exceeded its fixed capacity")
+	}
+	s.observation.signs = append(s.observation.signs, packagedSequenceSign{Purpose: request.Purpose(), Digest: request.Digest(), Writes: len(s.observation.writes)})
+	s.observation.mu.Unlock()
+	return s.QualifyingTrust.SignScoped(ctx, request, binding, scope)
+}
+
 func packagedSequenceProcess(t testing.TB, origin, label string) *generatedProcessFixture {
 	t.Helper()
 	artifact := filepath.Join(t.TempDir(), "generator-"+label)

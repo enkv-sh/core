@@ -880,7 +880,7 @@ func continuationTestReplaceCheckpointBinding(t *testing.T, s *StateSession) *St
 	if err != nil {
 		t.Fatal("checkpoint replacement successor binding", err)
 	}
-	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: s.root.Domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: peer.RecipientID}, Before: before, Successor: successor}
+	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: s.admission.store.Contracts.CryptoSupportID(), DomainID: s.root.Domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: peer.RecipientID}, Before: before, Successor: successor}
 	if err := s.replacementIntentValid(t.Context(), intent); err != nil {
 		t.Fatal("checkpoint peer replacement admission", err)
 	}

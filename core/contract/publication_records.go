@@ -7,11 +7,13 @@ import (
 )
 
 const (
-	MaxPublicationCoordinateRecordBytes = 8 << 10
-	MaxPublicationMarkerRecordBytes     = 8 << 10
-	MaxPublicationEvidenceBytes         = 3122
-	MaxPublicationMarkers               = 2048
-	MaxPublicationCoordinates           = 1024
+	PublicationCoordinateSchema         uint16 = 7
+	PublicationMarkerSchema             uint16 = 6
+	MaxPublicationCoordinateRecordBytes        = 8 << 10
+	MaxPublicationMarkerRecordBytes            = 8 << 10
+	MaxPublicationEvidenceBytes                = 3122
+	MaxPublicationMarkers                      = 2048
+	MaxPublicationCoordinates                  = 1024
 	// One current incarnation and three ACK stamps per coordinate, plus markers.
 	MaxPublicationIncarnations        = MaxPublicationCoordinates + MaxPublicationMarkers + 3*MaxPublicationCoordinates
 	publicationCoordinateMinBodyBytes = 650
@@ -52,6 +54,7 @@ type PublicationCoordinate struct {
 	DeletionTargetContractID, DeletionConfigContractID, DeletionCredentialRouteContractID string
 	DeletionTargetData                                                                    []byte
 	DeletionPayloadEncoding                                                               uint8
+	DeletionTargetDigest, ActiveContinuityDigest                                          ID
 	LocatorRequiresCreation                                                               bool
 	DeletionTargetRowDigest                                                               ID
 }
@@ -78,6 +81,7 @@ type PublicationMarker struct {
 	State, LateEffectRisk                          uint8
 	Evidence                                       PublicationEvidence
 	BirthServiceContractID, BirthTargetContractID  string
+	DeletionTargetDigest                           ID
 }
 
 func PublicationBlockerDigest(blockers []ID) (ID, error) {
@@ -99,7 +103,7 @@ func PublicationBlockerDigest(blockers []ID) (ID, error) {
 }
 
 func validatePublicationCoordinate(v PublicationCoordinate) error {
-	if v.Schema != 5 || v.CurrentPublicationIncarnationID.IsZero() || v.DomainID.IsZero() || v.CoordinateID.IsZero() || !outputIdentifierValid(v.ServiceContractID) ||
+	if (v.Schema != 5 && v.Schema != PublicationCoordinateSchema) || v.Schema == 5 && (!v.DeletionTargetDigest.IsZero() || !v.ActiveContinuityDigest.IsZero()) || v.CurrentPublicationIncarnationID.IsZero() || v.DomainID.IsZero() || v.CoordinateID.IsZero() || !outputIdentifierValid(v.ServiceContractID) ||
 		!outputCoordinateValid(v.CanonicalTarget) || v.BindingState < PublicationBindingActive || v.BindingState > PublicationBindingRetired ||
 		v.OwnerState > PublicationOwnerQualified || v.LastBindingIncarnationID.IsZero() || v.LastEntryIncarnationID.IsZero() ||
 		v.BindingState == PublicationBindingActive && v.ActiveBindingIncarnationID.IsZero() ||
@@ -115,7 +119,7 @@ func validatePublicationCoordinate(v PublicationCoordinate) error {
 			!outputIdentifierValid(v.DeletionTargetContractID) || !outputIdentifierValid(v.DeletionConfigContractID) || !outputIdentifierValid(v.DeletionCredentialRouteContractID) || len(v.DeletionTargetData) > MaxOutputTargetDataBytes || (v.DeletionPayloadEncoding != OutputEncodingRaw && v.DeletionPayloadEncoding != OutputEncodingBase64) {
 			return ErrRecord
 		}
-	} else if v.DeletionDestinationID != "" || v.DeletionConsumerLocator != "" || v.DeletionTargetContractID != "" || v.DeletionConfigContractID != "" || v.DeletionCredentialRouteContractID != "" || len(v.DeletionTargetData) != 0 || v.DeletionPayloadEncoding != 0 || v.LocatorRequiresCreation {
+	} else if v.DeletionDestinationID != "" || v.DeletionConsumerLocator != "" || v.DeletionTargetContractID != "" || v.DeletionConfigContractID != "" || v.DeletionCredentialRouteContractID != "" || len(v.DeletionTargetData) != 0 || v.DeletionPayloadEncoding != 0 || !v.DeletionTargetDigest.IsZero() || !v.ActiveContinuityDigest.IsZero() || v.LocatorRequiresCreation {
 		return ErrRecord
 	}
 
@@ -154,6 +158,12 @@ func validatePublicationCoordinate(v PublicationCoordinate) error {
 			return ErrRecord
 		}
 	}
+	if !v.DeletionTargetDigest.IsZero() {
+		digest, err := PublicationDeletionTargetDigest(v)
+		if err != nil || digest != v.DeletionTargetDigest {
+			return ErrRecord
+		}
+	}
 	id, err := PublicationCoordinateID(v.DomainID, v.ServiceContractID, v.CanonicalTarget)
 	if err != nil || id != v.CoordinateID {
 		return ErrRecord
@@ -161,12 +171,12 @@ func validatePublicationCoordinate(v PublicationCoordinate) error {
 	return nil
 }
 
-// The complete maximum is 8072 body bytes: 2 schema + 64 IDs + 1288
+// The schema-6 maximum is 8073 body bytes: 2 schema + 64 IDs + 1288
 // service/target blobs + 2 states + 192 ownership IDs + 8 ordinal + 32 unresolved
 // ID + 104 value ACK + 104 policy ACK + 72 delete ACK + 2 flags + 260 destination
 // + 1028 locator + 260 target contract + 4100 target data + 260 config contract
 // + 260 route contract
-// + 2 encoding/locator flags + 32 target digest. Support framing adds 37.
+// + 3 encoding/type/locator flags + 32 target digest. Support framing adds 37.
 func EncodePublicationCoordinate(v PublicationCoordinate) ([]byte, error) {
 	if err := validatePublicationCoordinate(v); err != nil {
 		return nil, err
@@ -205,6 +215,22 @@ func EncodePublicationCoordinate(v PublicationCoordinate) ([]byte, error) {
 	w.blob([]byte(v.DeletionConfigContractID))
 	w.blob([]byte(v.DeletionCredentialRouteContractID))
 	w.u8(v.DeletionPayloadEncoding)
+	if v.Schema == PublicationCoordinateSchema {
+		var mask uint8
+		if !v.DeletionTargetDigest.IsZero() {
+			mask |= 1
+		}
+		if !v.ActiveContinuityDigest.IsZero() {
+			mask |= 2
+		}
+		w.u8(mask)
+		if mask&1 != 0 {
+			w.id(v.DeletionTargetDigest)
+		}
+		if mask&2 != 0 {
+			w.id(v.ActiveContinuityDigest)
+		}
+	}
 	if v.LocatorRequiresCreation {
 		w.u8(1)
 	} else {
@@ -245,6 +271,24 @@ func InspectPublicationCoordinate(body []byte) (PublicationCoordinate, error) {
 	v.DeletionConfigContractID = deletionField(256)
 	v.DeletionCredentialRouteContractID = deletionField(256)
 	v.DeletionPayloadEncoding = r.u8()
+	if v.Schema == PublicationCoordinateSchema {
+		mask := r.u8()
+		if mask & ^uint8(3) != 0 {
+			r.err = ErrRecord
+		}
+		if mask&1 != 0 {
+			v.DeletionTargetDigest = r.id()
+			if v.DeletionTargetDigest.IsZero() {
+				r.err = ErrRecord
+			}
+		}
+		if mask&2 != 0 {
+			v.ActiveContinuityDigest = r.id()
+			if v.ActiveContinuityDigest.IsZero() {
+				r.err = ErrRecord
+			}
+		}
+	}
 	flag := r.u8()
 	if flag > 1 {
 		r.err = ErrRecord
@@ -340,7 +384,7 @@ func InspectPublicationEvidence(body []byte) (PublicationEvidence, error) {
 
 // projection is the exact canonical frame just encoded or inspected by the caller.
 func validatePublicationMarker(v PublicationMarker, projection []byte) error {
-	if v.Schema != 5 || v.PublicationIncarnationID.IsZero() || v.DomainID.IsZero() || v.OperationID.IsZero() || v.AttemptID.IsZero() || v.CoordinateID.IsZero() ||
+	if (v.Schema != 5 && v.Schema != PublicationMarkerSchema) || v.PublicationIncarnationID.IsZero() || v.DomainID.IsZero() || v.OperationID.IsZero() || v.AttemptID.IsZero() || v.CoordinateID.IsZero() ||
 		v.AdmissionOrdinal == 0 || v.Projection.DomainID != v.DomainID || v.Projection.CoordinateID != v.CoordinateID ||
 		v.ProjectionCommitment.IsZero() ||
 		v.AuthoritySubjectDigest.IsZero() || !outputIdentifierValid(v.ExecutorID) || !outputIdentifierValid(v.CredentialRouteID) ||
@@ -352,6 +396,9 @@ func validatePublicationMarker(v PublicationMarker, projection []byte) error {
 	create := v.Projection.Action == PublicationCreateEmpty || v.Projection.Action == PublicationCreateWithValue
 	if create != (outputIdentifierValid(v.BirthServiceContractID) && outputIdentifierValid(v.BirthTargetContractID)) ||
 		!create && (v.BirthServiceContractID != "" || v.BirthTargetContractID != "") {
+		return ErrRecord
+	}
+	if v.Schema == 5 && !v.DeletionTargetDigest.IsZero() || v.Schema == PublicationMarkerSchema && create == v.DeletionTargetDigest.IsZero() {
 		return ErrRecord
 	}
 	if publicationProjectionDigest(projection) != v.ProjectionCommitment || validatePublicationEvidence(v.Evidence) != nil || validatePublicationActionLocator(v.Projection.Action, v.Evidence) != nil {
@@ -406,6 +453,9 @@ func EncodePublicationMarker(v PublicationMarker) ([]byte, error) {
 	w.blob(evidence)
 	w.blob([]byte(v.BirthServiceContractID))
 	w.blob([]byte(v.BirthTargetContractID))
+	if v.Schema == PublicationMarkerSchema && (v.Projection.Action == PublicationCreateEmpty || v.Projection.Action == PublicationCreateWithValue) {
+		w.id(v.DeletionTargetDigest)
+	}
 	if len(w.b)+SupportRecordOverhead > MaxPublicationMarkerRecordBytes {
 		return nil, ErrRecordCapacity
 	}
@@ -435,6 +485,9 @@ func InspectPublicationMarker(body []byte) (PublicationMarker, error) {
 	}
 	v.BirthServiceContractID = string(r.blob(256))
 	v.BirthTargetContractID = string(r.blob(256))
+	if v.Schema == PublicationMarkerSchema && (v.Projection.Action == PublicationCreateEmpty || v.Projection.Action == PublicationCreateWithValue) {
+		v.DeletionTargetDigest = r.id()
+	}
 	if r.end() != nil || validatePublicationMarker(v, projection) != nil {
 		return PublicationMarker{}, ErrRecord
 	}

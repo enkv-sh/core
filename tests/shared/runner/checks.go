@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -166,9 +167,6 @@ var closedModuleDependencies = map[string][]string{
 	"protocols/output":                    nil,
 	"sdk/output":                          {"protocols/output", "sdk/artifact"},
 	"plugins/output-contract-test":        {"protocols/output", "sdk/output", "sdk/artifact"},
-	"plugins/github-output":               {"protocols/output", "sdk/output", "sdk/artifact"},
-	"plugins/aws-output":                  {"protocols/output", "sdk/output", "sdk/artifact"},
-	"plugins/gcp-output":                  {"protocols/output", "sdk/output", "sdk/artifact"},
 	"compositions/internal/nativeprocess": nil,
 	"compositions/outputhost":             {"compositions/internal/nativeprocess", "protocols/output", "sdk/artifact", "telemetry"},
 	"compositions/manifesthost":           {"compositions/internal/nativeprocess", "sdk/artifact", "sdk/manifest-generator", "protocols/manifest-generator", "telemetry"},
@@ -176,6 +174,9 @@ var closedModuleDependencies = map[string][]string{
 
 func checkClosedModuleDependencies(root string, modules []resolvedModule, module string) error {
 	required, ok := closedModuleDependencies[module]
+	if !ok {
+		required, ok = qualifiedPluginClosedDependencies(module)
+	}
 	if !ok {
 		return errors.New("closed module policy missing")
 	}
@@ -265,12 +266,20 @@ func checkModule(ctx context.Context, root, module string) (checked checkedModul
 	if err != nil {
 		return checkedModule{}, err
 	}
-	if err := checkNeutralPins(testModules); err != nil {
-		return checkedModule{}, err
-	}
-	if module == "core" || module == "crypto" || module == "providers/aws" || module == "providers/gcp" || module == "compositions/observability" {
-		if err := checkObservabilityPins(testModules); err != nil {
+	owner, _ := registeredModule(module)
+	qualifiedPlugin := owner.Sibling == "enkv-extensions" && strings.HasPrefix(module, "plugins/")
+	if input, qualified := qualifiedModuleTestModfile(root, module); qualified {
+		if err := checkQualifiedIntegrationGraph(ctx, root, module, input, testModules); err != nil {
 			return checkedModule{}, err
+		}
+	} else if !qualifiedPlugin {
+		if err := checkNeutralPins(testModules); err != nil {
+			return checkedModule{}, err
+		}
+		if module == "crypto" || module == "providers/aws" || module == "providers/gcp" || module == "compositions/observability" {
+			if err := checkObservabilityPins(testModules); err != nil {
+				return checkedModule{}, err
+			}
 		}
 	}
 	if err := checkCustodyImports(testPackages, true, ""); err != nil {
@@ -347,6 +356,9 @@ func checkModule(ctx context.Context, root, module string) (checked checkedModul
 	}
 	if err := checkCompiledCustody(append(slices.Clone(packages), testPackages...)); err != nil {
 		return checkedModule{}, err
+	}
+	if qualifiedPlugin && !reflect.DeepEqual(modules, testModules) {
+		return checkedModule{}, errors.New("plugin test metadata differs from its qualified production graph")
 	}
 	if err := checkBoundary(module, modules, packages); err != nil {
 		return checkedModule{}, err

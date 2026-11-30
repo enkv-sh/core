@@ -66,7 +66,7 @@ func TestAdministrativeCanonicalMaterialAssociationPreservesHistoricalEncoding(t
 	for cut := firstRow + 37 + 1; cut < firstRow+37+32; cut++ {
 		reader := &administrativeShardReader{parts: [][]byte{body[:cut], body[cut:]}, total: len(body)}
 		reader.take(7)
-		got, err := decodeAdministrativeIndex(reader, len(body))
+		got, err := (AdministrativeEncoding{}).decodeIndex(reader, len(body))
 		if err != nil || !reflect.DeepEqual(got, index) {
 			t.Fatal("split material field", cut, err)
 		}

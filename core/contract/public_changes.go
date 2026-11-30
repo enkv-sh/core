@@ -56,9 +56,9 @@ func ComparisonFieldValueType(kind DiagnosticSubjectKind, path []DiagnosticField
 		switch field {
 		case FieldPresence, FieldLocatorRequiresCreation:
 			return ComparisonTypeBoolean
-		case FieldServiceContract, FieldTargetContract, FieldCanonicalTarget, FieldConsumerLocator:
+		case FieldServiceContract, FieldTargetContract, FieldCanonicalTarget, FieldConsumerLocator, FieldWriteSemanticsID:
 			return ComparisonTypeText
-		case FieldTargetData:
+		case FieldTargetData, FieldWriteSettings, FieldConsumerParameters:
 			return ComparisonTypeBytes
 		case FieldPayloadEncoding, FieldCapabilities:
 			return ComparisonTypeUint
@@ -82,6 +82,8 @@ func ComparisonFieldValueType(kind DiagnosticSubjectKind, path []DiagnosticField
 		switch field {
 		case FieldProvider, FieldConstructionProfile:
 			return ComparisonTypeUint
+		case FieldStoreLocation, FieldStoreOwner, FieldStoreDisplay:
+			return ComparisonTypeBytes
 		case FieldRegion, FieldBucket, FieldPrefix, FieldExpectedOwner:
 			return ComparisonTypeText
 		}

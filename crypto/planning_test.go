@@ -32,7 +32,7 @@ func planningFixture(t *testing.T) (contract.PlanningAdmission, *consumerTestRou
 		if i == 1 {
 			plain = []byte{}
 		}
-		core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: a.DomainID, Name: input.Name,
+		core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DomainID: a.DomainID, Name: input.Name,
 			EntryIncarnationID: consumerID(input.Name + " incarnation"), ValueStateID: consumerID(input.Name + " material"), OriginSnapshotID: consumerID("current origin snapshot"), OriginTransitionID: consumerID("current origin transition"),
 			DataKeyID: consumerID(input.Name + " current data"), DataKeyEpoch: 1, CommitmentKeyID: consumerID(input.Name + " current commitment"), CommitmentKeyEpoch: 1, ValueSource: contract.Supplied, ContentLength: uint32(len(plain)), InputEncoding: contract.InputEncodingRaw, RetainedLength: uint32(len(plain))}
 		payload, keys, err := custody.SealValue(core, plain)
@@ -148,7 +148,7 @@ func TestPlanningAuthenticatesSuppliedRelations(t *testing.T) {
 				a.Targets, calls = nil, 0
 			}
 			ctx := planningContext(t)
-			c, err := NewPlanningCustody(ctx, route, a)
+			c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 			if condition == "stale-retained" {
 				if err == nil || route.privateCalls != 0 {
 					t.Fatal("stale retained pins reached private access")
@@ -211,7 +211,7 @@ func TestPlanningRejectsChangedAdmission(t *testing.T) {
 		a, key := clonePlanningFixture(t, base, key)
 		route := &planningChangedRoute{KeyDecryptor: key, id: a.CredentialRoute}
 		ctx := planningContext(t)
-		owner, err := NewPlanningCustody(ctx, route, a)
+		owner, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -307,7 +307,7 @@ func TestPlanningRejectsChangedAdmission(t *testing.T) {
 				}
 				checkContext, checkRefusal = planningDeadlineContext{Context: ctx, deadline: deadline.Add(delta)}, true
 			}
-			c, err := NewPlanningCustody(ctx, route, a)
+			c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 			if checkRefusal {
 				if err != nil {
 					t.Fatal(err)
@@ -334,7 +334,7 @@ func TestPlanningPrivateFailuresClearAndJoin(t *testing.T) {
 	t.Run("cancelled-before-check", func(t *testing.T) {
 		a, route := clonePlanningFixture(t, base, key)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		c, err := NewPlanningCustody(ctx, route, a)
+		c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -349,7 +349,7 @@ func TestPlanningPrivateFailuresClearAndJoin(t *testing.T) {
 		a, route := clonePlanningFixture(t, base, key)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		c, err := NewPlanningCustody(ctx, route, a)
+		c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +409,7 @@ func TestPlanningPrivateFailuresClearAndJoin(t *testing.T) {
 				}
 			}
 			ctx := planningContext(t)
-			c, err := NewPlanningCustody(ctx, route, a)
+			c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -441,7 +441,7 @@ func TestPlanningPrivateFailuresClearAndJoin(t *testing.T) {
 				defer cancel()
 				release := make(chan struct{})
 				route.started, route.release = make(chan struct{}), release
-				c, err := NewPlanningCustody(ctx, route, a)
+				c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 				if err != nil {
 					t.Fatal(err)
 				}

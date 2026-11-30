@@ -98,7 +98,7 @@ func consumerFixture(t *testing.T) (contract.ConsumerSelection, *consumerTestRou
 	}
 	binding := contract.KMSBinding{BindingID: consumerID("binding"), BindingIncarnationID: consumerID("binding incarnation"), BindingSerial: 1, Provider: contract.GCP, WrapProfile: 2, ProtectionClass: 2, KeySelector: "projects/test-project/locations/us-central1/keyRings/test/cryptoKeys/recipient/cryptoKeyVersions/1", SPKI: spki, Fingerprint: contract.Hash(spki)}
 	row := contract.BindingTableRow{SubjectKind: 1, SubjectID: consumerID("recipient"), Binding: binding}
-	core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: consumerID("domain"), Name: "secret", EntryIncarnationID: consumerID("incarnation"), ValueStateID: consumerID("value"), OriginSnapshotID: consumerID("origin snapshot"), OriginTransitionID: consumerID("transition"), DataKeyID: consumerID("data"), DataKeyEpoch: 1, CommitmentKeyID: consumerID("commitment"), CommitmentKeyEpoch: 1, ContentLength: 12, InputEncoding: contract.InputEncodingRaw, RetainedLength: 12}
+	core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DomainID: consumerID("domain"), Name: "secret", EntryIncarnationID: consumerID("incarnation"), ValueStateID: consumerID("value"), OriginSnapshotID: consumerID("origin snapshot"), OriginTransitionID: consumerID("transition"), DataKeyID: consumerID("data"), DataKeyEpoch: 1, CommitmentKeyID: consumerID("commitment"), CommitmentKeyEpoch: 1, ContentLength: 12, InputEncoding: contract.InputEncodingRaw, RetainedLength: 12}
 	payload, keys, err := custody.SealValue(core, []byte("secret-value"))
 	if err != nil {
 		t.Fatalf("consumer fixture seal value: %v", err)
@@ -135,7 +135,7 @@ func refreshConsumerSelection(t *testing.T, selection *contract.ConsumerSelectio
 
 func newConsumerRuntime(t *testing.T, route *consumerTestRoute) *Runtime {
 	t.Helper()
-	r, err := New(contract.GCP, []KeyAccess{route})
+	r, err := New(testProviderContracts(contract.GCP), []KeyAccess{route})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestConsumerAdmissionRefusesInconsistentSelectedFacts(t *testing.T) {
 			MaterialID: selected.Core.ValueStateID, MaterialContextDigest: wrapCore.MaterialContextDigest, PackageCheck: payload.PackageCheck,
 			Wraps: []contract.WrapRow{wrap}}
 		refreshConsumerSelection(t, &selected)
-		if _, _, ok := checkConsumerSelection(selected, contract.GCP); !ok {
+		if _, _, ok := checkConsumerSelection(selected, contract.GCP, testProviderContracts(contract.GCP).CryptoSupportID()); !ok {
 			t.Fatal("exact empty selected value refused")
 		}
 		selected.Payload.InputEncoding = contract.InputEncodingBase64
@@ -319,7 +319,7 @@ func TestConsumerAdmissionRefusesInconsistentSelectedFacts(t *testing.T) {
 		{"domain", func(s *contract.ConsumerSelection) { s.DomainID = consumerID("foreign") }},
 		{"snapshot", func(s *contract.ConsumerSelection) { s.SnapshotID = consumerID("foreign") }},
 		{"root", func(s *contract.ConsumerSelection) { s.Root.Kind = contract.ValueEntryPageKind }},
-		{"token", func(s *contract.ConsumerSelection) { s.HEADToken.Value = "01" }},
+		{"token-empty", func(s *contract.ConsumerSelection) { s.HEADToken.Value = "" }},
 		{"token-family", func(s *contract.ConsumerSelection) { s.HEADToken.Family = contract.AWS }},
 		{"head", func(s *contract.ConsumerSelection) { s.HEADDigest = contract.ID{} }},
 		{"revision", func(s *contract.ConsumerSelection) { s.HEADRevision = contract.ID{} }},

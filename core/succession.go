@@ -108,9 +108,9 @@ func sameControl(a, b contract.ControlCore) bool {
 func (s *StateSession) successionRequestValid(ctx context.Context, q contract.SuccessionRequestCore, p transitionPlan) error {
 	if s == nil || s.prepared || !s.admission.valid(s.store) || s.authority() == nil || q.DomainID != s.admission.domain || q.StoreID != s.admission.store.Identity ||
 		q.CoordinateID != s.admission.store.Coordinate || q.NonBodyID != s.admission.store.NonBody || !s.successionActorMatches(q) ||
-		q.TrustInterpretationID != contract.TrustInterpretationID() || q.CompatibilityID != contract.CompatibilityID() || q.CryptoSupportID != contract.CryptoSupportID() ||
+		q.TrustInterpretationID != s.admission.store.Contracts.TrustInterpretationID() || q.CompatibilityID != contract.CompatibilityID() || q.CryptoSupportID != s.admission.store.Contracts.CryptoSupportID() ||
 		q.PredecessorHeadRevisionID != s.head.Core.Revision || q.PredecessorFullHEADDigest != contract.Hash(s.body) || q.Token != s.token || q.BeforeAccessRoot != s.root.CurrentAccess.AccessRoot ||
-		!sameControl(q.BeforeControl, currentControlOf(s)) {
+		!sameControl(q.BeforeControl, currentControlOf(s)) || !s.admission.store.AcceptsControl(q.BeforeControl) || !s.admission.store.AcceptsControl(q.ProposedAfterControl) {
 		return contract.ErrRecord
 	}
 	if _, err := contract.SuccessionRequestDescriptor(q); err != nil {

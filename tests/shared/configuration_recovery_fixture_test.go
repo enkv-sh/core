@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"errors"
 	"fmt"
 	"io"
@@ -204,6 +206,7 @@ func configurationRecoveryFixturePhase(t *testing.T, input configurationRecovery
 	}
 	var saved processFixture
 	readConfigurationRecoveryJSON(t, input.Configuration, &saved)
+	saved.Descriptor = configurationRecoveryCheckedDescriptor(t, saved.Descriptor, saved.Configuration, input.Setup != "")
 	store := &memoryStore{desc: saved.Descriptor, configuration: saved.Configuration, objects: saved.Objects, generation: saved.Generation}
 	admission := processPublicAdmission(saved.Domain, saved.Trust, saved.Descriptor, saved.PublicKey, saved.DomainBasis)
 	admission.admission.expires = deadline
@@ -281,7 +284,7 @@ func configurationRecoveryFixturePhase(t *testing.T, input configurationRecovery
 		if len(indexes.Successes) != 256 || len(indexes.Failures) != 256 || len(indexes.Order) != 512 {
 			t.Fatal("signed full receipt window fixture dimensions differ")
 		}
-		binding, eligible := candidateSelectionSignature(fixture.session.head, fixture.session.root, contract.NormalSigningRole)
+		binding, eligible := candidateSelectionSignature(fixture.session.head, fixture.session.root, fixture.session.admission.store.Contracts, fixture.session.admission.store.Checks, contract.NormalSigningRole)
 		canonicalTrust := binding.Binding.Trust == publicationLossTrustID(family, contract.NormalSigningRole)
 		independentResource := binding.KeySelector == normal.KeySelector() && bytes.Equal(binding.SPKI, normal.PublicKey())
 		if !eligible || !canonicalTrust || !independentResource {
@@ -460,7 +463,10 @@ func configurationRecoveryGenerated(t testing.TB, ctx context.Context, env fixtu
 func configurationRecoveryArchive(t testing.TB, env fixtureEnvironment, selected *StateSession, store *memoryStore) installedarchive.Archive {
 	t.Helper()
 	configuration := store.configuration
-	location := contract.StoreLocation{Provider: configuration.Provider, Region: configuration.Region, Bucket: configuration.Bucket, PrefixBeforeHEAD: configuration.PrefixBeforeHEAD, ExpectedOwner: configuration.ExpectedOwner}
+	location, ok := qualifiedcell.Checks(configuration.Provider).DecodeStoreConfiguration(configuration)
+	if !ok {
+		t.Fatal("archive source Store codec refused configuration")
+	}
 	archive := configurationRecoveryArchiveMetadata(t, env, selected, location)
 	var keys []string
 	for key := range store.objects {
@@ -585,6 +591,25 @@ func configurationRecoveryCapture(t testing.TB, ctx context.Context, selected *S
 	return oracles
 }
 
+func configurationRecoveryCheckedDescriptor(t testing.TB, descriptor contract.Descriptor, configuration contract.StoreConfiguration, physical bool) contract.Descriptor {
+	t.Helper()
+	selected := providercell.Contracts(configuration.Provider)
+	if descriptor.Contracts != selected && !(descriptor.Contracts == (contract.ProviderContracts{}) && configuration.ConstructionProfile == 2) {
+		t.Fatal("recovery setup semantic tuple differs from selected constructor")
+	}
+	descriptor.Contracts, descriptor.Checks = selected, qualifiedcell.Checks(configuration.Provider)
+	if !descriptor.AcceptsStoreConfiguration(configuration) {
+		t.Fatal("recovery setup Store identity differs")
+	}
+	if physical {
+		expected, err := configurationRecoveryStoreDescriptor(configuration)
+		if err != nil || descriptor != expected {
+			t.Fatal("recovery setup exact physical Store constructor differs", err)
+		}
+	}
+	return descriptor
+}
+
 func configurationRecoverySetupEnvironment(t testing.TB, env fixtureEnvironment, setup installedarchive.RecoverySetup, resources installedarchive.RecoveryResources, enabled bool) fixtureEnvironment {
 	t.Helper()
 	if setup.Domain.IsZero() || setup.Domain != setup.Configuration.DomainID || setup.Descriptor.Family != setup.Configuration.Provider || resources.Location.Provider != setup.Configuration.Provider {
@@ -592,7 +617,8 @@ func configurationRecoverySetupEnvironment(t testing.TB, env fixtureEnvironment,
 	}
 	env.Domain, env.GenesisIDs.Domain = setup.Domain, setup.Domain
 	store := env.Store.(*memoryStore)
-	store.desc, store.configuration = setup.Descriptor, setup.Configuration
+	descriptor := configurationRecoveryCheckedDescriptor(t, setup.Descriptor, setup.Configuration, true)
+	store.desc, store.configuration = descriptor, setup.Configuration
 	recipients := []contract.ID{fixtureID(env.Domain, "recipient"), fixtureID(env.Domain, "reader"), fixtureID(env.Domain, "reader-002")}
 	keys := custody.New(t, setup.Configuration.Provider, fixtureID(env.Domain, "custody"), enabled, recipients)
 	env.Custody, env.Bindings, env.Crypto, env.AdmitInit, env.RetireInit = keys, keys.Bindings(), keys.Crypto(), keys.AdmitInit, keys.RetireInit
@@ -672,16 +698,25 @@ func publicationLossTrustID(family contract.Family, role uint8) contract.ID {
 }
 
 func publicationLossLocation(family contract.Family) contract.StoreLocation {
-	l := contract.StoreLocation{Provider: family, Region: "us-east-1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "fixture", ExpectedOwner: "123456789012"}
-	if family == contract.GCP {
-		l.Region, l.ExpectedOwner = "australia-southeast1", ""
+	var l contract.StoreLocation
+	var valid bool
+	switch family {
+	case contract.AWS:
+		l, valid = qualifiedcell.Location(contract.AWS, "us-east-1", "fixture-bucket", "fixture", "123456789012")
+	case contract.GCP:
+		l, valid = qualifiedcell.Location(contract.GCP, "australia-southeast1", "fixture-bucket", "fixture", "")
 	}
+	if !valid {
+		return contract.StoreLocation{}
+	}
+	l.Checks, l.Contracts = qualifiedcell.Checks(family), providercell.Contracts(family)
 	return l
 }
 
 func publicationLossDescriptor(configuration contract.StoreConfiguration) (contract.Descriptor, error) {
 	l := publicationLossLocation(configuration.Provider)
-	if configuration.Region != l.Region || configuration.Bucket != l.Bucket || configuration.PrefixBeforeHEAD != l.PrefixBeforeHEAD || configuration.ExpectedOwner != l.ExpectedOwner {
+	selected, ok := qualifiedcell.Checks(configuration.Provider).DecodeStoreConfiguration(configuration)
+	if !ok || selected.Location != l.Location || selected.Owner != l.Owner {
 		return contract.Descriptor{}, contract.ErrSubject
 	}
 	return configurationRecoveryStoreDescriptor(configuration)
@@ -690,11 +725,18 @@ func publicationLossDescriptor(configuration contract.StoreConfiguration) (contr
 // Native fixture archives use the existing provider construction framing. The
 // publication-loss caller retains its separate fixed-location policy above.
 func configurationRecoveryStoreDescriptor(configuration contract.StoreConfiguration) (contract.Descriptor, error) {
+	location, ok := qualifiedcell.Checks(configuration.Provider).DecodeStoreConfiguration(configuration)
+	if !ok {
+		return contract.Descriptor{}, contract.ErrSubject
+	}
+	// Projections are derived by the selected source codec. The helper's
+	// original profile and opaque bytes still determine its exact identity.
+	configuration.Region, configuration.Bucket, configuration.PrefixBeforeHEAD, configuration.ExpectedOwner = location.Region, location.Bucket, location.PrefixBeforeHEAD, location.ExpectedOwner
 	id, err := contract.StoreConfigurationID(configuration)
 	if err != nil {
 		return contract.Descriptor{}, err
 	}
-	d := contract.Descriptor{Family: configuration.Provider, Identity: id, Prefix: configuration.PrefixBeforeHEAD, HeadKey: configuration.PrefixBeforeHEAD + "/HEAD"}
+	d := contract.Descriptor{Checks: qualifiedcell.Checks(configuration.Provider), Contracts: providercell.Contracts(configuration.Provider), Family: configuration.Provider, Identity: id, Prefix: configuration.PrefixBeforeHEAD, HeadKey: configuration.PrefixBeforeHEAD + "/HEAD"}
 	if configuration.Provider == contract.AWS {
 		d.Coordinate = configurationRecoveryConstruction("", "aws-s3-regional-v2", "s3."+configuration.Region+".amazonaws.com", configuration.Bucket, d.HeadKey, fmt.Sprintf("%x", configuration.DomainID))
 		d.NonBody = configurationRecoveryConstruction("", "aws-s3-regional-v2", "PUT", "application/octet-stream", configuration.ExpectedOwner, "sha256", "fixed-content-length", "path-style", "single-attempt", "no-cache-transform")
@@ -905,7 +947,7 @@ func publicationLossExpectedDelete(t *testing.T, before *StateSession, plan *pub
 			t.Fatal("publication loss reserved delete lacks new explicit namespace")
 		}
 	}
-	protocol := sha256.Sum256([]byte("ENKV/OUTPUT-WIRE/v6\x00"))
+	protocol := sha256.Sum256([]byte("ENKV/OUTPUT-WIRE/v8\x00"))
 	config := publicationExpectedHash("ENKV/OUTPUT/CONFIG-CONTRACT/v1", publicationExpectedBlob(nil, []byte(c.DeletionConfigContractID)))
 	b := append(append([]byte(nil), protocol[:]...), config[:]...)
 	b = publicationExpectedBlob(b, []byte(c.ServiceContractID))
@@ -921,10 +963,10 @@ func publicationLossExpectedDelete(t *testing.T, before *StateSession, plan *pub
 	}
 	commitment := publicationExpectedHash("ENKV/PUBLICATION/PROJECTION/v4", b)
 	b = append(append([]byte(nil), projection.RequestContractDigest[:]...), p.facts.ArtifactContractID[:]...)
-	for _, n := range []uint16{6, 1, 3} {
+	for _, n := range []uint16{8, 1, 3} {
 		b = binary.BigEndian.AppendUint16(b, n)
 	}
-	m := contract.PublicationMarker{Schema: 5, DomainID: before.root.Domain, OperationID: plan.operation, AttemptID: p.attempts[0], CoordinateID: c.CoordinateID, PublicationIncarnationID: c.CurrentPublicationIncarnationID, AdmissionOrdinal: c.LastAdmissionOrdinal + 1, Projection: projection, ProjectionCommitment: commitment, ExecutorID: fmt.Sprintf("%x", p.facts.ExecutorID), CredentialRouteID: fmt.Sprintf("%x", p.facts.CredentialRouteID), BlockerCount: uint16(len(blockers)), State: contract.PublicationAcknowledged, LateEffectRisk: c.LateEffectRisk, Evidence: contract.PublicationEvidence{Schema: 3, Entry: contract.PublicationMayHaveEnteredEntry, Class: contract.PublicationRequestAcknowledged, ResponseContractDigest: publicationExpectedHash("ENKV/OUTPUT/RESPONSE-CONTRACT/v2", b), NormalizedStatus: 204, SafeResourceID: resource}}
+	m := contract.PublicationMarker{Schema: 6, DomainID: before.root.Domain, OperationID: plan.operation, AttemptID: p.attempts[0], CoordinateID: c.CoordinateID, PublicationIncarnationID: c.CurrentPublicationIncarnationID, AdmissionOrdinal: c.LastAdmissionOrdinal + 1, Projection: projection, ProjectionCommitment: commitment, ExecutorID: fmt.Sprintf("%x", p.facts.ExecutorID), CredentialRouteID: fmt.Sprintf("%x", p.facts.CredentialRouteID), BlockerCount: uint16(len(blockers)), State: contract.PublicationAcknowledged, LateEffectRisk: c.LateEffectRisk, Evidence: contract.PublicationEvidence{Schema: 3, Entry: contract.PublicationMayHaveEnteredEntry, Class: contract.PublicationRequestAcknowledged, ResponseContractDigest: publicationExpectedHash("ENKV/OUTPUT/RESPONSE-CONTRACT/v2", b), NormalizedStatus: 204, SafeResourceID: resource}}
 	if len(blockers) > 0 {
 		b = binary.BigEndian.AppendUint16(nil, uint16(len(blockers)))
 		for _, id := range blockers {
@@ -973,7 +1015,29 @@ func publicationLossExpectedAuthority(before *StateSession, m contract.Publicati
 	b = append(b, m.Evidence.ResponseContractDigest[:]...)
 	b = publicationExpectedBlob(b, []byte(m.BirthServiceContractID))
 	b = publicationExpectedBlob(b, []byte(m.BirthTargetContractID))
+	if m.Schema == 6 && (m.Projection.Action == contract.PublicationCreateEmpty || m.Projection.Action == contract.PublicationCreateWithValue) {
+		b = append(b, m.DeletionTargetDigest[:]...)
+	}
 	return publicationExpectedHash("ENKV/K2-OUTPUT-RESERVE-ADMISSION/v5", b)
+}
+
+// The deletion pin is derived from the independently fixed resource record,
+// with the creation-only locator omitted exactly as in its admitted input.
+func publicationLossExpectedDeletionTarget(c contract.PublicationCoordinate) contract.ID {
+	var b []byte
+	for _, id := range []contract.ID{c.DomainID, c.CoordinateID, c.LastBindingIncarnationID, c.LastEntryIncarnationID} {
+		b = append(b, id[:]...)
+	}
+	locator := c.DeletionConsumerLocator
+	if c.LocatorRequiresCreation {
+		locator = ""
+	}
+	for _, text := range []string{c.ServiceContractID, c.CanonicalTarget, c.DeletionTargetContractID, c.DeletionConfigContractID, string(c.DeletionTargetData), locator} {
+		b = publicationExpectedBlob(b, []byte(text))
+	}
+	b = append(b, c.DeletionPayloadEncoding)
+	b = publicationExpectedBlob(b, []byte(c.DeletionCredentialRouteContractID))
+	return publicationExpectedHash("ENKV/PUBLICATION/DELETE-TARGET/v1", b)
 }
 
 func publicationLossExpectedCreate(t *testing.T, before *StateSession, plan *publicationPlan, input publicationInput, history string, loseReply bool) (contract.PublicationMarker, contract.PublicationCoordinate) {
@@ -1005,12 +1069,12 @@ func publicationLossExpectedCreate(t *testing.T, before *StateSession, plan *pub
 		t.Fatal("publication loss create predecessor lacks the exact new binding/target")
 	}
 	binding := config.Bindings[0].IncarnationID
-	pristine := contract.PublicationCoordinate{Schema: 5, DomainID: before.root.Domain, CoordinateID: id, ServiceContractID: fixed.target.ServiceContractID, CanonicalTarget: fixed.target.CanonicalTarget, BindingState: contract.PublicationBindingActive, OwnerState: contract.PublicationOwnerNone, ActiveBindingIncarnationID: binding, LastBindingIncarnationID: binding, LastEntryIncarnationID: fixed.target.EntryIncarnationID, CurrentPublicationIncarnationID: c.CurrentPublicationIncarnationID}
+	pristine := contract.PublicationCoordinate{Schema: 7, DomainID: before.root.Domain, CoordinateID: id, ServiceContractID: fixed.target.ServiceContractID, CanonicalTarget: fixed.target.CanonicalTarget, BindingState: contract.PublicationBindingActive, OwnerState: contract.PublicationOwnerNone, ActiveBindingIncarnationID: binding, LastBindingIncarnationID: binding, LastEntryIncarnationID: fixed.target.EntryIncarnationID, CurrentPublicationIncarnationID: c.CurrentPublicationIncarnationID}
 	if !reflect.DeepEqual(c, pristine) || binding.IsZero() || c.CurrentPublicationIncarnationID.IsZero() || p.binding != binding {
 		t.Fatal("publication loss create inherited an old owner, stamp or frozen deletion obligation")
 	}
 	projection, commitment, response := publicationExpectedProjection(t, plan, p, contract.PublicationCreateWithValue, fixed.target, contract.ID{}, contract.ID{})
-	m := contract.PublicationMarker{Schema: 5, DomainID: before.root.Domain, OperationID: plan.operation, AttemptID: p.attempts[0], CoordinateID: id, PublicationIncarnationID: c.CurrentPublicationIncarnationID, AdmissionOrdinal: 1, Projection: projection, ProjectionCommitment: commitment, ExecutorID: fmt.Sprintf("%x", p.facts.ExecutorID), CredentialRouteID: fmt.Sprintf("%x", p.facts.CredentialRouteID), State: contract.PublicationAcknowledged, Evidence: contract.PublicationEvidence{Schema: 3, Entry: contract.PublicationMayHaveEnteredEntry, Class: contract.PublicationRequestAcknowledged, ResponseContractDigest: response, NormalizedStatus: 201, SafeResourceID: "test-instance/" + fixed.target.CanonicalTarget + "/" + fmt.Sprintf("%x", p.attempts[0]), ConsumerLocator: fixed.target.ConsumerLocator}, BirthServiceContractID: fixed.target.ServiceContractID, BirthTargetContractID: fixed.target.TargetContractID}
+	m := contract.PublicationMarker{Schema: 6, DomainID: before.root.Domain, OperationID: plan.operation, AttemptID: p.attempts[0], CoordinateID: id, PublicationIncarnationID: c.CurrentPublicationIncarnationID, AdmissionOrdinal: 1, Projection: projection, ProjectionCommitment: commitment, ExecutorID: fmt.Sprintf("%x", p.facts.ExecutorID), CredentialRouteID: fmt.Sprintf("%x", p.facts.CredentialRouteID), State: contract.PublicationAcknowledged, Evidence: contract.PublicationEvidence{Schema: 3, Entry: contract.PublicationMayHaveEnteredEntry, Class: contract.PublicationRequestAcknowledged, ResponseContractDigest: response, NormalizedStatus: 201, SafeResourceID: "test-instance/" + fixed.target.CanonicalTarget + "/" + fmt.Sprintf("%x", p.attempts[0]), ConsumerLocator: fixed.target.ConsumerLocator}, BirthServiceContractID: fixed.target.ServiceContractID, BirthTargetContractID: fixed.target.TargetContractID}
 	if before.root.WarningBits&(WarningPublicationOrderValue|WarningDiscardedExactEvidence) != 0 {
 		m.LateEffectRisk = 1
 	}
@@ -1019,12 +1083,15 @@ func publicationLossExpectedCreate(t *testing.T, before *StateSession, plan *pub
 		m.Evidence.Class, m.Evidence.NormalizedStatus, m.Evidence.SafeResourceID = contract.PublicationUnproved, 0, ""
 		m.Evidence.ConsumerLocator = ""
 	}
-	m.AuthoritySubjectDigest = publicationLossExpectedAuthority(before, m, contract.ID{})
 	c.LastAdmissionOrdinal, c.PossibleRemoteObject, c.LateEffectRisk = 1, 1, m.LateEffectRisk
 	c.DeletionDestinationID, c.DeletionConsumerLocator = "publication-loss", fixed.target.ConsumerLocator
 	c.DeletionTargetContractID, c.DeletionConfigContractID = fixed.target.TargetContractID, publicationTestConfigContract
 	c.DeletionCredentialRouteContractID = p.facts.CredentialRouteContractID
 	c.DeletionTargetData, c.DeletionPayloadEncoding, c.DeletionTargetRowDigest = fixed.target.TargetData, fixed.target.PayloadEncoding, projection.TargetRowDigest
+	c.LocatorRequiresCreation = fixed.target.LocatorRequiresCreation
+	c.DeletionTargetDigest = publicationLossExpectedDeletionTarget(c)
+	m.DeletionTargetDigest = c.DeletionTargetDigest
+	m.AuthoritySubjectDigest = publicationLossExpectedAuthority(before, m, contract.ID{})
 	if loseReply {
 		c.OwnerState, c.LatestUnresolvedAttemptID = contract.PublicationOwnerUncertainCreate, m.AttemptID
 	} else {
@@ -1174,7 +1241,7 @@ func configurationRecoveryPublicationHistory(t *testing.T, ctx context.Context, 
 	coordinate := relation.coordinates[birth.CoordinateID]
 	wantTarget := target.target
 	wantTarget.EntryIncarnationID = coordinate.LastEntryIncarnationID
-	if coordinate.Schema != 5 || coordinate.DomainID != env.Domain || coordinate.CoordinateID != publicationExpectedCoordinate(env.Domain, wantTarget.ServiceContractID, wantTarget.CanonicalTarget) || coordinate.ServiceContractID != wantTarget.ServiceContractID || coordinate.CanonicalTarget != wantTarget.CanonicalTarget || coordinate.DeletionDestinationID != "publication-loss" || coordinate.DeletionConsumerLocator != wantTarget.ConsumerLocator || coordinate.DeletionTargetContractID != wantTarget.TargetContractID || coordinate.DeletionConfigContractID != publicationTestConfigContract || !bytes.Equal(coordinate.DeletionTargetData, wantTarget.TargetData) || coordinate.DeletionPayloadEncoding != wantTarget.PayloadEncoding || coordinate.DeletionTargetRowDigest != projection.TargetRowDigest || coordinate.PossibleRemoteObject != 1 {
+	if coordinate.Schema != 7 || coordinate.DomainID != env.Domain || coordinate.CoordinateID != publicationExpectedCoordinate(env.Domain, wantTarget.ServiceContractID, wantTarget.CanonicalTarget) || coordinate.ServiceContractID != wantTarget.ServiceContractID || coordinate.CanonicalTarget != wantTarget.CanonicalTarget || coordinate.DeletionDestinationID != "publication-loss" || coordinate.DeletionConsumerLocator != wantTarget.ConsumerLocator || coordinate.DeletionTargetContractID != wantTarget.TargetContractID || coordinate.DeletionConfigContractID != publicationTestConfigContract || !bytes.Equal(coordinate.DeletionTargetData, wantTarget.TargetData) || coordinate.DeletionPayloadEncoding != wantTarget.PayloadEncoding || coordinate.DeletionTargetRowDigest != projection.TargetRowDigest || coordinate.PossibleRemoteObject != 1 {
 		t.Fatal("publication loss independent frozen deletion facts differ")
 	}
 	wantOwner, wantBinding := uint8(contract.PublicationOwnerQualified), uint8(contract.PublicationBindingRetired)
@@ -1191,6 +1258,9 @@ func configurationRecoveryPublicationHistory(t *testing.T, ctx context.Context, 
 		t.Fatal("publication loss birth qualification differs")
 	}
 	birthMarker := relation.markers[birth.Actions[0].AttemptID]
+	if coordinate.DeletionTargetDigest != publicationLossExpectedDeletionTarget(coordinate) || birthMarker.DeletionTargetDigest != coordinate.DeletionTargetDigest {
+		t.Fatal("publication loss immutable deletion pin differs from original birth")
+	}
 	wantBirthState := uint8(contract.PublicationAcknowledged)
 	if history == "uncertain_retired_unknown_delete" {
 		wantBirthState = contract.PublicationUnknown
@@ -1283,7 +1353,13 @@ func publicationLossOpen(t testing.TB, ctx context.Context, returned installedar
 		}
 	}
 	domain := returned.Domain
-	if returned.Result != (installedarchive.RecoveryResult{Outcome: 2, Evidence: 1}) || domain.IsZero() || configuration.DomainID != domain || configuration.Provider != family || (root.CurrentAccess.Core.Recovery != nil) != enabled || head.Core.Domain != domain || head.Core.Revision != returned.Revision || head.Core.Root.Object != returned.Snapshot || root.Snapshot != returned.Snapshot || contract.Hash(headBody) != returned.HEADDigest || returned.Location != publicationLossLocation(configuration.Provider) {
+	expectedLocation := publicationLossLocation(family)
+	if returned.Location.Contracts == expectedLocation.Contracts && (!returned.Location.Checks.Valid() || returned.Location.Checks.Matches(expectedLocation.Contracts)) {
+		// Runtime verifier pointers do not cross the public JSON boundary.
+		// The complete public tuple and location still compare exactly below.
+		returned.Location.Checks = expectedLocation.Checks
+	}
+	if returned.Result != (installedarchive.RecoveryResult{Outcome: 2, Evidence: 1}) || domain.IsZero() || configuration.DomainID != domain || configuration.Provider != family || (root.CurrentAccess.Core.Recovery != nil) != enabled || head.Core.Domain != domain || head.Core.Revision != returned.Revision || head.Core.Root.Object != returned.Snapshot || root.Snapshot != returned.Snapshot || contract.Hash(headBody) != returned.HEADDigest || returned.Location != expectedLocation {
 		return fixtureEnvironment{}, OpenContext{}, nil, errors.New("verified reconstruction selection absent")
 	}
 	desc, err := publicationLossDescriptor(configuration)
@@ -1335,7 +1411,7 @@ func publicationLossOpen(t testing.TB, ctx context.Context, returned installedar
 	if err != nil {
 		return env, OpenContext{}, nil, errors.New("independent authority encoding refused")
 	}
-	admitted := OpenContext{admission: &openAdmission{domain: domain, trust: trustID, interpretation: contract.InterpretationID(), recipient: descriptor.AuthorityRecipientID, composition: grant.Composition, controlIncarnation: fixtureControlIncarnation(domain, trustID), store: desc, epoch: 1, publicKey: trust.PublicKey(), descriptor: body, expires: grant.Expires, entropy: rand.Reader,
+	admitted := OpenContext{admission: &openAdmission{domain: domain, trust: trustID, interpretation: desc.Contracts.InterpretationID(), recipient: descriptor.AuthorityRecipientID, composition: grant.Composition, controlIncarnation: fixtureControlIncarnation(domain, trustID), store: desc, epoch: 1, publicKey: trust.PublicKey(), descriptor: body, expires: grant.Expires, entropy: rand.Reader,
 		publicationNamespaces: []publicationNamespace{{domain: grant.NamespaceDomain, service: grant.NamespaceProvider, physical: grant.NamespaceSlot, premise: grant.NamespacePremise}}}}
 	selected, result := Open(ctx, admitted, store)
 	if selected == nil || result.Outcome != ObservedCurrent {

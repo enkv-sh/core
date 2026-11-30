@@ -134,7 +134,7 @@ func selectedGCSelection(head format.Head, image *selectedImage) bool {
 		return false
 	}
 	q := head.GC
-	projected := &StateSession{root: image.root, pages: image.pages, recipients: image.recipients, access: image.access, accessFacts: image.accessFacts, support: image.support, supportFacts: image.supportFacts, adminIndex: image.adminIndex, publicationProof: image.publicationProof, publicationFacts: image.publicationFacts, fragmentFacts: image.fragmentFacts, generatedSliceLocations: image.generatedSliceLocations, selectedReceiptIndexes: image.selectedReceiptIndexes, outputConfigurationRoot: image.outputConfigurationRoot, generatedSlicesRoot: image.generatedSlicesRoot}
+	projected := &StateSession{root: image.root, pages: image.pages, recipients: image.recipients, access: image.access, accessFacts: image.accessFacts, support: image.support, supportFacts: image.supportFacts, adminIndex: image.adminIndex, publicationProof: image.publicationProof, publicationContinuitySource: image.publicationContinuitySource, publicationFacts: image.publicationFacts, fragmentFacts: image.fragmentFacts, generatedSliceLocations: image.generatedSliceLocations, selectedReceiptIndexes: image.selectedReceiptIndexes, outputConfigurationRoot: image.outputConfigurationRoot, generatedSlicesRoot: image.generatedSlicesRoot}
 	preserved, err := projected.gcPreservedCurrent(context.Background(), q.OperationID)
 	if err != nil || preserved.Digest != q.PreservedCurrentDigest || preserved.Length != q.PreservedCurrentLength {
 		return false
@@ -252,7 +252,7 @@ func (s *StateSession) gcUnrelatedWork(operation contract.ID) (format.Administra
 	ended := make([]bool, len(index.Groups))
 	if position >= 0 {
 		group := index.Groups[position]
-		if group.OwnerKind != format.AdministrativeGC || !administrativeTargetSelectable(s.root, index, group, coordinates) {
+		if group.OwnerKind != format.AdministrativeGC || !administrativeTargetSelectable(s.root, index, group, coordinates, s.publicationProofOrigins()) {
 			return format.AdministrativeIndex{}, contract.ErrRecord
 		}
 		ended[position] = true

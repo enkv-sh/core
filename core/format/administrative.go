@@ -111,6 +111,7 @@ type PublicationCoordinateOrder struct {
 }
 
 type AdministrativeIndex struct {
+	encoding                      AdministrativeEncoding
 	Domain, Object, SliceSnapshot ID
 	Groups                        []AdministrativeGroup
 	Pages                         []AdministrativePage
@@ -195,6 +196,9 @@ func administrativeIndexValid(v AdministrativeIndex) bool {
 			return false
 		}
 		if group.ReferencesOwnedBirth {
+			if v.encoding.beta1 {
+				return false
+			}
 			if _, valid := group.PublicationReference(v.Groups); !valid || group.UncertainCreateProof != 0 {
 				return false
 			}
@@ -309,6 +313,16 @@ func administrativeIndexValid(v AdministrativeIndex) bool {
 	return true
 }
 
+// PublicationMarkerOwnershipMatches applies the rules of the authenticated
+// index. Beta.1 encoded the exact birth edge but no redundant birth flag; it
+// permitted a nonessential marker to remain mandatory.
+func (v AdministrativeIndex) PublicationMarkerOwnershipMatches(group AdministrativeGroup, ownedBirth, required, mandatory bool) bool {
+	if v.encoding.beta1 {
+		return !required || mandatory
+	}
+	return group.ReferencesOwnedBirth == ownedBirth && required == mandatory
+}
+
 func (v AdministrativeIndex) Valid() bool { return administrativeIndexValid(v) }
 
 // AdministrativeIndexEncodedLength gives the exact logical wire length
@@ -364,11 +378,12 @@ func EncodeAdministrativeIndex(v AdministrativeIndex) ([]byte, error) {
 	w.id(v.SliceSnapshot)
 	w.u16(0xffff)
 	w.u16(0xffff)
+	base, materials := v.encoding.markers()
 	explicitMaterials := v.HasRetainedMaterialIDs()
 	if explicitMaterials {
-		w.u16(administrativeProofReferencesWithMaterials)
+		w.u16(materials)
 	} else {
-		w.u16(administrativeProofReferences)
+		w.u16(base)
 	}
 	w.u16(uint16(len(v.Groups)))
 	w.u16(uint16(len(v.Pages)))
@@ -457,7 +472,7 @@ func EncodeAdministrativeIndex(v AdministrativeIndex) ([]byte, error) {
 
 func DecodeAdministrativeIndex(body []byte) (AdministrativeIndex, error) {
 	r := begin(body, byte(contract.AdministrativeIndexKind), administrativeLogicalMaxLength)
-	return decodeAdministrativeIndex(r, len(body))
+	return (AdministrativeEncoding{}).decodeIndex(r, len(body))
 }
 
 type administrativeDecodeReader interface {
@@ -473,8 +488,20 @@ type administrativeDecodeReader interface {
 	badFormat()
 }
 
-func decodeAdministrativeIndex(r administrativeDecodeReader, length int) (AdministrativeIndex, error) {
-	v := AdministrativeIndex{Domain: r.id(), Object: r.id(), SliceSnapshot: r.id()}
+// AdministrativeEncoding selects the exact index grammar authenticated by HEAD.
+type AdministrativeEncoding struct{ beta1 bool }
+
+func (h Head) AdministrativeEncoding() AdministrativeEncoding {
+	return AdministrativeEncoding{}
+}
+func (e AdministrativeEncoding) markers() (uint16, uint16) {
+	if e.beta1 {
+		return 3, 4
+	}
+	return administrativeProofReferences, administrativeProofReferencesWithMaterials
+}
+func (e AdministrativeEncoding) decodeIndex(r administrativeDecodeReader, length int) (AdministrativeIndex, error) {
+	v := AdministrativeIndex{encoding: e, Domain: r.id(), Object: r.id(), SliceSnapshot: r.id()}
 	if r.u16() != 0xffff {
 		return AdministrativeIndex{}, ErrFormat
 	}
@@ -482,7 +509,8 @@ func decodeAdministrativeIndex(r administrativeDecodeReader, length int) (Admini
 		return AdministrativeIndex{}, ErrFormat
 	}
 	marker := r.u16()
-	if marker != administrativeProofReferences && marker != administrativeProofReferencesWithMaterials {
+	base, materials := e.markers()
+	if marker != base && marker != materials {
 		return AdministrativeIndex{}, ErrFormat
 	}
 	groups, pages := int(r.u16()), int(r.u16())
@@ -494,6 +522,9 @@ func decodeAdministrativeIndex(r administrativeDecodeReader, length int) (Admini
 	for i := range v.Groups {
 		group := AdministrativeGroup{OwnerKind: r.u8(), DutyKind: r.u8(), GroupID: r.id(), OwnerID: r.id(), TargetID: r.id(), EffectEntryCeiling: r.u8(), SelectedEvidenceSummary: r.u16(), DestructiveEffect: r.u8()}
 		flags := r.u8()
+		if e.beta1 && flags > 1 {
+			return AdministrativeIndex{}, ErrFormat
+		}
 		if flags&^(1|ownedBirthReferenceFlag) != 0 {
 			return AdministrativeIndex{}, ErrFormat
 		}
@@ -578,7 +609,7 @@ func decodeAdministrativeIndex(r administrativeDecodeReader, length int) (Admini
 			page.Rows = make([]AdministrativeRowSummary, selected)
 			for j := range page.Rows {
 				row := AdministrativeRowSummary{Kind: r.u8(), RecordID: r.id(), BodyLength: r.u32()}
-				if marker == administrativeProofReferencesWithMaterials && row.Kind == contract.RetainedCanonicalSupportKind {
+				if marker == materials && row.Kind == contract.RetainedCanonicalSupportKind {
 					material := r.id()
 					if material.IsZero() {
 						return AdministrativeIndex{}, ErrFormat
@@ -613,7 +644,7 @@ func decodeAdministrativeIndex(r administrativeDecodeReader, length int) (Admini
 		}
 		v.PublicationOrder[i] = row
 	}
-	if !r.end() || !v.Valid() || (marker == administrativeProofReferencesWithMaterials) != v.HasRetainedMaterialIDs() {
+	if !r.end() || !v.Valid() || (marker == materials) != v.HasRetainedMaterialIDs() {
 		return AdministrativeIndex{}, ErrFormat
 	}
 	return v, nil

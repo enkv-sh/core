@@ -587,7 +587,7 @@ func TestInstalledActiveRetirementAcceptsSavedUnknownAfterParkingFailure(t *test
 				for _, packet := range [][]byte{terminal, {0}} {
 					store.read = func(ctx context.Context, key string, limit uint32) contract.ReadResult {
 						if key == terminalKey {
-							return contract.ReadResult{Status: contract.ReadOK, Body: packet}
+							return contract.ReadResult{Status: contract.ReadOK, Body: packet, Token: generatedFixtureReadToken(base.desc.Family)}
 						}
 						return base.Read(ctx, key, limit)
 					}

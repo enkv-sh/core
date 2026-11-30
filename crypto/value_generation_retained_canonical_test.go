@@ -815,7 +815,7 @@ func generatedCanonicalPlanFixtureFrom(t *testing.T, f generatedRuntimeFixture) 
 	id := consumerID
 	plain := []byte("canonical-source")
 	core := contract.ValueCore{ValueSource: contract.Supplied, Schema: contract.CanonicalSchema, Profile: 2, DomainID: f.compare.Context.DomainID,
-		CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), Name: "alpha",
+		CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), Name: "alpha",
 		EntryIncarnationID: id("original alpha incarnation"), ValueStateID: id("original alpha state"),
 		OriginSnapshotID: id("original alpha snapshot"), OriginTransitionID: id("original alpha transition"),
 		DataKeyID: id("original alpha data key"), CommitmentKeyID: id("original alpha commitment key"), DataKeyEpoch: 1,
@@ -1247,7 +1247,7 @@ func TestGeneratedDeleteCurrentCanonicalAdmissionAcrossPlanPurposes(t *testing.T
 					source := &plan.canonicals[0]
 					source.buffer = bytes.Clone(entry.Payload)
 					selected := f.reservation.Plan.Canonical[0].Selection
-					wrap, _, valid := checkConsumerSelection(selected, f.base.control.Provider)
+					wrap, _, valid := checkConsumerSelection(selected, f.base.control.Provider, testProviderContracts(f.base.control.Provider).CryptoSupportID())
 					if !valid {
 						t.Fatal("healthy current selection")
 					}

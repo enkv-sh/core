@@ -21,7 +21,16 @@ var supervisorFixturePaths = []string{
 	"tests/shared/runner/process_output.go", "tests/shared/runner/process_environment.go", "tests/shared/runner/process.go", "tests/shared/runner/process_memory.go", "tests/shared/runner/process_memory_darwin.go", "tests/shared/runner/process_memory_darwin_nocgo.go", "tests/shared/runner/process_memory_linux.go", "tests/shared/runner/process_memory_other.go",
 	"tests/shared/runner/supervisor_policy.go", "tests/shared/runner/supervisor_control.go", "tests/shared/runner/supervisor_source.go", "tests/shared/runner/supervisor_driver.go",
 	"tests/scripts/bootstrap.go", "tests/scripts/setup-supervisor", "tests/scripts/supervisor-sources.tsv", "tests/scripts/test",
-	"tests/shared/runner/supervisor_invocation.go", "tests/shared/runner/module_sources.go", "tests/shared/runner/module_sources_generated.go", "tests/shared/runner/source_git.go", "tests/shared/runner/race_policy.go", "tests/shared/runner/resource_locks.go", "tests/shared/runner/tool_directories.go", "tests/shared/runner/invocation_lifetime.go",
+	"tests/shared/runner/supervisor_invocation.go", "tests/shared/runner/module_sources.go", "extensions/qualification/runner/module_sources_generated.go", "tests/shared/runner/source_git.go", "tests/shared/runner/race_policy.go", "tests/shared/runner/resource_locks.go", "tests/shared/runner/tool_directories.go", "tests/shared/runner/invocation_lifetime.go",
+}
+
+func supervisorFixtureInputPath(t testing.TB, root, label string) string {
+	t.Helper()
+	path, err := sourcePath(root, label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func supervisorBindingFixture(t *testing.T) (string, fstest.MapFS, supervisorNativeTarget) {
@@ -41,7 +50,7 @@ func supervisorBindingFixture(t *testing.T) (string, fstest.MapFS, supervisorNat
 		if name == "tests/scripts/supervisor-sources.tsv" {
 			body = bytes.Clone(sourceMap)
 		}
-		file := filepath.Join(root, filepath.FromSlash(name))
+		file := supervisorFixtureInputPath(t, root, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
 			t.Fatal(err)
 		}

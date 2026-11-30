@@ -15,9 +15,10 @@ import (
 )
 
 type commandTelemetryOptions struct {
-	configuration string
-	logLevel      string
-	directory     string
+	configuration     string
+	logLevel          string
+	directory         string
+	confidentialInput io.Reader
 	// Plan reports a complete verified difference with exit 1.
 	differenceIsSuccess bool
 	setupIncomplete     *bool
@@ -201,7 +202,13 @@ func withCommandTelemetry(ctx context.Context, options commandTelemetryOptions, 
 	if configuration != "" && !filepath.IsAbs(configuration) {
 		configuration = filepath.Join(directory, configuration)
 	}
-	settings, err := observability.Load(configuration, observability.EnvironmentOptions(options.logLevel))
+	var settings observability.Resolved
+	var err error
+	if options.confidentialInput != nil {
+		settings, err = observability.LoadForConfidentialInput(ctx, configuration, observability.EnvironmentOptions(options.logLevel), options.confidentialInput)
+	} else {
+		settings, err = observability.Load(configuration, observability.EnvironmentOptions(options.logLevel))
+	}
 	if err != nil {
 		return refuseSetup("telemetry configuration refused")
 	}

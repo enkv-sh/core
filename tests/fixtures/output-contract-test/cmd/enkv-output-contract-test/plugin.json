@@ -2,11 +2,11 @@
   "schema": 1,
   "name": "output-contract-test",
   "role": "output",
-  "version": "0.0.0",
+  "version": "0.1.3",
   "wire": {
     "kind": "wire",
-    "identity": "c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf2",
-    "version": 6
+    "identity": "a2cd040818ebc3731bf8d3d08f525ab94e8e7ad47780e5bdab98b6c41df7f827",
+    "version": 8
   },
   "generator": null,
   "output": {

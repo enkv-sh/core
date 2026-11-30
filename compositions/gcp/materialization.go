@@ -3,6 +3,7 @@ package compositiongcp
 import (
 	"context"
 	"encoding/hex"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"time"
 
 	"enkv.sh/core"
@@ -116,7 +117,7 @@ func newMaterializationCustody(ctx context.Context, c MaterializationConfig, bas
 		if entry.Entry.ConfidentialityClass != contract.Secret {
 			continue
 		}
-		key, ok := contract.ParseGCPKeySelector(binding.KeySelector, false)
+		key, ok := gcpkeyselector.Parse(binding.KeySelector, false)
 		if !ok {
 			return nil, invalid
 		}

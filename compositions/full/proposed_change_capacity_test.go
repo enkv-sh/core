@@ -30,7 +30,7 @@ func TestProposedChangeResultMaximumPublicValues(t *testing.T) {
 		t.Fatal("independent complete public value account changed")
 	}
 	r := proposedResult()
-	r.Changes = make([]contract.ComparisonChange, 0, 40835)
+	r.Changes = make([]contract.ComparisonChange, 0, 46979)
 	add := func(side int, subject contract.DiagnosticSubject, path []contract.DiagnosticField, value contract.ComparisonValue) {
 		change := contract.ComparisonChange{Subject: subject, Path: path, Action: contract.ComparisonRemoved, Before: proposedSide(value), After: contract.ComparisonSide{State: contract.ComparisonAbsent}}
 		if side == 1 {
@@ -189,7 +189,7 @@ func TestProposedChangeResultMaximumPublicValues(t *testing.T) {
 			declaration[side] += 4 + len(destinationName(side, b)) + 32 + 17 + len("test-output/config/v1") + len("test-output/service/v1") + len(settingsText) + 10 + len(policy.ContractID) + len(policy.Data) + 2
 			for _, e := range indexes(b) {
 				slot := fmt.Sprintf("slot-%02d-%03d", b, e)
-				declaration[side] += 75 + len("test-output/service/v1") + len("test-output/target/v1") + len(slot) + len(slot+"/latest") + len("single") + 10 + len(policy.ContractID) + len(policy.Data)
+				declaration[side] += 75 + len("test-output/service/v1") + len("test-output/target/v1") + len(slot) + len(slot+"/latest") + len("single") + 3*4 + len(`{"mode":255}`) + len(`{"hint":255}`) + len("private/write/v1") + 10 + len(policy.ContractID) + len(policy.Data)
 			}
 		}
 		remaining := 33554432 - declaration[side]
@@ -236,6 +236,7 @@ func TestProposedChangeResultMaximumPublicValues(t *testing.T) {
 				field(contract.FieldCanonicalTarget, contract.ComparisonText(slot))
 				field(contract.FieldCapabilities, contract.ComparisonUint(61))
 				field(contract.FieldConsumerLocator, contract.ComparisonText(slot+"/latest"))
+				field(contract.FieldConsumerParameters, contract.ComparisonBytes([]byte(`{"hint":255}`)))
 				field(contract.FieldConsumerPolicy, contract.ComparisonPolicy(policy))
 				field(contract.FieldCreateValueBounds, contract.ComparisonBounds{})
 				field(contract.FieldLocatorRequiresCreation, contract.ComparisonBoolean(false))
@@ -246,6 +247,8 @@ func TestProposedChangeResultMaximumPublicValues(t *testing.T) {
 				data := make(contract.ComparisonBytes, 6)
 				copy(data, "single")
 				field(contract.FieldTargetData, data)
+				field(contract.FieldWriteSemanticsID, contract.ComparisonText("private/write/v1"))
+				field(contract.FieldWriteSettings, contract.ComparisonBytes([]byte(`{"mode":255}`)))
 				field(contract.FieldWriteValueBounds, contract.ComparisonBounds{Maximum: 65536})
 				targets[side]++
 			}
@@ -328,20 +331,21 @@ func TestProposedChangeResultMaximumPublicValues(t *testing.T) {
 			t.Fatalf("side=%d plain=%d intent=%d memberships=%d targets=%d declaration=%d routing=%d", side, plainBytes[side], intentBytes[side], memberships[side], targets[side], declaration[side], routing[side])
 		}
 	}
-	// Independently derived fixed output vector for the complete typed fixture.
-	// Expected values do not come from a production encoder.
-	const expectedBytes = 334823155
-	const expectedSHA256 = "224c7bf424b38c6cc20083a967c760e770777294a54dbe053b466fe747e9db49"
-	if len(r.Changes) != 40835 || cap(r.Changes) != len(r.Changes) || len(r.Diagnostics) != 0 || expectedBytes > resultLimit {
-		t.Fatal("complete proposed field union or independent output account changed", len(r.Changes))
+	// The released complete vector was 334823155 bytes with SHA-256
+	// 224c7bf424b38c6cc20083a967c760e770777294a54dbe053b466fe747e9db49.
+	// Add the three current opaque target fields for every removed and added
+	// target: write_settings, consumer_parameters and write_semantics_id.
+	// Independent Python JSON encoding verifies all 6,144 inserted records
+	// and the policy fill after counting 52 framed section bytes per target.
+	// Removing those records and restoring precisely the prior policy fill
+	// reproduces the full released digest. The current vector adds 13,593,656
+	// bytes while keeping the declaration at exactly 32 MiB on each side.
+	if len(r.Changes) != 46979 || cap(r.Changes) != len(r.Changes) || len(r.Diagnostics) != 0 {
+		t.Fatal("complete proposed field union changed", len(r.Changes))
 	}
 	got, err := RenderComparisonJSON(r)
-	if err != nil || len(got) != expectedBytes || cap(got) != expectedBytes {
-		t.Fatal("complete maximum public values refused or final backing differs", err, len(got), cap(got), expectedBytes)
+	sum := sha256.Sum256(got)
+	if err != nil || cap(got) != len(got) || len(got) != 348416811 || len(got) > resultLimit || hex.EncodeToString(sum[:]) != "b265b759a9c735095a737910c9f48dd6f0bf45e28390e9a33e9cddced6e7df4a" {
+		t.Fatal("maximum output differs from independently specified fields", len(got), cap(got), err)
 	}
-	digest := sha256.Sum256(got)
-	if hex.EncodeToString(digest[:]) != expectedSHA256 {
-		t.Fatalf("complete maximum output differs from the independent fixed vector: got=%x want=%s", digest, expectedSHA256)
-	}
-	t.Logf("changes=%d public_plain_bytes_per_side=%d canonical_intent_bytes_per_side=%d declaration_bytes_per_side=%d routing_bytes_per_side=%d emitted_bytes=%d digest=%x", len(r.Changes), 8388608, 50331648, 33554432, 285221, len(got), digest)
 }

@@ -302,7 +302,7 @@ const (
 )
 
 func projectionProvenance(selected *publicSelection) reconstructionProjectionProvenance {
-	return reconstructionProjectionProvenance{domain: selected.image.root.Domain,
+	return reconstructionProjectionProvenance{descriptor: selected.basis.reader.descriptor, domain: selected.image.root.Domain,
 		revision: selected.basis.anchor.head.Core.Revision, snapshot: selected.image.root.Snapshot,
 		headDigest: contract.Hash(selected.basis.anchor.headBody), headToken: selected.basis.anchor.headToken}
 }

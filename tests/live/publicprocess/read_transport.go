@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"flag"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"enkv.sh/core/contract"
 	awsprovider "enkv.sh/providers/aws"
+	"enkv.sh/providers/aws/storeconfig"
 	"enkv.sh/providers/gcp"
 )
 
@@ -36,8 +38,8 @@ func runReadTransportProbe(args []string, out io.Writer) int {
 	var objectLimit uint32
 	switch *operation {
 	case "aws-store-object", "aws-candidate-head":
-		location := contract.StoreLocation{Provider: contract.AWS, Region: *region, Bucket: *bucket, PrefixBeforeHEAD: *prefix, ExpectedOwner: *owner}
-		if !contract.StoreLocationValid(location) || *owner == "" || *selector != "" {
+		_, valid := storeconfig.Location(*region, *bucket, *prefix, *owner)
+		if !valid || *owner == "" || *selector != "" {
 			return 2
 		}
 		if *operation == "aws-candidate-head" {
@@ -60,7 +62,7 @@ func runReadTransportProbe(args []string, out io.Writer) int {
 			}
 		}
 	case "gcp-normal-signing-key":
-		if _, ok := contract.ParseGCPKeySelector(*selector, true); !ok || *region != "" || *bucket != "" || *prefix != "" || *owner != "" || *domainText != "" || *key != "" {
+		if _, ok := gcpkeyselector.Parse(*selector, true); !ok || *region != "" || *bucket != "" || *prefix != "" || *owner != "" || *domainText != "" || *key != "" {
 			return 2
 		}
 	default:
@@ -76,7 +78,7 @@ func runReadTransportProbe(args []string, out io.Writer) int {
 	}{Schema: "ReadTransportDiagnostic/v1", Operation: *operation, Reason: contract.ReasonAccess}
 	route := contract.Hash([]byte("enkv/test/read-transport/default/v1"))
 	if *operation == "gcp-normal-signing-key" {
-		selected, _ := contract.ParseGCPKeySelector(*selector, true)
+		selected, _ := gcpkeyselector.Parse(*selector, true)
 		credentials, err := gcp.LoadDefaultCredentials(ctx)
 		if err == nil {
 			client, err := gcp.NewClient(&http.Transport{}, credentials)

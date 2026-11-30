@@ -309,7 +309,7 @@ func nativeRecoveredRoutingPrepareResult(t *testing.T, child workflowChild, bran
 	}{"ENKV/OUTPUT/GCP-SECRET-MANAGER/CONFIG/v1": {"gcp-secret-manager", 0}, "github-actions/repository-config/v1": {"github-actions-repository", 1}}
 	for _, row := range dependencies.Requirements {
 		want, present := wanted[row.Contract]
-		if !present || row.Role != "output" || row.ProtocolVersion != 6 || len(row.Subjects) != 1 || row.Subjects[0] != want.subject {
+		if !present || row.Role != "output" || row.ProtocolVersion != 8 || len(row.Subjects) != 1 || row.Subjects[0] != want.subject {
 			t.Fatal("routing preparation changed an exact output requirement")
 		}
 		switch branch {

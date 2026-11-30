@@ -30,7 +30,7 @@ func readerEngineWithPublicBasisFixture(t *testing.T, env fixtureEnvironment, se
 	t.Helper()
 	candidate := candidateProbeForSelected(t, env, selected)
 	source := &constructedReadProbe{store: env.Store, descriptor: env.Store.Descriptor(), configuration: env.Store.(contract.StoreConfigurationSource).StoreConfiguration()}
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	engine, err := NewInstalledReader(ReaderInstallation{Candidate: candidate, ExpectedDomain: env.Domain, ExpectedStore: source.descriptor, PublicBasis: basis, Validator: validator, PrepareManifestRenderer: func(context.Context, contract.ManifestRendererSelection) (manifestsdk.Renderer, manifestsdk.Failure) {
 		return genericjson.Render, ""
 	}, Construct: func(context.Context, contract.StoreConfiguration) (PublicSelectedReader, Result) {

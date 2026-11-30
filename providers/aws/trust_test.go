@@ -131,7 +131,7 @@ func TestTrustReplacementKeepsExactPrivateRoute(t *testing.T) {
 				t.Fatal(err)
 			}
 			id := contract.Hash([]byte("replacement"))
-			binding := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: role, Provider: contract.AWS, SigningProfile: 1, BindingID: id, KeySelector: old.KeyARN, SPKI: public[0], Fingerprint: contract.Hash(public[0]), Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id, Trust: before.Identity(), PublicKey: contract.Hash(public[0]), Interpretation: contract.InterpretationID(), ControlIncarnationID: id, Epoch: 2}}
+			binding := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: role, Provider: contract.AWS, SigningProfile: 1, BindingID: id, KeySelector: old.KeyARN, SPKI: public[0], Fingerprint: contract.Hash(public[0]), Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id, Trust: before.Identity(), PublicKey: contract.Hash(public[0]), Interpretation: Contracts().InterpretationID(), ControlIncarnationID: id, Epoch: 2}}
 			successor := old
 			if tc.keyIndex == 1 {
 				successor.KeyARN = "arn:aws:kms:us-east-1:210987654321:key/87654321-1234-1234-1234-123456789012"
@@ -218,7 +218,14 @@ func TestTrustReplacementKeepsExactPrivateRoute(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := after.Sign(context.Background(), req)
+			scope, err := contract.NewTrustUsageScope(binding.BindingID, Contracts().Trust, binding, contract.OrdinaryWrapSubject, binding.Binding.ControlIncarnationID, &req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := after.SignScoped(context.Background(), req, binding, scope)
+			if got.Usage == nil || contract.ValidateTrustUsage(scope, after.UsageProfile(), *got.Usage, true) != nil || len(got.Usage.Uses) != 1 || got.Usage.Uses[0].Kind != contract.TrustPrivateSigning || got.Usage.Uses[0].Counts != (contract.UseCounts{Completed: 1}) {
+				t.Fatal("signing lost exact private-only accounting", got.Usage)
+			}
 			digest := req.Digest()
 			if got.Reason != contract.ReasonNone || !ecdsa.VerifyASN1(&keys[tc.keyIndex].PublicKey, digest[:], got.Signature) || ecdsa.VerifyASN1(&keys[1-tc.keyIndex].PublicKey, digest[:], got.Signature) {
 				t.Fatal("successor signature was not bound to its exact verifier")
@@ -312,7 +319,7 @@ func TestSigningQualificationUsesOneRequestPerSDKOperation(t *testing.T) {
 				t.Fatal(err)
 			}
 			id := contract.Hash([]byte("qualification"))
-			binding := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: tc.role, Provider: contract.AWS, SigningProfile: 1, BindingID: id, KeySelector: c.KeyARN, SPKI: der, Fingerprint: contract.Hash(der), Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id, Trust: tr.Identity(), PublicKey: contract.Hash(der), Interpretation: contract.InterpretationID(), ControlIncarnationID: id, Epoch: 1}}
+			binding := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: tc.role, Provider: contract.AWS, SigningProfile: 1, BindingID: id, KeySelector: c.KeyARN, SPKI: der, Fingerprint: contract.Hash(der), Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id, Trust: tr.Identity(), PublicKey: contract.Hash(der), Interpretation: Contracts().InterpretationID(), ControlIncarnationID: id, Epoch: 1}}
 			digest, err := contract.SigningBindingDigest(binding)
 			if err != nil {
 				t.Fatal(err)

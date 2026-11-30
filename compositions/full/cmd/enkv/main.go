@@ -34,11 +34,23 @@ func run(args []string, out, diagnostic io.Writer) int {
 	if out == nil || diagnostic == nil {
 		return 2
 	}
-	if handled, code := publicQueryHelp(args, out, "enkv COMMAND [OPTIONS]\nCommands: prepare init set apply plan publish generated inspect receipt manifest materialize abandon gc keys rename recipients recover rekey\nUse enkv COMMAND --help for options.\nRecognized commands use the JSON setting accepted before the first parse error; place --json before other options for structured errors.\n"); handled {
+	if handled, code := publicQueryHelp(args, out, "enkv COMMAND [OPTIONS]\nCommands: version prepare init set apply plan publish generated inspect receipt manifest materialize abandon gc keys rename recipients recover rekey\nUse enkv COMMAND --help for options.\nRecognized commands use the JSON setting accepted before the first parse error; place --json before other options for structured errors.\n"); handled {
 		return code
 	}
 	if len(args) > 0 {
 		switch args[0] {
+		case "version":
+			if handled, code := publicQueryHelp(args[1:], out, "Usage: enkv version\nPrint the local Core version.\n"); handled {
+				return code
+			}
+			if len(args) != 1 {
+				return commandDiagnosticExit(diagnostic, "usage: enkv version", 2)
+			}
+			const line = contract.CoreVersion + "\n"
+			if n, err := io.WriteString(out, line); err != nil || n != len(line) {
+				return commandDiagnosticExit(diagnostic, "version output failed", 2)
+			}
+			return 0
 		case "prepare":
 			return runPrepare(args[1:], out, diagnostic)
 		case "manifest":

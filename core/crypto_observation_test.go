@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"crypto/x509"
+	"enkv.sh/core/testsupport/providercell"
 	"fmt"
 	"math/big"
 	"reflect"
@@ -14,15 +15,20 @@ import (
 	"time"
 
 	"enkv.sh/core/contract"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	testtrust "enkv.sh/crypto/testsupport/trust"
 )
 
 type observationExchangeCustody struct {
-	instance contract.ID
-	calls    []contract.CryptoRequest
-	reply    func(contract.CryptoRequest) contract.CryptoResponse
+	qualification contract.KeyQualificationProfile
+	instance      contract.ID
+	calls         []contract.CryptoRequest
+	reply         func(contract.CryptoRequest) contract.CryptoResponse
 }
 
+func (c *observationExchangeCustody) QualificationProfile() contract.KeyQualificationProfile {
+	return c.qualification
+}
 func (c *observationExchangeCustody) InstanceID() contract.ID { return c.instance }
 func (c *observationExchangeCustody) Exchange(_ context.Context, q contract.CryptoRequest) contract.CryptoResponse {
 	c.calls = append(c.calls, q)
@@ -398,7 +404,7 @@ func observationComparisonPermit(t testing.TB, s *StateSession, custody *observa
 	}
 	sealed, err := contract.EncodeSealedInputEnvelope(contract.SealedInputEnvelope{Core: contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{
 		Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), DomainID: s.admission.domain, FileIdentity: generatedVectorID(120), SourceID: generatedVectorID(121),
-		CryptoSupportID: contract.CryptoSupportID(), DataKeyID: generatedVectorID(122), DataKeyEpoch: 1, IntendedRecipientBindingSetDigest: set, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"},
+		CryptoSupportID: s.root.CurrentAccess.Core.CryptoSupportID, DataKeyID: generatedVectorID(122), DataKeyEpoch: 1, IntendedRecipientBindingSetDigest: set, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"},
 		Ciphertext: make([]byte, 16), AuthorityWrap: contract.WrapRow{SubjectKind: 1, SubjectID: s.admission.recipient, BindingID: binding.BindingID, BindingSerial: binding.BindingSerial, PublicBindingDigest: digest, RSACiphertext: make([]byte, 384)}})
 	if err != nil {
 		t.Fatal(err)
@@ -502,9 +508,23 @@ func (s *observationGenesisStore) Read(context.Context, string, uint32) contract
 
 func observationGenesisFixture(t testing.TB) (*initAdmission, *observationGenesisStore, *testtrust.Signer, *observationExchangeCustody) {
 	t.Helper()
+	return observationGenesisFixtureWithConfiguration(t, false)
+}
+func observationGenesisFixtureWithConfiguration(t testing.TB, legacy bool) (*initAdmission, *observationGenesisStore, *testtrust.Signer, *observationExchangeCustody) {
+	t.Helper()
 	s := generatedEmptyPredecessorForFamily(t, contract.GCP)
 	observationProtectFixture(t, s)
-	configuration := contract.StoreConfiguration{Provider: contract.GCP, ConstructionProfile: 2, DomainID: s.admission.domain, Region: "us-central1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "fixture"}
+	location, valid := qualifiedcell.Location(contract.GCP, "us-central1", "fixture-bucket", "fixture", "")
+	if !valid {
+		t.Fatal("invalid current fixture location")
+	}
+	configuration, valid := qualifiedcell.Configuration(contract.GCP, s.admission.domain, location)
+	if !valid {
+		t.Fatal("invalid current fixture configuration")
+	}
+	if legacy {
+		configuration = contract.StoreConfiguration{Provider: contract.GCP, ConstructionProfile: 2, DomainID: s.admission.domain, Region: location.Region, Bucket: location.Bucket, PrefixBeforeHEAD: location.PrefixBeforeHEAD}
+	}
 	storeID, err := contract.StoreConfigurationID(configuration)
 	if err != nil {
 		t.Fatal(err)
@@ -530,7 +550,9 @@ func observationGenesisFixture(t testing.TB) (*initAdmission, *observationGenesi
 	if err != nil {
 		t.Fatal(err)
 	}
-	custody := &observationExchangeCustody{instance: generatedVectorID(105)}
+	custody := &observationExchangeCustody{instance: generatedVectorID(105), qualification: contract.KeyQualificationProfile{
+		ContractID: s.admission.store.Contracts.KMS, PublicReadLimit: 3,
+	}}
 	deadline := time.Now().Add(time.Minute)
 	a := &initAdmission{open: OpenContext{admission: &s.admission}, prepared: prepared,
 		descriptor: artifactReceipt{fact: contract.GenesisArtifactFact{Kind: 1, ArtifactID: d.DescriptorArtifactID, BodyDigest: contract.Hash(prepared.descriptorBytes), BodyLength: uint64(len(prepared.descriptorBytes)), DurabilityProfile: 1, Outcome: 1}},
@@ -546,7 +568,7 @@ func observationGenesisFixture(t testing.TB) (*initAdmission, *observationGenesi
 
 // full_only: false
 func TestGenesisCheckedExchangeObservation(t *testing.T) {
-	for _, name := range []string{"successful qualification then Store failure", "mixed unsuccessful qualification", "wrong request", "invalid row", "malformed body", "cancelled reply", "expired reply", "disabled expired reply"} {
+	for _, name := range []string{"successful qualification then Store failure", "mixed unsuccessful qualification", "excessive public reads", "wrong request", "invalid row", "malformed body", "cancelled reply", "expired reply", "disabled expired reply"} {
 		t.Run(name, func(t *testing.T) {
 			a, store, trust, custody := observationGenesisFixture(t)
 			ctx, cancel := context.WithCancel(t.Context())
@@ -569,10 +591,13 @@ func TestGenesisCheckedExchangeObservation(t *testing.T) {
 					code = contract.CryptoCustodyUnavailable
 					body = nil
 				}
-				if name == "mixed unsuccessful qualification" {
+				if name == "mixed unsuccessful qualification" || name == "excessive public reads" {
 					rows = make([]contract.KeyUseRow, 4)
 					for i, outcome := range []uint8{contract.KeyUseCompleted, contract.KeyUseDenied, contract.KeyUseFailed, contract.KeyUseUnknown} {
-						rows[i] = contract.KeyUseRow{BindingID: field.BindingID, PublicBindingDigest: field.PublicBindingDigest, SubjectKind: field.SubjectKind, SubjectID: field.SubjectID, Provider: contract.GCP, Purpose: contract.KeyUsePublicKeyRead, Outcome: outcome, Count: uint32(i + 1)}
+						rows[i] = contract.KeyUseRow{BindingID: field.BindingID, PublicBindingDigest: field.PublicBindingDigest, SubjectKind: field.SubjectKind, SubjectID: field.SubjectID, Provider: contract.GCP, Purpose: contract.KeyUsePublicKeyRead, Outcome: outcome, Count: 1}
+					}
+					if name == "mixed unsuccessful qualification" {
+						rows[3].Purpose = contract.KeyUsePrivateRoleProbe
 					}
 				}
 				if name == "invalid row" {
@@ -600,6 +625,9 @@ func TestGenesisCheckedExchangeObservation(t *testing.T) {
 			selected, result := initialize(ctx, InitContext{admission: a}, store, trust, nil, custody)
 			if selected != nil || result.Outcome == 0 || len(custody.calls) != 1 {
 				t.Fatal("qualification fixture did not reach its controlled terminal", result)
+			}
+			if name == "excessive public reads" && result != failure(IntegrityFailure, InvalidProof) {
+				t.Fatal("accepted key use above the fixture contract limit", result)
 			}
 			if strings.Contains(name, "reply") || name == "mixed unsuccessful qualification" {
 				if result != failure(EvidenceUnavailable, SigningUnavailable) {
@@ -844,7 +872,7 @@ func TestCryptoExchangeObservationConstructorOwners(t *testing.T) {
 	})
 	t.Run("generated original verification", func(t *testing.T) {
 		s, original, _ := generatedCreateHazardState(t, 0, 0)
-		generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+		generatedLifecycleFixture(t, s)
 		observationProtectFixture(t, s)
 		g := mustSelectedGeneratedWork(t, s)
 		a := g.attempts[original.record.AttemptID]
@@ -873,7 +901,7 @@ func TestCryptoExchangeObservationConstructorOwners(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		candidate, result := s.prepareGeneratedLifecycle(t.Context(), permit, testtrust.New(t, contract.GCP, s.admission.trust))
+		candidate, result := s.prepareGeneratedLifecycle(t.Context(), permit, testtrust.New(t, s.admission.store.Family, s.admission.trust))
 		if candidate != nil {
 			t.Fatal("failed lifecycle returned candidate")
 		}
@@ -900,7 +928,7 @@ func TestCryptoExchangeObservationConstructorOwners(t *testing.T) {
 		generatedSealSelectedFixture(t, s)
 		generatedVerifySelectedFixtureSlices(t, s)
 		observationProtectFixture(t, s)
-		intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: recipient.RecipientID}, Before: binding, Successor: observationNextBinding(t, binding)}
+		intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: recipient.RecipientID}, Before: binding, Successor: observationNextBinding(t, binding)}
 		plan := transitionPlan{operation: generatedVectorID(182), snapshot: generatedVectorID(183), transition: generatedVectorID(184), revision: generatedVectorID(185)}
 		plan.recipientPages[0] = generatedVectorID(186)
 		receiptPages, err := s.mutationReceiptPageIndexes(t.Context())
@@ -943,7 +971,7 @@ func TestCryptoExchangeObservationConstructorOwners(t *testing.T) {
 		c := generatedContinuationContext(t, s, 130, 131)
 		c.OperationClass = contract.CryptoAccessReplacementClass
 		request := contract.SuccessionRequestCore{SuccessionRequestFields: contract.SuccessionRequestFields{Schema: contract.CanonicalSchema, OperationKind: contract.SuccessionReplaceAuthority, ApprovalRole: contract.NormalSigningRole, ChangeMask: contract.SuccessionChangeAuthorityKEK, MaterialSourceRole: contract.SuccessionMaterialAuthority,
-			DomainID: s.admission.domain, StoreID: s.admission.store.Identity, CoordinateID: s.admission.store.Coordinate, NonBodyID: s.admission.store.NonBody, TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AdmissionID: c.AdmissionID, OperationID: plan.operation, PredecessorHeadRevisionID: s.head.Core.Revision, PredecessorFullHEADDigest: contract.Hash(s.body), BeforeAccessRoot: s.root.CurrentAccess.AccessRoot},
+			DomainID: s.admission.domain, StoreID: s.admission.store.Identity, CoordinateID: s.admission.store.Coordinate, NonBodyID: s.admission.store.NonBody, TrustInterpretationID: providercell.Contracts(contract.GCP).TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(), AdmissionID: c.AdmissionID, OperationID: plan.operation, PredecessorHeadRevisionID: s.head.Core.Revision, PredecessorFullHEADDigest: contract.Hash(s.body), BeforeAccessRoot: s.root.CurrentAccess.AccessRoot},
 			Token: s.token, BeforeControl: before, ProposedAfterControl: after, ReplacementPlan: successionRolePlan(before, after, contract.SuccessionReplaceAuthority, contract.SuccessionChangeAuthorityKEK), IdentityPlan: identityPlan(&Comparison{session: s}, plan)}
 		descriptor, err := contract.SuccessionRequestDescriptor(request)
 		if err != nil {

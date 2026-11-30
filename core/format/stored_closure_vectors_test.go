@@ -240,7 +240,7 @@ func TestIndependentStoredGenesisAndFirstSecretClosures(t *testing.T) {
 				t.Fatal("fixed output configuration reference differs")
 			}
 			configurationDescriptor, err := contract.InspectOutputConfigurationDescriptor(vectors.OutputConfigurationDescriptor.bytes(t))
-			if err != nil || configurationDescriptor.Schema != contract.OutputConfigurationSchema || configurationDescriptor.TotalLength != 15 ||
+			if err != nil || configurationDescriptor.Schema != 5 || configurationDescriptor.TotalLength != 15 ||
 				configurationDescriptor.SliceCount != 1 || configurationDescriptor.BindingCount != 0 || configurationDescriptor.RoutingLength != 5 {
 				t.Fatal("fixed empty configuration descriptor differs", err)
 			}
@@ -296,14 +296,14 @@ func TestIndependentStoredGenesisAndFirstSecretClosures(t *testing.T) {
 				Names:         []NameEntry{}, RecipientCount: 1, ChildCount: 4, ChildEncodedBytes: uint64(vectors.RecipientPage.Length + tc.Genesis.AdministrativeIndex.Length + tc.Genesis.SupportPage.Length + tc.Genesis.FragmentPage.Length)}
 			head := HeadCore{Form: GenesisHead, Domain: fid(1), Revision: fid(20), Root: storedVectorRef(t, RootKind, 10, tc.Genesis.Root), Store: fid(71), Trust: fid(75), Coordinate: fid(72), NonBody: fid(73), Interpretation: fid(76), Epoch: 1}
 			identity := contract.IdentityPlan{Operation: fid(22), Transition: fid(11), Snapshot: fid(10), Revision: fid(20), Rows: []contract.IdentityRow{}, Pages: []contract.IdentityPage{{Kind: RecipientKind, Index: 0, Object: fid(8)}, {Kind: contract.RequiredSupportKind, Index: 0, Object: fid(112)}, {Kind: contract.RequiredSupportKind, Index: 1, Object: fid(113)}, {Kind: contract.AdministrativeIndexKind, Index: 0, Object: fid(110)}}}
-			conditional := ConditionalPlan{Family: contract.AWS, Store: fid(71), Coordinate: fid(72), NonBody: fid(73), Condition: contract.AbsentHeadCondition(), HeadCore: storedVectorID(t, tc.Genesis.HeadCore.SHA256), HeadCoreLength: 349}
+			conditional := ConditionalPlan{released: true, Family: contract.AWS, Store: fid(71), Coordinate: fid(72), NonBody: fid(73), Condition: contract.AbsentHeadCondition(), HeadCore: storedVectorID(t, tc.Genesis.HeadCore.SHA256), HeadCoreLength: 349}
 			plan := GenesisPlanCore{DescriptorDigest: fid(21), IdentityPlan: identity, Root: root, HeadCore: head, ConditionalPlan: conditional, RecoveryMode: tc.RecoveryMode,
 				Probes: []contract.InitProbePlanRow{{ProbeID: fid(23), SubjectKind: 1, SubjectID: fid(7), BindingID: fid(9), PublicBindingDigest: storedVectorID(t, vectors.AuthorityBindingDigest)}}}
 			if tc.RecoveryMode == 1 {
 				plan.K3ChallengeID = fid(85)
 				plan.Probes = append(plan.Probes, contract.InitProbePlanRow{ProbeID: fid(84), SubjectKind: 2, SubjectID: fid(80), BindingID: fid(82), PublicBindingDigest: storedVectorID(t, vectors.RecoveryBindingDigest)})
 			}
-			normalized := contract.GenesisIdentityPlanCore{DomainID: fid(1), DescriptorDigest: fid(21), IdentityPlan: identity, RecoveryMode: tc.RecoveryMode, K3ChallengeID: plan.K3ChallengeID, Probes: plan.Probes}
+			normalized := contract.GenesisIdentityPlanCore{OutputConfigurationSchema: 5, DomainID: fid(1), DescriptorDigest: fid(21), IdentityPlan: identity, RecoveryMode: tc.RecoveryMode, K3ChallengeID: plan.K3ChallengeID, Probes: plan.Probes}
 			request := contract.GenesisRequestCore{InitID: fid(22), DomainID: fid(1), DescriptorDigest: fid(21), GenesisIdentityPlanDigest: storedVectorID(t, tc.Genesis.NormalizedIdentityPlan.SHA256), SetupDigest: fid(25), Expiry: 1,
 				RecoveryMode: tc.RecoveryMode, InitOwnerDecision: 1, RecoveryLossAcknowledgement: 1 - tc.RecoveryMode}
 			receipt := contract.CompactMutationReceipt{Schema: contract.MutationReceiptSchema, OperationKind: contract.OperationInitializeDomain,

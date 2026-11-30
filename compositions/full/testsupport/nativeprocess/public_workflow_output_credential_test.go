@@ -228,7 +228,7 @@ func nativeOutputRecord(kind byte) error {
 	add("compositions/internal/nativeprocess/process_unix.go", childAnchor, childAnchor+"\n nativeOutputObserved bool", "")
 	startAnchor := "child = &Child{Process: process}"
 	add("compositions/internal/nativeprocess/process_unix.go", startAnchor, startAnchor+`
- child.nativeOutputObserved = entrypoint == "output-public-v3" || entrypoint == "output-wire-v6"`, "")
+ child.nativeOutputObserved = entrypoint == "output-public-v4" || entrypoint == "output-wire-v8"`, "")
 	joinAnchor := "\treturn nil\n}\n\n// Start launches"
 	add("compositions/internal/nativeprocess/process_unix.go", joinAnchor, "\tif child.nativeOutputObserved { return nativeOutputRecord('J') }\n"+joinAnchor, "")
 	stageAnchor := "func (s *artifactStage) closeOutcome() (removalErr, resourceErr error) {"
@@ -305,12 +305,15 @@ func nativeOutputRecord(kind byte) error {
 		t.Logf("controlled output command=%s sha256=%x length=%d dependency_id=%s dependency_sha256=%s metadata_id=%s source_overlay=%s source_manifest=%s local_build=%s", command, digest, length, dependency.String(), artifact.Hash(manifest).String(), marker.Artifact.String(), overlay.Path, overlay.Manifest, localBuild)
 	}
 	result.nativePluginFixture = newNativePluginFixture(t, localBuilds...)
-	build := func(path string, files ...string) {
+	build := func(path, testModule string, files ...string) {
 		args := nativeGoArguments("build", "-mod=readonly", "-tags=netgo", "-trimpath", "-buildvcs=false", "-overlay="+overlay.Path, "-ldflags="+nativePluginLinkerFlags(), "-o", path)
+		if testModule != "" {
+			args = append(args, "-modfile="+testModule)
+		}
 		nativeGeneratedGo(t, root, "compositions/full", append(args, files...)...)
 		nativeRequireRaceMode(t, path)
 	}
-	build(result.cli, "./cmd/enkv")
+	build(result.cli, "", "./cmd/enkv")
 	files, err := filepath.Glob(filepath.Join(root, "tests", "live", "publicprocess", "*.go"))
 	if err != nil {
 		t.Fatal("public output helper sources unavailable", err)
@@ -322,7 +325,7 @@ func nativeOutputRecord(kind byte) error {
 		}
 	}
 	selected = append(selected, filepath.Join(root, "tests", "live", "publicprocess", "nativeprocess_observer.go"))
-	build(result.helper, selected...)
+	build(result.helper, filepath.Join(filepath.Dir(root), "enkv-extensions", "distribution", "qualification", "testmodules", "full.mod"), selected...)
 	t.Logf("controlled public output builds=%d overlay=%s sources=%s ledger=%s", len(result.builds), overlay.Path, overlay.Manifest, result.ledger)
 	return result
 }

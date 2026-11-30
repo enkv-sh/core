@@ -35,12 +35,7 @@ func successionHeadCoreBytes(h HeadCore) []byte {
 	return binary.BigEndian.AppendUint32(b, h.Unsupported)
 }
 func successionConditionalBytes(h HeadCore, digest ID, length uint32) []byte {
-	b := []byte{'E', 'N', 'K', 'V', 6, 0, 11, byte(h.PreviousToken.Family)}
-	method := "PUT"
-	if h.PreviousToken.Family == contract.GCP {
-		method = "POST"
-	}
-	b = successionBlob(b, []byte(method))
+	b := []byte{'E', 'N', 'K', 'V', 6, 0, 13, byte(h.PreviousToken.Family)}
 	b = successionIDs(b, h.Store, h.Coordinate, h.NonBody)
 	b = successionBlob(append(b, byte(h.PreviousToken.Family)), []byte(h.PreviousToken.Value))
 	b = successionIDs(b, digest)
@@ -84,7 +79,7 @@ func successionWireFixture(t testing.TB) ([]byte, HeadCore, contract.SuccessionS
 	if _, err := contract.DecodePublicSigningBinding(successionAuthorizerBytes(a)); err != nil {
 		t.Fatal("independent authorizer:", err)
 	}
-	b := successionBlob([]byte{'E', 'N', 'K', 'V', 4, 0, 12}, core)
+	b := successionBlob([]byte{'E', 'N', 'K', 'V', 4, 0, 13}, core)
 	b = successionBlob(b, sig)
 	b = successionBlob(b, nil)
 	b = append(b, 2)

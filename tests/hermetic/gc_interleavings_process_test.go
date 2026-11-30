@@ -48,7 +48,7 @@ func processGCChild(t *testing.T, role string, store *processStore, facts proces
 	reader, err := NewInstalledCapacityReader(CapacityReadInstallation{
 		Candidate: gcInterleavingCandidate{store: store},
 		Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicCapacityReader, Result) {
-			if configuration != facts.Configuration {
+			if !facts.Descriptor.AcceptsStoreConfiguration(configuration) {
 				return nil, refused(ConstructionMismatch)
 			}
 			return &processGCReader{store: store}, Result{}

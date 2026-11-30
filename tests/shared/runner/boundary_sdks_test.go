@@ -17,7 +17,7 @@ func TestLiveManifestConsumerBoundaryRequiresIndependentTestLeaf(t *testing.T) {
 	}
 	for _, provider := range []string{"aws", "gcp"} {
 		t.Run("combined-gates/"+provider, func(t *testing.T) {
-			modules := []resolvedModule{{Path: modulePrefix + "core"}, {Path: modulePrefix + "providers/" + provider, Version: "v0.1.1"}, {Path: manifestExamplePath, Version: "v0.1.1"}, {Path: "enkv.sh/sdk/artifact", Version: "v0.1.1"}}
+			modules := []resolvedModule{{Path: modulePrefix + "core"}, {Path: modulePrefix + "providers/" + provider, Version: "v0.1.3"}, {Path: manifestExamplePath, Version: "v0.1.3"}, {Path: "enkv.sh/sdk/artifact", Version: "v0.1.3"}}
 			packages := append(fixture(), compiledPackage{ImportPath: modulePrefix + "providers/" + provider},
 				compiledPackage{ImportPath: modulePrefix + "core/internal/testrecords", Imports: []string{"enkv.sh/sdk/artifact"}}, compiledPackage{ImportPath: "enkv.sh/sdk/artifact"})
 			if err := checkLiveBoundary(provider, modules, packages); err != nil {
@@ -175,10 +175,7 @@ func TestSDKAuthorBoundariesRequireCompletePublicClosures(t *testing.T) {
 			modules := []resolvedModule{{Path: main}}
 			packages := []compiledPackage{{ImportPath: main}, {ImportPath: "context", Standard: true}}
 			for path, replacement := range local {
-				version := "v0.1.1"
-				if path == "enkv.sh/sdk/protocols/output" || path == "enkv.sh/sdk/examples/testservice" {
-					version = "v0.1.0"
-				}
+				version := "v0.1.3"
 				modules = append(modules, resolvedModule{Path: path, Version: version, Replace: &resolvedModule{Path: replacement}})
 				packages = append(packages, compiledPackage{ImportPath: path})
 			}
@@ -256,10 +253,7 @@ func TestOutputServingAndManifestRendererStayAtReviewedOwners(t *testing.T) {
 		}
 	}
 	for _, path := range []string{genericJSONPath, manifestExamplePath, testServicePath, generatorSDKPath, outputSDKPath} {
-		version := "v0.1.1"
-		if path == "enkv.sh/sdk/examples/testservice" {
-			version = "v0.1.0"
-		}
+		version := "v0.1.3"
 		if err := checkSDKBoundaries("compositions/full", []resolvedModule{{Path: path, Version: version}}, nil); err != nil {
 			t.Fatal("unused test dependency entered production claim", path, err)
 		}
@@ -309,7 +303,7 @@ func TestOutputServingAndManifestRendererStayAtReviewedOwners(t *testing.T) {
 		if checkSDKBoundaries("crypto", []resolvedModule{{Path: path, Version: "v0.0.1"}}, nil) == nil {
 			t.Fatal("SDK metadata version drift admitted", path)
 		}
-		if checkSDKBoundaries("crypto", []resolvedModule{{Path: path + "/unregistered", Version: "v0.1.0"}}, nil) == nil {
+		if checkSDKBoundaries("crypto", []resolvedModule{{Path: path + "/unregistered", Version: "v0.1.3"}}, nil) == nil {
 			t.Fatal("unregistered public submodule admitted", path)
 		}
 	}

@@ -29,8 +29,26 @@ func (e *ReaderEngine) projectPublicConfiguration(ctx context.Context, selected 
 
 func projectSelectedPublicConfiguration(ctx context.Context, image *selectedImage, reader selectedObjectReader, stored contract.StoreConfiguration, authorityID contract.ID, validator *PublicConfigurationValidator) (PublicConfigurationValidation, readerFailure) {
 	var empty PublicConfigurationValidation
+	if !reader.descriptor.AcceptsStoreConfiguration(stored) {
+		return empty, readerSelectionFailure(failure(IntegrityFailure, ConstructionMismatch))
+	}
+	location, ok := reader.descriptor.Checks.DecodeStoreConfiguration(stored)
+	if !ok {
+		return empty, readerSelectionFailure(failure(IntegrityFailure, ConstructionMismatch))
+	}
+	stored.Region, stored.Bucket, stored.PrefixBeforeHEAD, stored.ExpectedOwner = location.Region, location.Bucket, location.PrefixBeforeHEAD, location.ExpectedOwner
+	stored.Location, stored.Owner = location.Location, location.Owner
+	fields, valid := reader.descriptor.Checks.PublicStoreFields(stored)
+	if !valid {
+		return empty, readerSelectionFailure(failure(IntegrityFailure, ConstructionMismatch))
+	}
+	display, valid := contract.EncodeStoreDisplayFields(fields)
+	if !valid {
+		return empty, readerSelectionFailure(failure(IntegrityFailure, ConstructionMismatch))
+	}
+
 	input := contract.PublicConfiguration{
-		Store:      contract.PublicStoreSettings{DomainID: observedPublicField(stored.DomainID), Provider: observedPublicField(stored.Provider), ConstructionProfile: observedPublicField(stored.ConstructionProfile), Region: observedPublicField(strings.Clone(stored.Region)), Bucket: observedPublicField(strings.Clone(stored.Bucket)), Prefix: observedPublicField(strings.Clone(stored.PrefixBeforeHEAD)), ExpectedOwner: observedPublicField(strings.Clone(stored.ExpectedOwner))},
+		Store:      contract.PublicStoreSettings{DomainID: observedPublicField(stored.DomainID), Provider: observedPublicField(stored.Provider), ConstructionProfile: observedPublicField(stored.ConstructionProfile), Region: observedPublicField(strings.Clone(stored.Region)), Bucket: observedPublicField(strings.Clone(stored.Bucket)), Prefix: observedPublicField(strings.Clone(stored.PrefixBeforeHEAD)), ExpectedOwner: observedPublicField(strings.Clone(stored.ExpectedOwner)), Location: observedPublicField(publicBytesFromString(stored.Location)), Owner: observedPublicField(publicBytesFromString(stored.Owner)), Display: observedPublicField(display)},
 		Authority:  contract.PublicAuthoritySettings{RecipientID: observedPublicField(authorityID), Signing: observedPublicSigning(image.root.CurrentAccess.Core.NormalSigning)},
 		Recovery:   contract.PublicRecoverySettings{Enabled: observedPublicField(image.root.CurrentAccess.Core.Recovery != nil)},
 		Entries:    observedPublicField(make([]contract.PublicEntry, len(image.root.Names))),
@@ -195,4 +213,10 @@ func projectSelectedPublicConfiguration(ctx context.Context, image *selectedImag
 	}
 	slices.SortFunc(result.Diagnostics, comparePublicDiagnostics)
 	return result, readerFailure{}
+}
+
+func publicBytesFromString(text string) []byte {
+	body := make([]byte, len(text))
+	copy(body, text)
+	return body
 }

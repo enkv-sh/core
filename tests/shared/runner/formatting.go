@@ -70,7 +70,7 @@ func maintainedGoFiles(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, source := range moduleSources {
+	for _, source := range sourceOwners() {
 		if source.Sibling == "" {
 			continue
 		}
@@ -124,10 +124,14 @@ func checkCustodySources(ctx context.Context, root string) error {
 	standardImports := make(map[string]bool)
 	var toolchain *build.Context
 	for _, name := range files {
-		if strings.HasPrefix(name, "core/") || strings.HasPrefix(name, "tests/") {
+		if strings.HasPrefix(name, "core/") || strings.HasPrefix(name, "tests/") || strings.HasPrefix(name, qualificationRunnerSource+"/") || strings.HasPrefix(name, qualificationRecordsSource+"/") || strings.HasPrefix(name, qualificationNativeSource+"/") {
+			physical, err := sourcePath(root, name)
+			if err != nil {
+				return err
+			}
 			directory := filepath.ToSlash(filepath.Dir(name))
 			owner := ""
-			for _, overlay := range append(slices.Clone(records.TestAdmissionOverlays()), records.LiveTestSupportOverlays()...) {
+			for _, overlay := range append(append(slices.Clone(records.TestAdmissionOverlays()), records.LiveTestSupportOverlays()...), records.GeneratedTestSourceOverlays()...) {
 				if name == overlay.Source {
 					owner = filepath.ToSlash(filepath.Dir(overlay.Target))
 					break
@@ -143,26 +147,29 @@ func checkCustodySources(ctx context.Context, root string) error {
 			// Only declared foreign sources leave Core custody ownership. The
 			// public process also keeps the private-key primitive refusal.
 			if owner == "" || publicHelper {
-				if err := checkCoreCustodyFile(filepath.Join(root, name)); err != nil {
+				if err := checkCoreCustodyFile(physical); err != nil {
 					return err
 				}
 			}
-			file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, name), nil, parser.ImportsOnly)
+			file, err := parser.ParseFile(token.NewFileSet(), physical, nil, parser.ImportsOnly)
 			if err != nil {
 				return err
 			}
 			p := compiledPackage{ImportPath: modulePrefix + directory}
 			nativeHelper := directory == "core/testsupport/nativeprocess"
+			qualifiedHelper := directory == "core/testsupport/qualifiedcell"
 			testFile := strings.HasSuffix(name, "_test.go")
 			tests := testFile
-			if strings.HasPrefix(name, "tests/") {
+			if strings.HasPrefix(name, "tests/") || directory == qualificationRunnerSource || directory == qualificationRecordsSource || directory == qualificationNativeSource {
 				p.ImportPath = modulePrefix + "core"
 				tests = false
 				switch directory {
-				case "tests/shared/runner":
+				case "tests/shared/runner", qualificationRunnerSource:
 					p.ImportPath, tests = modulePrefix+"core/internal/testmain", true
-				case "tests/shared/records":
+				case "tests/shared/records", qualificationRecordsSource:
 					p.ImportPath, tests = modulePrefix+"core/internal/testrecords", true
+				case qualificationNativeSource:
+					p.ImportPath, tests = modulePrefix+"compositions/full/testsupport/nativeprocess", true
 				case "tests/shared/catalog":
 					p.ImportPath, tests = modulePrefix+"core/internal/testcatalog", true
 				case "tests/shared", "tests/hermetic", "tests/live/shared", "tests/live/runner", "tests/live/providers/aws", "tests/live/providers/gcp":
@@ -231,7 +238,7 @@ func checkCustodySources(ctx context.Context, root string) error {
 				providers = []string{"aws", "gcp"}
 			}
 			for _, selected := range providers {
-				if err := checkCustodyImports(packages, tests || nativeHelper, selected); err != nil {
+				if err := checkCustodyImports(packages, tests || nativeHelper || qualifiedHelper, selected); err != nil {
 					return fmt.Errorf("custody import refused in %s: %w", name, err)
 				}
 			}

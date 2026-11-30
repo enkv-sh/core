@@ -34,10 +34,10 @@ func TestGeneratedReplacementIncludesEveryLiveSeedConsumer(t *testing.T) {
 
 // full_only: false
 func TestGeneratedReplacementDeduplicatesCurrentAndRetainedValue(t *testing.T) {
-	// Independent Python concatenation uses schema 11, canonical-state/v17,
+	// Independent Python concatenation uses schema 11, canonical-state/v18,
 	// canonical intent-v3, initial epoch0 and fixed CryptoSupport metadata. The
 	// alpha ValueCore is 327 bytes, its Duty consumer 132, and the vector 140.
-	want, err := hex.DecodeString("3fd2d2a0cd3f7b26936e385dd54d9cce2ec7cccc3870c911b5b9ab0f0382424a")
+	want, err := hex.DecodeString("c998799d14871cbdf0dcd0d5b524b3c6c318bb269d8eb003c796ef482cc5a288")
 	if err != nil {
 		t.Fatal(err)
 	}

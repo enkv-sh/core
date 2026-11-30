@@ -180,6 +180,9 @@ func TestPublicationValueBindsTargetAndSelectedEntryBeforePrivateWork(t *testing
 		{"coordinate", func(p *contract.PublicationProjection, _ *contract.OutputTarget, _ *publicationSelectedValue) {
 			p.CoordinateID = consumerID("other coordinate")
 		}},
+		{"value type", func(_ *contract.PublicationProjection, target *contract.OutputTarget, _ *publicationSelectedValue) {
+			target.WriteSettings = []byte(`{"value_type":"string"}`)
+		}},
 		{"target", func(_ *contract.PublicationProjection, target *contract.OutputTarget, _ *publicationSelectedValue) {
 			target.TargetContractID = "other"
 		}},
@@ -202,7 +205,7 @@ func TestPublicationValueBindsTargetAndSelectedEntryBeforePrivateWork(t *testing
 			changedProjection, changedTarget, changedSelected := projection, target, selected
 			tc.change(&changedProjection, &changedTarget, &changedSelected)
 			payload, _, code := preparePublicationValue(context.Background(), changedProjection, destination, changedTarget, nil,
-				&changedSelected, route, 0, maximumPublicationPayloadBytes)
+				&changedSelected, route, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
 			if payload != nil || code != contract.CryptoInvalidAdmission || route.privateCalls != 0 {
 				t.Fatalf("changed selected target reached private work: code=%v calls=%d", code, route.privateCalls)
 			}
@@ -219,7 +222,7 @@ func TestPublicationValueBindsTargetAndSelectedEntryBeforePrivateWork(t *testing
 		if err != nil {
 			t.Fatal("valid policy fixture", err)
 		}
-		row := append([]byte("ENKV/OUTPUT/TARGET-ROW/v3\x00"), projection.DomainID[:]...)
+		row := append([]byte("ENKV/OUTPUT/TARGET-ROW/v5\x00"), projection.DomainID[:]...)
 		row = blob(row, []byte(destination))
 		row = append(row, projection.BindingIncarnationID[:]...)
 		row = append(row, target.EntryIncarnationID[:]...)
@@ -228,11 +231,7 @@ func TestPublicationValueBindsTargetAndSelectedEntryBeforePrivateWork(t *testing
 		}
 		row = blob(row, target.TargetData)
 		row = append(row, target.PayloadEncoding, byte(target.Capabilities))
-		if target.LocatorRequiresCreation {
-			row = append(row, 1)
-		} else {
-			row = append(row, 0)
-		}
+		row = append(row, 0) // No public purpose sections in this independent control.
 		for _, n := range []uint32{target.CreateValueBounds.Minimum, target.CreateValueBounds.Maximum, target.WriteValueBounds.Minimum, target.WriteValueBounds.Maximum} {
 			row = binary.BigEndian.AppendUint32(row, n)
 		}
@@ -275,7 +274,7 @@ func TestPublicationValueBindsTargetAndSelectedEntryBeforePrivateWork(t *testing
 			}
 			changed := projection
 			changed.TargetRowDigest, changed.ValueBasisDigest = commitments(unsupported)
-			if payload, _, code := preparePublicationValue(context.Background(), changed, destination, unsupported, nil, &selected, route, 0, maximumPublicationPayloadBytes); payload != nil || code != contract.CryptoInvalidAdmission || route.privateCalls != 0 {
+			if payload, _, code := preparePublicationValue(context.Background(), changed, destination, unsupported, nil, &selected, route, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID()); payload != nil || code != contract.CryptoInvalidAdmission || route.privateCalls != 0 {
 				t.Fatal("fully rebound invalid target reached private work", code, route.privateCalls)
 			}
 		})
@@ -289,7 +288,7 @@ func TestPublicationValueBoundsAndLateAuthentication(t *testing.T) {
 	projection, destination, target := publicationProjectionFixture(t, secret.DomainID, secret.Binding.SubjectID, &selected, contract.PublicationCreateWithValue)
 	length := int(secret.Payload.ContentLength)
 	for _, limits := range [][2]int{{0, length - 1}, {length + 1, maximumPublicationPayloadBytes}} {
-		payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, limits[0], limits[1])
+		payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, limits[0], limits[1], testProviderContracts(contract.GCP).CryptoSupportID())
 		if payload != nil || code != contract.CryptoCapacityExceeded || route.privateCalls != 0 {
 			t.Fatalf("provider bound reached private work: code=%v calls=%d", code, route.privateCalls)
 		}
@@ -300,7 +299,7 @@ func TestPublicationValueBoundsAndLateAuthentication(t *testing.T) {
 	refreshConsumerSelection(t, &damaged)
 	selected.Secret = &damaged
 	projection, destination, target = publicationProjectionFixture(t, damaged.DomainID, damaged.Binding.SubjectID, &selected, contract.PublicationCreateWithValue)
-	payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, 0, maximumPublicationPayloadBytes)
+	payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
 	if payload != nil || code != contract.CryptoStoredAuthenticationFailed || route.privateCalls != 1 {
 		t.Fatalf("late authentication failure: code=%v calls=%d", code, route.privateCalls)
 	}
@@ -311,13 +310,13 @@ func TestPublicationValueBoundsAndLateAuthentication(t *testing.T) {
 		p, target = publicationEncodingFixture(t, p, destination, target, &selected, "base64")
 		for _, limits := range [][2]int{{0, 15}, {17, maximumPublicationPayloadBytes}} {
 			calls := route.privateCalls
-			payload, _, code := preparePublicationValue(context.Background(), p, destination, target, nil, &selected, route, limits[0], limits[1])
+			payload, _, code := preparePublicationValue(context.Background(), p, destination, target, nil, &selected, route, limits[0], limits[1], testProviderContracts(contract.GCP).CryptoSupportID())
 			if payload != nil || code != contract.CryptoCapacityExceeded || route.privateCalls != calls {
 				t.Fatalf("encoded bound reached private work: code=%v calls=%d", code, route.privateCalls-calls)
 			}
 		}
 		calls := route.privateCalls
-		payload, uses, code := preparePublicationValue(context.Background(), p, destination, target, nil, &selected, route, 16, 16)
+		payload, uses, code := preparePublicationValue(context.Background(), p, destination, target, nil, &selected, route, 16, 16, testProviderContracts(contract.GCP).CryptoSupportID())
 		if code != contract.CryptoSuccess || string(payload) != "c2VjcmV0LXZhbHVl" || len(payload) != 16 || route.privateCalls != calls+1 || len(uses) != 1 {
 			t.Fatalf("secret encoded payload differs: code=%v length=%d calls=%d uses=%d", code, len(payload), route.privateCalls-calls, len(uses))
 		}
@@ -412,7 +411,7 @@ func TestPublicationPlainValueAndMetadataUseNoPrivateRoute(t *testing.T) {
 	selected := publicationPlainFixture(t, secret.DomainID, secret.Binding.SubjectID)
 	projection, destination, target := publicationProjectionFixture(t, secret.DomainID, secret.Binding.SubjectID, &selected, contract.PublicationCreateWithValue)
 	var err error
-	payload, uses, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, nil, 0, maximumPublicationPayloadBytes)
+	payload, uses, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, nil, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
 	if code != contract.CryptoSuccess || len(uses) != 0 || !bytes.Equal(payload, selected.Plain.Entry.ValueBytes) || payload == nil {
 		t.Fatalf("plain selected value: code=%v uses=%d", code, len(uses))
 	}
@@ -422,7 +421,7 @@ func TestPublicationPlainValueAndMetadataUseNoPrivateRoute(t *testing.T) {
 	}
 	t.Run("base64-original-plain", func(t *testing.T) {
 		p, target := publicationEncodingFixture(t, projection, destination, target, &selected, "base64")
-		payload, uses, code := preparePublicationValue(context.Background(), p, destination, target, nil, &selected, nil, 16, 16)
+		payload, uses, code := preparePublicationValue(context.Background(), p, destination, target, nil, &selected, nil, 16, 16, testProviderContracts(contract.GCP).CryptoSupportID())
 		if code != contract.CryptoSuccess || len(uses) != 0 || payload == nil || string(payload) != "cHVibGljLXZhbHVl" || len(payload) != 16 || string(selected.Plain.Entry.ValueBytes) != "public-value" {
 			t.Fatalf("plain encoded payload differs: code=%v length=%d uses=%d", code, len(payload), len(uses))
 		}
@@ -439,7 +438,7 @@ func TestPublicationPlainValueAndMetadataUseNoPrivateRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	selected.Plain.Entry.Name = "other"
-	if payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, nil, 0, maximumPublicationPayloadBytes); payload != nil || code != contract.CryptoInvalidAdmission {
+	if payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, nil, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID()); payload != nil || code != contract.CryptoInvalidAdmission {
 		t.Fatal("altered plain name passed its selected digest")
 	}
 	selected.Plain.Entry.Name = "public"
@@ -449,7 +448,7 @@ func TestPublicationPlainValueAndMetadataUseNoPrivateRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	selected.Plain.EntryDigest = digest
-	if payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, nil, 0, maximumPublicationPayloadBytes); payload != nil || code != contract.CryptoInvalidAdmission {
+	if payload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, nil, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID()); payload != nil || code != contract.CryptoInvalidAdmission {
 		t.Fatal("different authenticated value state passed the original basis")
 	}
 	for _, action := range []uint8{contract.PublicationCreateEmpty, contract.PublicationUpdatePolicy,
@@ -459,19 +458,19 @@ func TestPublicationPlainValueAndMetadataUseNoPrivateRoute(t *testing.T) {
 		if deletion != nil {
 			target.Policy = contract.OutputPolicy{}
 		}
-		payload, uses, code := preparePublicationValue(context.Background(), metadata, destination, target, deletion, nil, nil, 0, 0)
+		payload, uses, code := preparePublicationValue(context.Background(), metadata, destination, target, deletion, nil, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID())
 		if code != contract.CryptoSuccess || payload != nil || len(uses) != 0 || route.privateCalls != 0 {
 			t.Fatalf("metadata action %d used value custody: code=%v", action, code)
 		}
-		if payload, _, code := preparePublicationValue(context.Background(), metadata, destination, target, deletion, nil, route, 0, 0); payload != nil || code != contract.CryptoInvalidAdmission || route.privateCalls != 0 {
+		if payload, _, code := preparePublicationValue(context.Background(), metadata, destination, target, deletion, nil, route, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID()); payload != nil || code != contract.CryptoInvalidAdmission || route.privateCalls != 0 {
 			t.Fatal("metadata accepted private route")
 		}
-		if payload, _, code := preparePublicationValue(context.Background(), metadata, destination, target, deletion, &selected, nil, 0, 0); payload != nil || code != contract.CryptoInvalidAdmission {
+		if payload, _, code := preparePublicationValue(context.Background(), metadata, destination, target, deletion, &selected, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID()); payload != nil || code != contract.CryptoInvalidAdmission {
 			t.Fatal("metadata accepted selected value")
 		}
 		changed := target
 		changed.Policy.ContractID = "other"
-		if payload, _, code := preparePublicationValue(context.Background(), metadata, destination, changed, deletion, nil, nil, 0, 0); payload != nil || code != contract.CryptoInvalidAdmission {
+		if payload, _, code := preparePublicationValue(context.Background(), metadata, destination, changed, deletion, nil, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID()); payload != nil || code != contract.CryptoInvalidAdmission {
 			t.Fatal("metadata accepted a different target policy")
 		}
 	}
@@ -757,7 +756,7 @@ func TestPublicationCurrentKeyReplacementKeepsProjection(t *testing.T) {
 	secret, route := consumerFixture(t)
 	selected := publicationSelectedValue{Secret: &secret}
 	projection, destination, target := publicationProjectionFixture(t, secret.DomainID, secret.Binding.SubjectID, &selected, contract.PublicationCreateWithValue)
-	originalPayload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, 0, maximumPublicationPayloadBytes)
+	originalPayload, _, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
 	if code != contract.CryptoSuccess {
 		t.Fatal(code)
 	}
@@ -806,7 +805,7 @@ func TestPublicationCurrentKeyReplacementKeepsProjection(t *testing.T) {
 	if replacedProjection != projection {
 		t.Fatal("current key replacement changed publication equality")
 	}
-	replacedPayload, _, code := preparePublicationValue(context.Background(), replacedProjection, replacedDestination, replacedTarget, nil, &replacedSelected, newRoute, 0, maximumPublicationPayloadBytes)
+	replacedPayload, _, code := preparePublicationValue(context.Background(), replacedProjection, replacedDestination, replacedTarget, nil, &replacedSelected, newRoute, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
 	if code != contract.CryptoSuccess || !bytes.Equal(replacedPayload, originalPayload) {
 		t.Fatalf("replacement code=%v", code)
 	}
@@ -1084,7 +1083,7 @@ func TestPublicationRetiredDeleteDoesNotRequireRemovedPolicy(t *testing.T) {
 			projection, target = publicationEncodingFixture(t, projection, destination, target, nil, encoding)
 			deletion := publicationRetainedDeleteFixture(t, projection, destination, target)
 			target.Policy = contract.OutputPolicy{}
-			payload, uses, code := preparePublicationValue(context.Background(), projection, destination, target, deletion, nil, nil, 0, 0)
+			payload, uses, code := preparePublicationValue(context.Background(), projection, destination, target, deletion, nil, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID())
 			if code != contract.CryptoSuccess || payload != nil || len(uses) != 0 {
 				t.Fatalf("retired delete depends on removed policy: code=%v payload=%t uses=%d", code, payload != nil, len(uses))
 			}
@@ -1111,6 +1110,7 @@ func publicationRetainedDeleteFixture(t *testing.T, projection contract.Publicat
 	}
 	marker := &contract.PublicationMarker{Schema: 5, DomainID: projection.DomainID, OperationID: consumerID("original create operation"), AttemptID: projection.OwnedBirthAttemptID, CoordinateID: projection.CoordinateID, PublicationIncarnationID: consumerID("original publication incarnation"), AdmissionOrdinal: 1, Projection: create, ProjectionCommitment: commitment, AuthoritySubjectDigest: consumerID("create authority"), ExecutorID: "fixture", CredentialRouteID: "fixture", State: contract.PublicationAcknowledged, Evidence: contract.PublicationEvidence{Schema: 3, Entry: 2, Class: 1, ResponseContractDigest: consumerID("create response"), NormalizedStatus: 200, SafeResourceID: "original instance", ConsumerLocator: target.ConsumerLocator}, BirthServiceContractID: target.ServiceContractID, BirthTargetContractID: target.TargetContractID}
 	coordinate := contract.PublicationCoordinate{Schema: 5, DomainID: projection.DomainID, CoordinateID: projection.CoordinateID, ServiceContractID: target.ServiceContractID, CanonicalTarget: target.CanonicalTarget, BindingState: contract.PublicationBindingRetired, OwnerState: contract.PublicationOwnerQualified, LastBindingIncarnationID: projection.BindingIncarnationID, LastEntryIncarnationID: projection.EntryIncarnationID, OwnedBirthAttemptID: marker.AttemptID, CurrentPublicationIncarnationID: marker.PublicationIncarnationID, LastAdmissionOrdinal: 1, PossibleRemoteObject: 1, DeletionDestinationID: destination, DeletionConsumerLocator: target.ConsumerLocator, DeletionTargetContractID: target.TargetContractID, DeletionConfigContractID: "config/v1", DeletionCredentialRouteContractID: "route/v1", DeletionTargetData: target.TargetData, DeletionPayloadEncoding: target.PayloadEncoding, DeletionTargetRowDigest: projection.TargetRowDigest}
+
 	deletion := &publicationDeletionSelection{Coordinate: coordinate, Birth: marker}
 	if projection.Action == contract.PublicationDeleteReservedSlot {
 		marker.AttemptID = projection.UncertainCreateAttemptID
@@ -1146,10 +1146,10 @@ func TestPublicationRetiredDeletionPinsAndOwnership(t *testing.T) {
 					p, target = publicationEncodingFixture(t, p, destination, target, nil, encoding)
 					deletion := publicationRetainedDeleteFixture(t, p, destination, target)
 					target.Policy = contract.OutputPolicy{}
-					if payload, uses, code := preparePublicationValue(context.Background(), p, destination, target, deletion, nil, nil, 0, 0); code != contract.CryptoSuccess || payload != nil || len(uses) != 0 {
+					if payload, uses, code := preparePublicationValue(context.Background(), p, destination, target, deletion, nil, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID()); code != contract.CryptoSuccess || payload != nil || len(uses) != 0 {
 						t.Fatalf("valid retained delete refused code=%v", code)
 					}
-					for _, field := range []string{"absent", "schema", "domain", "coordinate", "binding", "entry", "target digest", "service", "target", "destination", "consumer", "target-contract", "locator-mode", "target-data", "encoding", "policy", "marker action", "marker state", "marker attempt", "marker target", "marker service", "wrong proof kind", "selected value", "route", "bounds"} {
+					for _, field := range []string{"absent", "schema", "domain", "coordinate", "binding", "entry", "target digest", "service", "target", "destination", "consumer", "target-contract", "locator-mode", "target-data", "encoding", "value type", "policy", "marker action", "marker state", "marker attempt", "marker target", "marker service", "wrong proof kind", "selected value", "route", "bounds"} {
 						t.Run(field, func(t *testing.T) {
 							changed, pin, selected, minimum, maximum := target, *deletion, (*publicationSelectedValue)(nil), 0, 0
 							ptr := &pin
@@ -1195,6 +1195,8 @@ func TestPublicationRetiredDeletionPinsAndOwnership(t *testing.T) {
 								changed.LocatorRequiresCreation = true
 							case "target-data":
 								changed.TargetData = []byte("group")
+							case "value type":
+								changed.WriteSettings = []byte(`{"value_type":"string"}`)
 							case "encoding":
 								if changed.PayloadEncoding == contract.OutputEncodingRaw {
 									changed.PayloadEncoding = contract.OutputEncodingBase64
@@ -1234,7 +1236,7 @@ func TestPublicationRetiredDeletionPinsAndOwnership(t *testing.T) {
 									t.Fatal(err)
 								}
 							}
-							if payload, _, code := preparePublicationValue(context.Background(), p, destination, changed, ptr, selected, route, minimum, maximum); code != contract.CryptoInvalidAdmission || payload != nil {
+							if payload, _, code := preparePublicationValue(context.Background(), p, destination, changed, ptr, selected, route, minimum, maximum, testProviderContracts(contract.GCP).CryptoSupportID()); code != contract.CryptoInvalidAdmission || payload != nil {
 								t.Fatalf("damaged delete accepted code=%v", code)
 							}
 						})
@@ -1243,7 +1245,7 @@ func TestPublicationRetiredDeletionPinsAndOwnership(t *testing.T) {
 						historical := *deletion
 						historical.Coordinate.OwnedBirthAttemptID = consumerID("new owned birth")
 						historical.Coordinate.OwnedInstanceDigest = consumerID("new owned instance")
-						if _, _, code := preparePublicationValue(context.Background(), p, destination, target, &historical, nil, nil, 0, 0); code != contract.CryptoSuccess {
+						if _, _, code := preparePublicationValue(context.Background(), p, destination, target, &historical, nil, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID()); code != contract.CryptoSuccess {
 							t.Fatal("historical retained birth refused", code)
 						}
 					}
@@ -1279,7 +1281,7 @@ func TestPublicationPacketRefusalClearsPrivateCapacity(t *testing.T) {
 						return got
 					}
 					calls := route.privateCalls
-					payload, rows, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, 0, maximumPublicationPayloadBytes)
+					payload, rows, code := preparePublicationValue(context.Background(), projection, destination, target, nil, &selected, route, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
 					wantRows := []contract.KeyUseRow{independentKeyUseRow(secret.Binding, 3, 1, 1)}
 					if payload != nil || code != contract.CryptoStoredAuthenticationFailed || route.privateCalls != calls+1 || !slices.Equal(rows, wantRows) {
 						t.Fatalf("packet refusal differs: code=%v calls=%d rows=%+v", code, route.privateCalls-calls, rows)
@@ -1288,6 +1290,32 @@ func TestPublicationPacketRefusalClearsPrivateCapacity(t *testing.T) {
 						t.Fatal("packet refusal retained private capacity")
 					}
 				})
+			}
+		})
+	}
+}
+
+// full_only: false
+func TestPublicationChangedWriteSettingsCannotReuseValueWitness(t *testing.T) {
+	for _, kind := range []string{"plain", "secret"} {
+		t.Run(kind, func(t *testing.T) {
+			secret, route := consumerFixture(t)
+			selected := publicationSelectedValue{Secret: &secret}
+			var access KeyAccess = route
+			if kind == "plain" {
+				selected = publicationPlainFixture(t, secret.DomainID, secret.Binding.SubjectID)
+				access = nil
+			}
+			projection, destination, target := publicationProjectionFixture(t, secret.DomainID, secret.Binding.SubjectID, &selected, contract.PublicationCreateWithValue)
+			target.WriteSettings = []byte(`{"mode":"changed"}`)
+			var err error
+			projection.TargetRowDigest, err = contract.PublicationTargetRowDigest(projection.DomainID, destination, projection.BindingIncarnationID, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload, _, code := preparePublicationValue(t.Context(), projection, destination, target, nil, &selected, access, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
+			if payload != nil || code != contract.CryptoInvalidAdmission || route.privateCalls != 0 {
+				t.Fatal("write settings reused an old value witness", code, route.privateCalls)
 			}
 		})
 	}

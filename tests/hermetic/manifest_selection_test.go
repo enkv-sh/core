@@ -120,7 +120,7 @@ func TestManifestSelectionPreservesCompleteMixedProjection(t *testing.T) {
 	}
 	primaryPolicyDigest := independentManifestPolicyDigest(env.Domain, "fixture/numbers/v1", []byte("3,7"))
 	secondaryPolicyDigest := independentManifestPolicyDigest(env.Domain, "fixture/text/v1", []byte(`["consumer-one","consumer-two"]`))
-	want := &manifestsdk.Projection{Schema: manifestsdk.Schema, FormatContractID: "ENKV/CONSUMPTION-MANIFEST/v3", ConfigContractID: "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1", Settings: []byte(`{}`),
+	want := &manifestsdk.Projection{Schema: manifestsdk.Schema, FormatContractID: "ENKV/CONSUMPTION-MANIFEST/v5", ConfigContractID: "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1", Settings: []byte(`{}`),
 		Observation: manifestsdk.Observation{DomainID: manifestsdk.ID(env.Domain), HEADRevisionID: manifestsdk.ID(s.head.Core.Revision), SnapshotID: manifestsdk.ID(s.root.Snapshot)}, TargetRecipientID: manifestsdk.ID(target),
 		Selection:       manifestsdk.Selection{TargetMode: manifestsdk.ExactRecipient, EntryMode: manifestsdk.ExactNames},
 		ResolvedEntries: []manifestsdk.EntryIdentity{{Name: "", EntryIncarnationID: entryID("")}, {Name: "a/\n雪", EntryIncarnationID: entryID("a/\n雪")}, {Name: "secret", EntryIncarnationID: entryID("secret")}}, ExcludedEntries: []manifestsdk.ExcludedEntry{},

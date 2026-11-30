@@ -504,10 +504,9 @@ func TestAWSOutputFixtureConsumerCompleteValueAndRefusal(t *testing.T) {
 				}
 				clear(result.Bytes)
 			case "string":
-				if err != nil || result.HTTPStatus != 200 || result.AccessRefused || string(result.Bytes) != "complete\\nvalue" {
-					t.Fatal("complete string value differs")
+				if err == nil || result.Bytes != nil {
+					t.Fatal("binary fixture accepted a string version")
 				}
-				clear(result.Bytes)
 			case "400-access-denied", "400-not-authorized":
 				if err != nil || result.HTTPStatus != 400 || !result.AccessRefused || result.Bytes != nil {
 					t.Fatal("documented400 permissions error did not produce bytes-free access refusal")

@@ -102,7 +102,7 @@ func TestCanonicalSourceRoutingChangesRebuildOnlyAffectedBindings(t *testing.T) 
 					}
 				}
 				var calls []string
-				validator := core.NewPublicConfigurationValidator(func(_ context.Context, id string, destination contract.OutputDestination, name string, encoding uint8) (contract.OutputTarget, error) {
+				validator := core.NewPublicConfigurationValidator(publicProviderSelection, func(_ context.Context, id string, destination contract.OutputDestination, name string, encoding uint8) (contract.OutputTarget, error) {
 					key := id + "/" + name
 					calls = append(calls, key)
 					value, present := known[key]

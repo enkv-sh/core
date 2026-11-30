@@ -21,7 +21,7 @@ import (
 )
 
 // full_only: false
-func TestStoreConstructionProfileTwoIsRouteIndependent(t *testing.T) {
+func TestStoreCurrentConstructionIsRouteIndependent(t *testing.T) {
 	c := testStoreConfig()
 	for i := range c.Domain {
 		c.Domain[i] = byte(i + 1)
@@ -35,7 +35,7 @@ func TestStoreConstructionProfileTwoIsRouteIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := first.Descriptor()
-	if got := hex.EncodeToString(d.Identity[:]); got != "b701f21d1695852674fa5f8e1ee463db6ae6b91e9d859b3b6aabbda254bb3ebb" {
+	if got := hex.EncodeToString(d.Identity[:]); got != "11a191de6a1dd0613d1139349331f7df6ace371f59abeeddb4823d5e850a643e" {
 		t.Fatalf("store identity=%s", got)
 	}
 	if got := hex.EncodeToString(d.Coordinate[:]); got != "29b5d5b9d05d8bf39537e9d82710ee8c47a932895712d6430c29adef8de9531f" {
@@ -961,5 +961,50 @@ func TestRetainedResultObjectsUseBoundedCreateOnlyPaths(t *testing.T) {
 	}
 	if calls != 2 || credentials != beforeCredentials {
 		t.Fatal("refused result request reached credentials or HTTP", calls, credentials, beforeCredentials)
+	}
+}
+
+// full_only: false
+func TestStoreCurrentHelperBindsSelectedIdentity(t *testing.T) {
+	transport := roundTripFunc(func(*http.Request) (*http.Response, error) { t.Fatal("construction made request"); return nil, nil })
+	c := testStoreConfig()
+	for i := range c.Domain {
+		c.Domain[i] = byte(i + 1)
+	}
+	c.Bucket, c.Prefix = "enkv-example", "team/prod"
+	current, err := newStore(c, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptor := current.Descriptor()
+	if hex.EncodeToString(descriptor.Identity[:]) != "11a191de6a1dd0613d1139349331f7df6ace371f59abeeddb4823d5e850a643e" {
+		t.Fatal("current construction identity differs")
+	}
+	selected := current.StoreConfiguration()
+	reopened, err := newStoreFromConfiguration(c, transport, selected)
+	if err != nil || reopened.Descriptor() != descriptor || !descriptor.AcceptsStoreConfiguration(selected) {
+		t.Fatal("current helper did not reopen exactly", err)
+	}
+	for _, change := range []struct {
+		name string
+		edit func(*contract.StoreConfiguration)
+	}{
+		{"domain", func(s *contract.StoreConfiguration) { s.DomainID[0] ^= 1 }},
+		{"semantic-contract", func(s *contract.StoreConfiguration) {
+			s.StoreContractID = contract.Hash([]byte("another Store contract"))
+		}},
+		{"location", func(s *contract.StoreConfiguration) { s.Location += "x" }},
+		{"owner", func(s *contract.StoreConfiguration) { s.Owner = "210987654321" }},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			selected := current.StoreConfiguration()
+			change.edit(&selected)
+			if descriptor.AcceptsStoreConfiguration(selected) {
+				t.Fatal("substituted current helper accepted")
+			}
+			if opened, err := newStoreFromConfiguration(c, transport, selected); err == nil || opened != nil {
+				t.Fatal("provider construction accepted substituted helper")
+			}
+		})
 	}
 }

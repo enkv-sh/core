@@ -23,11 +23,27 @@ import (
 func materializationFixture(t *testing.T, ctx context.Context) (contract.MaterializationAdmission, *consumerTestRoute, *MaterializationFileTarget) {
 	t.Helper()
 	base, route := consumerFixture(t)
+	checks, err := contract.NewProviderChecks(testProviderContracts(contract.GCP),
+		func(contract.KMSBinding, contract.KMSBinding) (contract.KMSIdentityPair, error) {
+			return contract.KMSIdentityPair{}, contract.ErrRecord
+		},
+		func(value string) bool { return value == "1" },
+		contract.StoreCodec{
+			ValidateLocation:   func(contract.StoreLocation) bool { return false },
+			MatchConfiguration: func(contract.StoreLocation, contract.StoreConfiguration) bool { return false },
+			DecodeConfiguration: func(contract.StoreConfiguration) (contract.StoreLocation, bool) {
+				return contract.StoreLocation{}, false
+			},
+		},
+		func(string, bool) bool { return false })
+	if err != nil {
+		t.Fatal("materialization Store contract fixture", err)
+	}
 	deadline, _ := ctx.Deadline()
 	a := contract.MaterializationAdmission{Purpose: contract.MaterializationOperation, RequestID: consumerID("materialization request"), SessionID: consumerID("materialization session"),
 		DomainID: base.DomainID, HEADDigest: base.HEADDigest, HEADRevision: base.HEADRevision, SnapshotID: base.SnapshotID, AccessRoot: base.AccessRoot,
 		CredentialRoute: route.CredentialRoute(), PublicBasisDigest: consumerID("public basis"), Root: base.Root, HEADToken: base.HEADToken, Recipient: base.Binding, ExpiresAt: deadline,
-		Store:      contract.Descriptor{Family: contract.GCP, Identity: consumerID("store"), Coordinate: consumerID("coordinate"), NonBody: consumerID("request fields"), Prefix: "test", HeadKey: "test/HEAD"},
+		Store:      contract.Descriptor{Contracts: testProviderContracts(contract.GCP), Checks: checks, Family: contract.GCP, Identity: consumerID("store"), Coordinate: consumerID("coordinate"), NonBody: consumerID("request fields"), Prefix: "test", HeadKey: "test/HEAD"},
 		SourcePins: contract.MaterializationSourcePins{FileID: consumerID("source"), Format: 1, EditableDigest: consumerID("editable"), GeneratedDigest: consumerID("generated"), EditableLength: 21, GeneratedLength: 34, HasGenerated: true},
 		Target:     contract.MaterializationTarget{Path: filepath.Join(t.TempDir(), "values.env"), SurfaceID: consumerID("materialization surface"), Format: contract.MaterializationDotenvFormat, NativeProfile: contract.MaterializationNativeFileProfile}}
 	plain := contract.ValueEntry{Name: "PLAIN", Incarnation: consumerID("plain entry"), ValueState: consumerID("plain value"), OriginSnapshot: base.Core.OriginSnapshotID,

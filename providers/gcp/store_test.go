@@ -23,7 +23,7 @@ func config(client *Client) StoreConfig {
 }
 
 // full_only: false
-func TestStoreConstructionProfileTwoIsRouteIndependent(t *testing.T) {
+func TestStoreCurrentConstructionIsRouteIndependent(t *testing.T) {
 	client := makeClient(roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("construction made a request")
 		return nil, nil
@@ -38,7 +38,7 @@ func TestStoreConstructionProfileTwoIsRouteIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := first.Descriptor()
-	if got := hex.EncodeToString(d.Identity[:]); got != "9be3ffa7419691e01b00331965a7311b2371b072570ed988e1aeb86cac4d220f" {
+	if got := hex.EncodeToString(d.Identity[:]); got != "a33b1c6fa49552c858700982b92f9f3e856cbef0c998d4e0a2529a7ef590625c" {
 		t.Fatalf("store identity=%s", got)
 	}
 	if got := hex.EncodeToString(d.Coordinate[:]); got != "bf6121a944b1ec436b680e174d68f8fb02013951040b2d546b54265f25a68a10" {
@@ -818,5 +818,50 @@ func TestRetainedResultObjectsUseBoundedCreateOnlyPaths(t *testing.T) {
 	}
 	if calls != 2 || creds.calls != beforeCredentials {
 		t.Fatal("refused result request reached credentials or HTTP", calls, creds.calls, beforeCredentials)
+	}
+}
+
+// full_only: false
+func TestStoreCurrentHelperBindsSelectedIdentity(t *testing.T) {
+	transport := roundTripFunc(func(*http.Request) (*http.Response, error) { t.Fatal("construction made request"); return nil, nil })
+	c := config(makeClient(transport, &credentials{}))
+	for i := range c.Domain {
+		c.Domain[i] = byte(i + 1)
+	}
+	c.Bucket, c.Prefix = "enkv-example-bucket", "team/prod"
+	current, err := NewStore(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptor := current.Descriptor()
+	if hex.EncodeToString(descriptor.Identity[:]) != "a33b1c6fa49552c858700982b92f9f3e856cbef0c998d4e0a2529a7ef590625c" {
+		t.Fatal("current construction identity differs")
+	}
+	selected := current.StoreConfiguration()
+	reopened, err := NewStoreFromConfiguration(t.Context(), c, selected)
+	if err != nil || reopened.Descriptor() != descriptor || !descriptor.AcceptsStoreConfiguration(selected) {
+		t.Fatal("current helper did not reopen exactly", err)
+	}
+	for _, change := range []struct {
+		name string
+		edit func(*contract.StoreConfiguration)
+	}{
+		{"domain", func(s *contract.StoreConfiguration) { s.DomainID[0] ^= 1 }},
+		{"semantic-contract", func(s *contract.StoreConfiguration) {
+			s.StoreContractID = contract.Hash([]byte("another Store contract"))
+		}},
+		{"location", func(s *contract.StoreConfiguration) { s.Location += "x" }},
+		{"owner", func(s *contract.StoreConfiguration) { s.Owner = "210987654321" }},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			selected := current.StoreConfiguration()
+			change.edit(&selected)
+			if descriptor.AcceptsStoreConfiguration(selected) {
+				t.Fatal("substituted current helper accepted")
+			}
+			if opened, err := NewStoreFromConfiguration(t.Context(), c, selected); err == nil || opened != nil {
+				t.Fatal("provider construction accepted substituted helper")
+			}
+		})
 	}
 }

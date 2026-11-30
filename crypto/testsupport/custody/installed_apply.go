@@ -12,6 +12,13 @@ import (
 // Its constructor supplies the fixture's current Authority route directly.
 type InstalledApplyCustody struct{ owner *privatecrypto.ApplyCustody }
 
+func (c *InstalledApplyCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.owner == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.owner.QualificationProfile()
+}
+
 func (c *InstalledApplyCustody) InstanceID() contract.ID {
 	if c == nil || c.owner == nil {
 		return contract.ID{}

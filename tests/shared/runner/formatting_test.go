@@ -240,8 +240,8 @@ func TestWholeSourceCustodyUsesExactAssemblySourceOwners(t *testing.T) {
 		{"live non-test retained decoder", "tests/live/runner/retained.go", "core", "", []string{"enkv.sh/sdk/protocols/generator/retained"}, false},
 		{"live nested retained decoder", "tests/live/runner/retained_test.go", "core", "", []string{"enkv.sh/sdk/protocols/generator/retained/private"}, false},
 		{"live retired serving package", "tests/live/runner/retained_test.go", "core", "", []string{"enkv.sh/sdk/generator/retained"}, false},
-		{"runner input owners", "tests/shared/runner/inputs.go", "main", "", []string{modulePrefix + "compositions/configuration", modulePrefix + "compositions/manifesthost", "enkv.sh/sdk/artifact", cloudflareModulePath + "/profile"}, true},
-		{"runner test input owners", "tests/shared/runner/inputs_test.go", "main", "", []string{modulePrefix + "compositions/configuration", modulePrefix + "compositions/manifesthost", "enkv.sh/sdk/artifact", cloudflareModulePath + "/profile"}, true},
+		{"runner input owners", "tests/shared/runner/inputs.go", "main", "", []string{modulePrefix + "compositions/configuration", modulePrefix + "compositions/manifesthost", "enkv.sh/sdk/artifact", cloudflareModulePath + "/profile", modulePrefix + "providers/aws/keyselector", modulePrefix + "providers/gcp/keyselector"}, true},
+		{"runner test input owners", "tests/shared/runner/inputs_test.go", "main", "", []string{modulePrefix + "compositions/configuration", modulePrefix + "compositions/manifesthost", "enkv.sh/sdk/artifact", cloudflareModulePath + "/profile", modulePrefix + "providers/aws/keyselector", modulePrefix + "providers/gcp/keyselector"}, true},
 		{"runner nested owners", "tests/shared/runner/nested/inputs.go", "main", "", []string{modulePrefix + "compositions/configuration"}, false},
 		{"runner records remain passive", "tests/shared/records/inputs.go", "records", "", []string{modulePrefix + "compositions/configuration"}, false},
 		{"runner catalog remains passive", "tests/shared/catalog/inputs.go", "catalog", "", []string{modulePrefix + "compositions/manifesthost"}, false},
@@ -629,7 +629,7 @@ func TestFormattingCancellationStopsDescendantsBeforeReturning(t *testing.T) {
 
 func publicSourceFixtureOwners(t *testing.T, root string) {
 	t.Helper()
-	for _, source := range moduleSources {
+	for _, source := range sourceOwners() {
 		if source.Sibling == "" {
 			continue
 		}
@@ -686,4 +686,29 @@ func sourceFixtureRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+// full_only: false
+func TestWholeSourceCustodyKeepsQualifiedProviderFixtureTestOnly(t *testing.T) {
+	for _, fixture := range []struct {
+		name, path, imported string
+		allowed              bool
+	}{
+		{"AWS verifier", "core/testsupport/qualifiedcell/checks.go", "providers/aws", true},
+		{"GCP verifier", "core/testsupport/qualifiedcell/checks.go", "providers/gcp", true},
+		{"AWS location codec", "core/testsupport/qualifiedcell/checks.go", "providers/aws/storeconfig", true},
+		{"GCP location codec", "core/testsupport/qualifiedcell/checks.go", "providers/gcp/storeconfig", true},
+		{"unreviewed provider package", "core/testsupport/qualifiedcell/checks.go", "providers/aws/credentials", false},
+		{"nested helper", "core/testsupport/qualifiedcell/nested/checks.go", "providers/aws", false},
+		{"production fixture import", "core/reader.go", "core/testsupport/qualifiedcell", false},
+		{"test fixture import", "core/reader_test.go", "core/testsupport/qualifiedcell", true},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			root := sourceFixtureRoot(t)
+			writeLocalGoFixture(t, root, fixture.path, "package fixture\nimport _ \""+modulePrefix+fixture.imported+"\"\n")
+			if err := checkCustodySources(t.Context(), root); (err == nil) != fixture.allowed {
+				t.Fatalf("qualified fixture custody for %s: %v", fixture.path, err)
+			}
+		})
+	}
 }

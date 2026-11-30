@@ -204,6 +204,14 @@ func TestPublicationRecordMaximumWidths(t *testing.T) {
 	if _, err := InspectPublicationCoordinate(body); err != nil {
 		t.Fatal(err)
 	}
+	coordinate.Schema, coordinate.ActiveContinuityDigest = PublicationCoordinateSchema, publicationTestID(255)
+	body, err = EncodePublicationCoordinate(coordinate)
+	if err != nil || len(body) != 8105 || len(body)+SupportRecordOverhead != 8142 {
+		t.Fatalf("current coordinate bytes=%d err=%v", len(body), err)
+	}
+	if decoded, err := InspectPublicationCoordinate(body); err != nil || decoded.ActiveContinuityDigest != publicationTestID(255) {
+		t.Fatal("maximum current coordinate lost birth type", err)
+	}
 	if _, err := AppendSupportRecord(nil, SupportRecord{Kind: PublicationCoordinateSupportKind,
 		RecordID: coordinate.CoordinateID, Body: body}); err != nil {
 		t.Fatal(err)

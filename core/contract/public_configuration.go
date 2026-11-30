@@ -83,6 +83,8 @@ type PublicStoreSettings struct {
 	Provider                              PublicField[Family]
 	ConstructionProfile                   PublicField[uint16]
 	Region, Bucket, Prefix, ExpectedOwner PublicField[string]
+	Location, Owner                       PublicField[[]byte]
+	Display                               PublicField[[]byte]
 }
 
 type PublicAuthoritySettings struct {
@@ -108,6 +110,8 @@ type PublicOutputTarget struct {
 	ServiceContractID, CanonicalTarget, ConsumerLocator PublicField[string]
 	TargetContractID                                    PublicField[string]
 	TargetData                                          PublicField[[]byte]
+	WriteSettings, ConsumerParameters                   PublicField[[]byte]
+	WriteSemanticsID                                    PublicField[string]
 	PayloadEncoding                                     PublicField[uint8]
 	LocatorRequiresCreation                             PublicField[bool]
 	Capabilities                                        PublicField[OutputActionCapabilities]
@@ -230,11 +234,17 @@ const (
 	FieldLocatorRequiresCreation DiagnosticField = "locator_requires_creation"
 	FieldTargetContract          DiagnosticField = "target_contract"
 	FieldTargetData              DiagnosticField = "target_data"
+	FieldWriteSettings           DiagnosticField = "write_settings"
+	FieldConsumerParameters      DiagnosticField = "consumer_parameters"
+	FieldWriteSemanticsID        DiagnosticField = "write_semantics_id"
 	FieldPayloadEncoding         DiagnosticField = "payload_encoding"
 	FieldConsumerPolicy          DiagnosticField = "consumer_policy"
 	FieldDestinations            DiagnosticField = "destinations"
 	FieldDomainID                DiagnosticField = "domain_id"
 	FieldConstructionProfile     DiagnosticField = "construction_profile"
+	FieldStoreLocation           DiagnosticField = "store_location"
+	FieldStoreOwner              DiagnosticField = "store_owner"
+	FieldStoreDisplay            DiagnosticField = "store_display"
 	FieldRegion                  DiagnosticField = "region"
 	FieldBucket                  DiagnosticField = "bucket"
 	FieldPrefix                  DiagnosticField = "prefix"

@@ -9,7 +9,8 @@ import (
 )
 
 // The result owns only durable construction strings, with no route or credential.
-// On the target architecture the configuration is 104 bytes; four cloned ASCII
+// On the target architecture the configuration is 168 bytes; the canonical location and owner
+// share the 4,096-byte helper bound. The four cloned display
 // strings total at most 810 bytes and the result pointer adds eight. The four
 // rendered fields, including their framing, fit in one 1024-byte compact reserve.
 type resultStoreLocation struct{ configuration contract.StoreConfiguration }
@@ -32,11 +33,15 @@ func ownAuthenticatedResultStoreLocation(m *configuration.Model, authenticatedDo
 	if m == nil || !m.Resolved || authenticatedDomain != m.DomainID || authenticatedDomain.IsZero() || result.Evidence != core.AuthenticatedClosure {
 		return nil
 	}
-	c := contract.StoreConfiguration{Provider: m.Provider, ConstructionProfile: contract.StoreConstructionProfile, DomainID: m.DomainID, Region: m.Store.Region, Bucket: m.Store.Bucket, PrefixBeforeHEAD: m.Store.PrefixBeforeHEAD, ExpectedOwner: m.Store.ExpectedOwner}
+	c, err := configuration.CanonicalStoreConfiguration(m.Provider, m.DomainID, m.Store)
+	if err != nil {
+		return nil
+	}
 	if _, err := contract.StoreConfigurationID(c); err != nil {
 		return nil
 	}
 	c.Region, c.Bucket, c.PrefixBeforeHEAD, c.ExpectedOwner = strings.Clone(c.Region), strings.Clone(c.Bucket), strings.Clone(c.PrefixBeforeHEAD), strings.Clone(c.ExpectedOwner)
+	c.Location, c.Owner = strings.Clone(c.Location), strings.Clone(c.Owner)
 	return &resultStoreLocation{configuration: c}
 }
 

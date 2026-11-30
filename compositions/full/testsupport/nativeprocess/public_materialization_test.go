@@ -549,6 +549,9 @@ func nativeMaterializationGC(t *testing.T, s *workflowServer, cli, source, oldKe
 	}
 	before := s.snapshot("apply")
 	applied := workflowRun(t, s, cli, "apply", observer.Policy{ListPrefix: s.gcListPrefix}, nil, "gc", "apply", "--source", source, "--source-format", "json", "--plan", planPath, "--json")
+	if applied.code != 0 {
+		t.Logf("bounded public GC result: %.8192s", applied.out)
+	}
 	workflowGCResult(t, applied, "success", 0)
 	workflowGCMutationCapabilities(t, applied)
 	deletes := 0

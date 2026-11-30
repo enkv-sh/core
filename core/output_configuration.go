@@ -87,7 +87,7 @@ func selectedOutputConfigurationWithReader(ctx context.Context, root format.Root
 	}
 	var readResult Result
 	source := func(index uint16) (contract.OutputConfigurationSlice, error) {
-		id, err := contract.OutputConfigurationSliceID(s.root.Domain, s.root.OutputConfiguration.ConfigurationDigest, index)
+		id, err := contract.OutputConfigurationSliceIDForSchema(s.root.OutputConfiguration.Schema, s.root.Domain, s.root.OutputConfiguration.ConfigurationDigest, index)
 		if err != nil {
 			return contract.OutputConfigurationSlice{}, err
 		}
@@ -176,7 +176,7 @@ func selectedOutputConfigurationBodySource(s *selectedImage) (func(uint16) (cont
 		return nil, contract.ErrRecord
 	}
 	return func(index uint16) (contract.OutputConfigurationSlice, error) {
-		id, err := contract.OutputConfigurationSliceID(s.root.Domain, s.root.OutputConfiguration.ConfigurationDigest, index)
+		id, err := contract.OutputConfigurationSliceIDForSchema(s.root.OutputConfiguration.Schema, s.root.Domain, s.root.OutputConfiguration.ConfigurationDigest, index)
 		slice, ok := rows[id]
 		if err != nil || !ok {
 			return contract.OutputConfigurationSlice{}, contract.ErrRecord

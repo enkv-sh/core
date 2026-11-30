@@ -131,7 +131,7 @@ func TestGeneratedLifecyclePrivateAdmissionPreparesAndSelectsExactCleanupClose(t
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[key] = stored{Body: bytes.Clone(result), Token: contract.Token{Family: store.desc.Family, Value: `"late-original"`}}
+			store.put(key, result)
 
 			plan, err := s.generatedReflectionPlan(context.Background(), a.record.ResultID, result, admitted)
 			if err != nil || plan.kind != generatedLifecycleCleanupClose {
@@ -196,7 +196,7 @@ func TestGeneratedLifecyclePreissuedPermitsConsumeOnePreparation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"late-original"`}}
+			store.put(key, packet)
 			first := admitPrivateGeneratedOriginalReflection(t, env.Custody, s, original.record.ResultID, packet, admitted)
 			second, err := s.admitGeneratedLifecyclePlan(t.Context(), first.plan)
 			if err != nil {
@@ -394,7 +394,7 @@ func TestGeneratedStrongerLateAcknowledgementReflectsWithoutClosing(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"stronger-late-ack"`}}
+			store.put(key, packet)
 			work := mustSelectedGeneratedWork(t, s)
 			hazardID := original.expected.Template.HazardID
 			attempt := work.attempts[original.record.AttemptID]
@@ -490,7 +490,7 @@ func TestGeneratedStrongerLateAcknowledgementStaleReflectionRetriesFromCurrentHe
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"late-original"`}}
+			store.put(key, packet)
 			permit := admitPrivateGeneratedOriginalReflection(t, env.Custody, s, original.record.ResultID, packet,
 				generatedPlanInputFixture(t, s).context)
 			candidate, prepared := s.PrepareGeneratedLifecycle(context.Background(), permit, env.Trust)
@@ -597,7 +597,7 @@ func TestGeneratedLateConfirmationBindsAlreadySelectedAck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[ackKey] = stored{Body: bytes.Clone(ack), Token: contract.Token{Family: store.desc.Family, Value: `"late-ack-before-confirmation"`}}
+			store.put(ackKey, ack)
 			permit := admitPrivateGeneratedOriginalReflection(t, env.Custody, s, original.record.ResultID, ack, generatedPlanInputFixture(t, s).context)
 			candidate, prepared := s.PrepareGeneratedLifecycle(context.Background(), permit, env.Trust)
 			if candidate == nil || prepared.Outcome != ObservedCurrent {
@@ -696,7 +696,7 @@ func TestGeneratedLateConfirmationBindsAlreadySelectedAck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[confirmationKey] = stored{Body: bytes.Clone(confirmation), Token: contract.Token{Family: store.desc.Family, Value: `"late-confirmation"`}}
+			store.put(confirmationKey, confirmation)
 			lateWork := mustSelectedGeneratedWork(t, parked)
 			lateSource, err := lateWork.generatedDeleteSource(source.OwnerID)
 			if err != nil {
@@ -786,7 +786,7 @@ func TestGeneratedOriginalReflectionAuthenticatesOlderDeleteBeforeOneK2Close(t *
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"late-original"`}}
+			store.put(key, packet)
 			permit := admitPrivateGeneratedOriginalReflection(t, env.Custody, s, original.record.ResultID, packet, generatedPlanInputFixture(t, s).context)
 			store.creates, store.cas, trust.signs = 0, 0, 0
 			candidate, prepared := s.PrepareGeneratedLifecycle(context.Background(), permit, trust)
@@ -860,7 +860,7 @@ func TestGeneratedOriginalReflectionRefusesDamagedSealedDeleteBeforeK2(t *testin
 						if err != nil {
 							t.Fatal(err)
 						}
-						store.objects[key] = stored{Body: damaged, Token: contract.Token{Family: store.desc.Family, Value: `"damaged-original"`}}
+						store.put(key, damaged)
 						admitted := generatedPlanInputFixture(t, current).context
 						admitted.AdmissionID, admitted.SessionID = testID("verify "+damage), testID("verify session "+damage)
 						permit := admitPrivateGeneratedOriginalReflection(t, env.Custody, current, original.record.ResultID, damaged, admitted)
@@ -905,7 +905,7 @@ func TestGeneratedOriginalReflectionRejectsChangedPrivateRepliesBeforeK2(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"late-original"`}}
+	store.put(key, packet)
 	before := bytes.Clone(store.objects[store.desc.HeadKey].Body)
 	for _, tc := range []struct {
 		name   string
@@ -979,7 +979,7 @@ func checkGeneratedReflectionRefusesUnqualifiedOriginalCiphertext(t *testing.T, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"unqualified-original"`}}
+	store.put(key, packet)
 	permit, err := s.admitGeneratedReflection(context.Background(), a.record.ResultID, packet, admitted, nil)
 	if err != nil {
 		if permit != nil || trust.signs != 0 || store.creates != 0 || store.cas != 0 {
@@ -1132,7 +1132,7 @@ func TestGeneratedLifecyclePreparationRechecksSelectedEvidenceAfterAdmission(t *
 			if err != nil {
 				t.Fatal("exact original result inbox", err)
 			}
-			store.objects[inbox] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"late-original"`}}
+			store.put(inbox, packet)
 			selectedReads, armed := 0, false
 			store.readHook = func(key string, read contract.ReadResult) contract.ReadResult {
 				if key != selectedKey {

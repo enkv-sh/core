@@ -333,11 +333,14 @@ func runOfflineResponsibilityPrepared(initial *checkDiagnostics, ctx context.Con
 		if err := checkCompiledCustody(packages); err != nil {
 			return record, err
 		}
-		if err := checkLiveBoundary(provider, modules, packages); err != nil {
+		if err := checkQualifiedIntegrationGraph(ctx, root, "core", assemblyModfile(root, "live", provider), modules); err != nil {
+			return record, err
+		}
+		if err := checkLivePackageBoundary(provider, modules, packages); err != nil {
 			return record, err
 		}
 		record.Assemblies = append(record.Assemblies, value.Closure)
-		if _, err := d.runGo(ctx, root, "core", "mod", "verify", "-modfile="+filepath.Join(root, "tests/live/providers", provider, "live.mod")); err != nil {
+		if _, err := d.runGo(ctx, root, "core", "mod", "verify", "-modfile="+assemblyModfile(root, "live", provider)); err != nil {
 			return record, err
 		}
 		// The inner check now owns one diagnostic write on every return,

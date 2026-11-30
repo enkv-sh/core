@@ -59,7 +59,7 @@ func (s *StateSession) deleteGeneratedInbox(ctx context.Context, inboxID contrac
 		if uint32(len(read.Body)) != release.ObjectLength || contract.Hash(read.Body) != release.SelectedHandoffDigest {
 			return generatedInboxDeleteInvalidObject
 		}
-		if !read.Token.Valid() || read.Token.Family != s.admission.store.Family {
+		if !s.admission.store.AcceptsToken(read.Token) {
 			return generatedInboxDeleteUnavailable
 		}
 	case contract.ReadInvalid:

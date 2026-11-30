@@ -4,6 +4,7 @@ package compositionfull
 
 import (
 	"context"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"net/http"
 	"time"
 
@@ -15,18 +16,26 @@ import (
 )
 
 func openAWSConfigurationReplacementProviders(ctx context.Context, model *configuration.Model, route contract.ID, transport *http.Transport) (configurationReplacementProviders, error) {
-	family, domain, location := model.Provider, model.DomainID, model.Store
+	family, domain := model.Provider, model.DomainID
+	location, err := configuration.StoreLocationForModel(model)
+	if err != nil {
+		return configurationReplacementProviders{}, err
+	}
 	credentials, err := awsprovider.LoadDefaultCredentials(ctx, location.Region)
 	if err != nil {
 		return configurationReplacementProviders{}, err
 	}
-	store, err := awsprovider.NewStore(awsprovider.StoreConfig{Region: location.Region, Bucket: location.Bucket, ExpectedBucketOwner: location.ExpectedOwner, Prefix: location.PrefixBeforeHEAD, Domain: domain, CredentialRoute: route, Credentials: credentials, Transport: transport, Timeout: time.Minute})
+	selectedStore, err := configuration.StoreConfigurationForModel(model)
+	if err != nil {
+		return configurationReplacementProviders{}, err
+	}
+	store, err := awsprovider.NewStore(awsprovider.StoreConfig{SourceConfiguration: &selectedStore, Region: location.Region, Bucket: location.Bucket, ExpectedBucketOwner: location.ExpectedOwner, Prefix: location.PrefixBeforeHEAD, Domain: domain, CredentialRoute: route, Credentials: credentials, Transport: transport, Timeout: time.Minute})
 	if err != nil {
 		return configurationReplacementProviders{}, err
 	}
 	return configurationReplacementProviders{store: store, close: transport.CloseIdleConnections,
 		signing: func(ctx context.Context, selector string, role uint8) (*core.ReplacementSigningKey, error) {
-			key, ok := contract.ParseAWSKeySelector(selector, true)
+			key, ok := awskeyselector.Parse(selector, true)
 			if !ok {
 				return nil, errConfigurationReplacement
 			}
@@ -41,7 +50,7 @@ func openAWSConfigurationReplacementProviders(ctx context.Context, model *config
 			return &core.ReplacementSigningKey{Selector: selector, SPKI: public, Fingerprint: fingerprint, Trust: anchor.Identity(), Profile: contract.P256SigningProfile}, nil
 		},
 		encryption: func(ctx context.Context, selector string) (*core.ReplacementEncryptionKey, error) {
-			key, ok := contract.ParseAWSKeySelector(selector, false)
+			key, ok := awskeyselector.Parse(selector, false)
 			if !ok {
 				return nil, errConfigurationReplacement
 			}
@@ -52,21 +61,21 @@ func openAWSConfigurationReplacementProviders(ctx context.Context, model *config
 			return &core.ReplacementEncryptionKey{Selector: selector, SPKI: public, Fingerprint: fingerprint, Profile: contract.RSAOAEPWrapProfile, ProtectionClass: protection}, nil
 		},
 		signer: func(ctx context.Context, binding contract.PublicSigningBinding) (contract.QualifyingTrust, error) {
-			key, ok := contract.ParseAWSKeySelector(binding.KeySelector, true)
+			key, ok := awskeyselector.Parse(binding.KeySelector, true)
 			if !ok || binding.Provider != family {
 				return nil, errConfigurationReplacement
 			}
 			return awsprovider.NewTrust(awsprovider.TrustConfig{Role: binding.Role, Region: key.Region, KeyARN: binding.KeySelector, PublicKeyDER: binding.SPKI, CredentialRoute: route, Credentials: credentials, Transport: transport, Timeout: time.Minute})
 		},
 		privateKey: func(ctx context.Context, binding contract.KMSBinding, privateRoute contract.ID) (enkvcrypto.KeyAccess, error) {
-			key, ok := contract.ParseAWSKeySelector(binding.KeySelector, false)
+			key, ok := awskeyselector.Parse(binding.KeySelector, false)
 			if !ok || binding.Provider != family {
 				return nil, errConfigurationReplacement
 			}
 			return awsprovider.NewKeyAccess(awsprovider.KeyAccessConfig{Region: key.Region, Account: key.Account, CredentialRoute: privateRoute, Credentials: credentials, Transport: transport, Timeout: time.Minute})
 		},
 		publicKey: func(ctx context.Context, binding contract.KMSBinding, publicRoute contract.ID) (enkvcrypto.PublicKeyQualifier, error) {
-			key, ok := contract.ParseAWSKeySelector(binding.KeySelector, false)
+			key, ok := awskeyselector.Parse(binding.KeySelector, false)
 			if !ok || binding.Provider != family {
 				return nil, errConfigurationReplacement
 			}

@@ -30,14 +30,14 @@ func TestGeneratedGrantCapacityBeforeReservation(t *testing.T) {
 		input = append(input, ApplyEntryInput{Name: name, ValueSource: contract.Supplied, ConfidentialityClass: contract.Secret,
 			Recipients: recipients, Retained: &contract.RetainedSecretInput{Material: before.ValueState}})
 	}
-	// A generated Final with 129 grants and maximum AWS ETag cannot fit.
+	// A generated Final with 129 grants and the common maximum token cannot fit.
 	// No generator is installed. Capacity must be decided before calling it.
 	if _, err := s.installedGeneratedPlan(t.Context(), ApplyInstallation{}, input, nil, time.Now().Add(time.Minute)); !errors.Is(err, contract.ErrRecordCapacity) {
 		t.Fatalf("expected capacity refusal before reservation, got %v", err)
 	}
 	s.token.Family = contract.GCP
-	if err := s.checkGeneratedGrantCapacity(input); err != nil {
-		t.Fatal("19-byte generation should fit", err)
+	if !errors.Is(s.checkGeneratedGrantCapacity(input), contract.ErrRecordCapacity) {
+		t.Fatal("provider family changed the common token reservation")
 	}
 	s.token.Family = contract.AWS
 	s.valueReaders[contract.ID{1}] = []contract.ID{{2}}

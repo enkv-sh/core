@@ -16,7 +16,7 @@ func accessRowFixture(t *testing.T) (accessCallerContextFixture, []contract.Comp
 	before := slices.IndexFunc(f.q.BindingTable, func(row contract.BindingTableRow) bool {
 		return row.SubjectID == f.intent.RecipientID && row.Binding.BindingSerial == f.intent.Before.BindingSerial
 	})
-	core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: f.q.Context.CompatibilityID, CryptoSupportID: contract.CryptoSupportID(), DomainID: f.q.Context.DomainID, ValueSource: contract.Supplied, EntryIncarnationID: consumerID("access entry incarnation"), OriginSnapshotID: consumerID("access origin snapshot"), OriginTransitionID: consumerID("access origin transition"), DataKeyEpoch: 1, CommitmentKeyEpoch: 1, ContentLength: 12, InputEncoding: contract.InputEncodingRaw, RetainedLength: 12}
+	core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: f.q.Context.CompatibilityID, CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DomainID: f.q.Context.DomainID, ValueSource: contract.Supplied, EntryIncarnationID: consumerID("access entry incarnation"), OriginSnapshotID: consumerID("access origin snapshot"), OriginTransitionID: consumerID("access origin transition"), DataKeyEpoch: 1, CommitmentKeyEpoch: 1, ContentLength: 12, InputEncoding: contract.InputEncodingRaw, RetainedLength: 12}
 	consumer, err := contract.CurrentValueConsumerDigest(core.DomainID)
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ func TestAccessAdmissionRequiresCompleteOwnedCoverage(t *testing.T) {
 			case "changed-consumer":
 				f.rows[0].Coverage.RequiredConsumerDigest[0] ^= 1
 			}
-			r, err := New(contract.GCP, []KeyAccess{f.route})
+			r, err := New(testProviderContracts(contract.GCP), []KeyAccess{f.route})
 			if err != nil {
 				t.Fatal(err)
 			}

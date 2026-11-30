@@ -94,10 +94,14 @@ func runLiveConfigurationRecoveryWriter(t testing.TB, ctx context.Context, env f
 			}
 		}
 		selected := fixture.session
-		configuration := input.Settings
-		location := contract.StoreLocation{Provider: liveFamily, Region: configuration.Region, Bucket: configuration.Bucket, PrefixBeforeHEAD: input.Prefix, ExpectedOwner: configuration.Account}
-		if liveFamily == contract.GCP {
-			location.ExpectedOwner = ""
+		source, ok := env.Store.(contract.StoreConfigurationSource)
+		if !ok {
+			t.Fatal("recovery writer Store configuration is unavailable")
+		}
+		descriptor, configuration := env.Store.Descriptor(), source.StoreConfiguration()
+		location, ok := descriptor.Checks.DecodeStoreConfiguration(configuration)
+		if !ok || !descriptor.AcceptsStoreConfiguration(configuration) {
+			t.Fatal("recovery writer Store configuration differs from its selected construction")
 		}
 		if input.ConfigurationRecovery != nil && input.ConfigurationRecovery.Locations.CopiedPrefix != "" {
 			prefix := input.ConfigurationRecovery.Locations.CopiedPrefix

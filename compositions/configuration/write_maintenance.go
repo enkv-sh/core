@@ -155,7 +155,11 @@ func (s *MaintenanceOutput) checkOutput(ctx context.Context, pair *Pair, m *Mode
 	if err != nil || h.Core.Domain != m.DomainID || h.Subject.Recipient != s.model.Authority.ID {
 		return ErrEdit
 	}
-	store, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: m.Provider, ConstructionProfile: contract.StoreConstructionProfile, DomainID: m.DomainID, Region: m.Store.Region, Bucket: m.Store.Bucket, PrefixBeforeHEAD: m.Store.PrefixBeforeHEAD, ExpectedOwner: m.Store.ExpectedOwner})
+	selectedStore, err := StoreConfigurationForIdentity(m.Provider, m.DomainID, m.Store, h.Core.Store)
+	if err != nil {
+		return err
+	}
+	store, err := contract.StoreConfigurationID(selectedStore)
 	if err != nil || h.Core.Store != store {
 		return ErrEdit
 	}

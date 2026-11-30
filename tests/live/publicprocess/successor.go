@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 	"os"
 	"path/filepath"
@@ -168,12 +170,12 @@ func replacePublicSuccessor(ctx context.Context, absSource string, representatio
 func successorSameLocation(family contract.Family, old, next string) bool {
 	switch family {
 	case contract.AWS:
-		a, aok := contract.ParseAWSKeySelector(old, true)
-		b, bok := contract.ParseAWSKeySelector(next, true)
+		a, aok := awskeyselector.Parse(old, true)
+		b, bok := awskeyselector.Parse(next, true)
 		return aok && bok && a.Account == b.Account && a.Region == b.Region
 	case contract.GCP:
-		a, aok := contract.ParseGCPKeySelector(old, true)
-		b, bok := contract.ParseGCPKeySelector(next, true)
+		a, aok := gcpkeyselector.Parse(old, true)
+		b, bok := gcpkeyselector.Parse(next, true)
 		return aok && bok && a.Project == b.Project && a.Region == b.Region
 	}
 	return false

@@ -25,13 +25,14 @@ type writer struct {
 // Every HEAD uses the selected-grant revision, including genesis and successors
 // with no grants. The published beta admits only revision 11.
 const grantFormatVersion uint16 = 12
+const providerContractRevision uint16 = 13
 
 func startVersion(tag byte, version uint16) writer {
 	return writer{b: []byte{'E', 'N', 'K', 'V', tag, byte(version >> 8), byte(version)}}
 }
 func start(tag byte) writer {
-	if tag == byte(HeadKind) {
-		return startVersion(tag, grantFormatVersion)
+	if tag == byte(HeadKind) || tag == planTag {
+		return startVersion(tag, providerContractRevision)
 	}
 	return startVersion(tag, Version)
 }
@@ -801,8 +802,15 @@ func conditionalPlanFieldsValid(p ConditionalPlan) bool {
 		return p.HeadCoreLength == 349
 	}
 	token, ok := p.Condition.Token()
-	return ok && token.Family == p.Family && (p.HeadCoreLength >= contract.SuccessorHeadCoreMinLength && p.HeadCoreLength <= contract.SuccessorHeadCoreMaxLength ||
-		p.HeadCoreLength == uint32(contract.SuccessorHeadCoreMinLength-1+len(token.Value)+len(ID{})))
+	if !ok || token.Family != p.Family {
+		return false
+	}
+	if p.released {
+		return releasedTokenValid(token) && (p.HeadCoreLength >= contract.SuccessorHeadCoreMinLength && p.HeadCoreLength <= contract.SuccessorHeadCoreMaxLength ||
+			p.HeadCoreLength == uint32(contract.SuccessorHeadCoreMinLength-1+len(token.Value)+len(ID{})))
+	}
+	plain := uint32(contract.SuccessorHeadCoreMinLength - 1 + len(token.Value))
+	return p.HeadCoreLength == plain || p.HeadCoreLength == plain+uint32(len(ID{}))
 }
 func conditionalPlanValid(p ConditionalPlan) bool {
 	return !p.HeadCore.IsZero() && conditionalPlanFieldsValid(p)
@@ -815,12 +823,17 @@ func EncodeConditionalPlan(p ConditionalPlan) ([]byte, error) {
 }
 func encodeConditionalPlanFields(p ConditionalPlan) ([]byte, error) {
 	w := start(planTag)
-	w.u8(byte(p.Family))
-	method := "PUT"
-	if p.Family == contract.GCP {
-		method = "POST"
+	if p.released {
+		w = startVersion(planTag, Version)
 	}
-	w.blob([]byte(method))
+	w.u8(byte(p.Family))
+	if p.released {
+		method, ok := releasedStoreMethod(p.Family)
+		if !ok {
+			return nil, ErrFormat
+		}
+		w.blob([]byte(method))
+	}
 	w.id(p.Store)
 	w.id(p.Coordinate)
 	w.id(p.NonBody)
@@ -834,15 +847,17 @@ func encodeConditionalPlanFields(p ConditionalPlan) ([]byte, error) {
 	return w.result()
 }
 func DecodeConditionalPlan(b []byte) (ConditionalPlan, error) {
-	r := begin(b, planTag, 410)
-	p := ConditionalPlan{Family: contract.Family(r.u8())}
-	method := r.blob(4)
-	want := "PUT"
-	if p.Family == contract.GCP {
-		want = "POST"
+	released := len(b) >= 7 && bytes.Equal(b[:7], startVersion(planTag, Version).b)
+	r := begin(b, planTag, 401)
+	if released {
+		r = &reader{b: b, off: 7, bad: len(b) > 410}
 	}
-	if !bytes.Equal(method, []byte(want)) {
-		return ConditionalPlan{}, ErrFormat
+	p := ConditionalPlan{Family: contract.Family(r.u8()), released: released}
+	if released {
+		method, ok := releasedStoreMethod(p.Family)
+		if !ok || !bytes.Equal(r.blob(4), []byte(method)) {
+			return ConditionalPlan{}, ErrFormat
+		}
 	}
 	p.Store = r.id()
 	p.Coordinate = r.id()

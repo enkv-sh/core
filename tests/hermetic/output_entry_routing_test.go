@@ -16,7 +16,7 @@ func checkEmptyEntryReaderRouting(t *testing.T, env fixtureEnvironment, selected
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	validator := NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 	e, _, _ := readerEngineFixture(t, env, selected)
 	defer e.Close()
 	e.validator = validator

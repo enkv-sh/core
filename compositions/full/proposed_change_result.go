@@ -140,7 +140,7 @@ func validComparisonValue(field contract.DiagnosticField, value contract.Compari
 	case contract.ComparisonText:
 		maximum := 1024
 		switch field {
-		case contract.FieldName, contract.FieldDisplayName, contract.FieldServiceContract, contract.FieldTargetContract:
+		case contract.FieldName, contract.FieldDisplayName, contract.FieldServiceContract, contract.FieldTargetContract, contract.FieldWriteSemanticsID:
 			maximum = contract.CryptoMaxName
 		case contract.FieldRegion:
 			maximum = 64
@@ -149,7 +149,7 @@ func validComparisonValue(field contract.DiagnosticField, value contract.Compari
 		case contract.FieldPrefix:
 			maximum = contract.MaxStorePrefixLength
 		case contract.FieldExpectedOwner:
-			maximum = 12
+			maximum = 1024
 		}
 		return boundedReaderText(string(value), maximum) && charge(uint64(len(value))+uint64(unsafe.Sizeof(value)))
 	case contract.ComparisonBytes:
@@ -157,8 +157,14 @@ func validComparisonValue(field contract.DiagnosticField, value contract.Compari
 		switch field {
 		case contract.FieldPlainValue:
 			maximum = contract.CryptoMaxRawValue
+		case contract.FieldStoreLocation, contract.FieldStoreOwner:
+			maximum = contract.MaxStoreConfigurationVariableBytes
+		case contract.FieldStoreDisplay:
+			maximum = contract.MaxStoreDisplayBytes
 		case contract.FieldTargetData:
 			maximum = contract.MaxOutputTargetDataBytes
+		case contract.FieldWriteSettings, contract.FieldConsumerParameters:
+			maximum = 2048
 		case contract.FieldSigningPublicKey:
 			maximum = contract.MaxPublicKey
 		case contract.FieldEncryptionPublicKey:

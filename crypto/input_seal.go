@@ -30,7 +30,7 @@ func (r *Runtime) admitInputSeal(id contract.ID, core contract.SealedInputCore, 
 }
 
 func (r *Runtime) admitInputSealSource(id contract.ID, core contract.SealedInputCore, authority contract.ID, bindings []contract.BindingTableRow, input io.ReadCloser, deadline time.Time, configuration *ConfigurationInputOptions) error {
-	if r == nil || id.IsZero() || input == nil || !validDeadline(deadline) || core.CryptoSupportID != contract.CryptoSupportID() || core.CompatibilityID != contract.CompatibilityID() || len(bindings) < 1 || len(bindings) > contract.CryptoMaxValueEntryRecipients {
+	if r == nil || id.IsZero() || input == nil || !validDeadline(deadline) || core.CryptoSupportID != r.contracts.CryptoSupportID() || core.CompatibilityID != contract.CompatibilityID() || len(bindings) < 1 || len(bindings) > contract.CryptoMaxValueEntryRecipients {
 		return ErrAdmission
 	}
 	if _, err := contract.SealedInputCoreLength(core); err != nil {

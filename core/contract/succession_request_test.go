@@ -32,7 +32,7 @@ func successionTestSigning(t testing.TB, role uint8, key byte) PublicSigningBind
 	id := func(s string) ID { return Hash([]byte(s)) }
 	return PublicSigningBinding{Schema: CanonicalSchema, Role: role, Provider: GCP, SigningProfile: 1, BindingID: id(fmt.Sprintf("signing-%d", key)),
 		KeySelector: fmt.Sprintf("projects/fixture/locations/us-central1/keyRings/ring/cryptoKeys/signing-%d/cryptoKeyVersions/1", key), SPKI: spki, Fingerprint: Hash(spki),
-		Binding: BindingSubject{Domain: id("domain"), Coordinate: id("coordinate"), Store: id("store"), Trust: id(fmt.Sprintf("trust-%d", role)), PublicKey: Hash(spki), Interpretation: InterpretationID(), ControlIncarnationID: id(fmt.Sprintf("signing-incarnation-%d", role)), Epoch: 1}}
+		Binding: BindingSubject{Domain: id("domain"), Coordinate: id("coordinate"), Store: id("store"), Trust: id(fmt.Sprintf("trust-%d", role)), PublicKey: Hash(spki), Interpretation: testCellContracts().InterpretationID(), ControlIncarnationID: id(fmt.Sprintf("signing-incarnation-%d", role)), Epoch: 1}}
 }
 func successionTestKMS(t testing.TB, key byte) KMSBinding {
 	t.Helper()
@@ -49,7 +49,7 @@ func successionTestKMS(t testing.TB, key byte) KMSBinding {
 func successionTestRequest(t testing.TB, operation, mask, approval uint8, recovery bool) SuccessionRequestCore {
 	t.Helper()
 	id := func(s string) ID { return Hash([]byte(s)) }
-	b := ControlCore{CurrentControl: CurrentControl{CurrentControlFields: CurrentControlFields{Schema: CanonicalSchema, Profile: 2, DomainID: id("domain"), Provider: GCP, StoreID: id("store"), CoordinateID: id("coordinate"), NonBodyID: id("nonbody"), TrustInterpretationID: TrustInterpretationID(), CompatibilityID: CompatibilityID(), CryptoSupportID: CryptoSupportID(), AuthorityRecipientID: id("authority"), AccessIncarnationID: id("access-incarnation"), AccessGeneration: 1}, NormalSigning: successionTestSigning(t, 1, 1)}, AuthorityKMSBinding: successionTestKMS(t, 1)}
+	b := ControlCore{CurrentControl: CurrentControl{CurrentControlFields: CurrentControlFields{Schema: CanonicalSchema, Profile: 2, DomainID: id("domain"), Provider: GCP, StoreID: id("store"), CoordinateID: id("coordinate"), NonBodyID: id("nonbody"), TrustInterpretationID: testCellContracts().TrustInterpretationID(), CompatibilityID: CompatibilityID(), CryptoSupportID: testCellContracts().CryptoSupportID(), AuthorityRecipientID: id("authority"), AccessIncarnationID: id("access-incarnation"), AccessGeneration: 1}, NormalSigning: successionTestSigning(t, 1, 1)}, AuthorityKMSBinding: successionTestKMS(t, 1)}
 	if recovery {
 		b.Recovery = &RecoveryBindings{RoleID: id("recovery"), Signing: successionTestSigning(t, 2, 2), KMS: successionTestKMS(t, 2)}
 	}
@@ -291,7 +291,7 @@ func TestSuccessionReplacementRefusesUnusedKEKIncarnation(t *testing.T) {
 }
 
 // full_only: false
-func TestSuccessionRequestRejectsAmbiguousGCPRecoveryParent(t *testing.T) {
+func TestSuccessionRequestPreservesProviderOwnedRecoveryParentFacts(t *testing.T) {
 	v := successionTestRequest(t, 1, 1, 2, true)
 	v.BeforeControl.AuthorityKMSBinding.KeySelector = gcpKMSSelector("fixture-project", "us-central1", "ring", "shared", "1")
 	v.BeforeControl.Recovery.KMS.KeySelector = gcpKMSSelector("123456789", "us-central1", "ring", "shared", "2")
@@ -300,8 +300,12 @@ func TestSuccessionRequestRejectsAmbiguousGCPRecoveryParent(t *testing.T) {
 	v.ProposedAfterControl.NormalSigning = successionTestSigning(t, NormalSigningRole, 3)
 	v.ProposedAfterControl.NormalSigning.Binding.Epoch = 2
 	successionTestSetRows(&v)
-	if _, err := EncodeSuccessionRequestCore(v); err == nil {
-		t.Fatal("ambiguous project ID/number recovery parent was admitted for succession")
+	body, err := EncodeSuccessionRequestCore(v)
+	if err != nil {
+		t.Fatal("structural codec interpreted provider identity", err)
+	}
+	if !bytes.Contains(body, []byte(v.BeforeControl.Recovery.KMS.KeySelector)) || !bytes.Contains(body, []byte(v.BeforeControl.AuthorityKMSBinding.KeySelector)) {
+		t.Fatal("provider-owned selector fact was changed")
 	}
 }
 

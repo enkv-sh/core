@@ -93,7 +93,7 @@ func packagedPublicationSequence(t *testing.T, ctx context.Context, f *installed
 		destinations[row.name] = builds[row.plugin].first
 	}
 	interpret := packagedOutputInterpreter(destinations)
-	validator := NewPublicConfigurationValidator(interpret)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, interpret)
 	var opened Result
 	f.admitted, opened = admitPublicNormal(ctx, f.env.Domain, f.env.Store.Descriptor(), f.basis, f.env.Store, f.composition, interpret)
 	if opened.Outcome != ObservedCurrent {

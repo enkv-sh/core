@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -43,7 +44,10 @@ func checkSDKBoundaries(owner string, modules []resolvedModule, packages []compi
 		if public && strings.HasPrefix(module.Path, modulePrefix) && !strings.HasPrefix(module.Path, "enkv.sh/sdk/") {
 			return errors.New("public SDK module imports a private or official implementation")
 		}
-		for _, path := range []string{outputSDKPath, manifestSDKPath, genericJSONPath, openTofuJSONPath, outputExamplePath, manifestExamplePath, generatorExamplePath, testServicePath, "enkv.sh/sdk/artifact", "enkv.sh/sdk/protocols/manifest-generator"} {
+		if renderer := qualifiedManifestRendererModule(module.Path); renderer != "" && renderer != module.Path {
+			return errors.New("unregistered renderer submodule")
+		}
+		for _, path := range []string{outputSDKPath, manifestSDKPath, outputExamplePath, manifestExamplePath, generatorExamplePath, testServicePath, "enkv.sh/sdk/artifact", "enkv.sh/sdk/protocols/manifest-generator"} {
 			if withinModule(module.Path, path) && module.Path != path {
 				return errors.New("unregistered public SDK submodule")
 			}
@@ -51,22 +55,28 @@ func checkSDKBoundaries(owner string, modules []resolvedModule, packages []compi
 		if public && strings.HasPrefix(module.Path, "enkv.sh/sdk/examples/") && module.Path != source.Module && !(module.Path == testServicePath && (owner == "sdk/examples/local-token-generator" || owner == "sdk/examples/local-value-output")) {
 			return errors.New("public example dependency reached another component")
 		}
-		if module.Path != outputSDKPath && module.Path != manifestSDKPath && module.Path != genericJSONPath && module.Path != openTofuJSONPath && module.Path != "enkv.sh/sdk/artifact" && module.Path != "enkv.sh/sdk/protocols/manifest-generator" {
+		if module.Path != outputSDKPath && module.Path != manifestSDKPath && !qualifiedManifestRendererRoot(module.Path) && module.Path != "enkv.sh/sdk/artifact" && module.Path != "enkv.sh/sdk/protocols/manifest-generator" {
 			continue
 		}
 		if module.Path == source.Module && module.Version == "" && module.Replace == nil {
 			continue
 		}
-		if module.Version != "v0.1.1" {
-			return errors.New("public SDK module version differs")
+		if module.Version != reviewedLocalModuleVersion(module.Path) {
+			return fmt.Errorf("public SDK module version differs for %s: got %q, want %q", module.Path, module.Version, reviewedLocalModuleVersion(module.Path))
 		}
 	}
 	output := owner == "sdk/output" || owner == "sdk/examples/local-value-output" || owner == "plugins/aws-output" || owner == "plugins/gcp-output" || owner == "plugins/github-output" || owner == "plugins/output-contract-test"
-	manifestAuthor := owner == "sdk/manifest-generator" || owner == "plugins/manifest-generators/generic-json" || owner == "plugins/manifest-generators/opentofu-tfvars-json" || owner == "sdk/examples/ini-reference-manifest"
+	manifestAuthor := owner == "sdk/manifest-generator" || qualifiedManifestRendererRoot(source.Module) || owner == "sdk/examples/ini-reference-manifest"
 	renderer := manifestAuthor && owner != "sdk/manifest-generator" || owner == "hermetic" || owner == "live"
 	production := owner == "core" || owner == "crypto" || strings.HasPrefix(owner, "compositions/") || strings.HasPrefix(owner, "providers/")
 	fixtureWriter := false
+	var rendererPackages map[string]bool
 	if owner == "hermetic" || owner == "live" {
+		var err error
+		rendererPackages, err = qualifiedManifestRendererClosure(packages)
+		if err != nil {
+			return err
+		}
 		for _, pkg := range packages {
 			for _, imported := range pkg.Imports {
 				imported, _, _ = strings.Cut(imported, " [")
@@ -74,7 +84,7 @@ func checkSDKBoundaries(owner string, modules []resolvedModule, packages []compi
 					continue
 				}
 				name, _, _ := strings.Cut(pkg.ImportPath, " [")
-				if name != genericJSONPath && name != openTofuJSONPath {
+				if !rendererPackages[name] {
 					return errors.New("manifest writer imports are outside the reviewed renderer fixtures")
 				}
 				fixtureWriter = true
@@ -104,7 +114,7 @@ func checkSDKBoundaries(owner string, modules []resolvedModule, packages []compi
 		if withinModule(name, manifestSDKPath) && name != manifestSDKPath && !manifestAuthor && !(fixtureWriter && name == manifestSDKPath+"/jsonwriter") {
 			return errors.New("manifest conformance reached a private component")
 		}
-		if withinModule(name, openTofuJSONPath) && (!renderer || name != openTofuJSONPath && owner != "plugins/manifest-generators/opentofu-tfvars-json") || withinModule(name, genericJSONPath) && (!renderer || name != genericJSONPath && owner != "plugins/manifest-generators/generic-json") {
+		if module := qualifiedManifestRendererModule(name); module != "" && (!renderer || module != source.Module && !rendererPackages[name]) {
 			return errors.New("manifest renderer reached an unreviewed owner")
 		}
 	}
@@ -112,6 +122,9 @@ func checkSDKBoundaries(owner string, modules []resolvedModule, packages []compi
 }
 
 func authorModuleDependencies(owner string) (string, map[string]string, map[string]string) {
+	if main, local, remote := qualifiedPluginDependencies(owner); main != "" {
+		return main, local, remote
+	}
 	switch owner {
 	case "protocols/generator":
 		return "enkv.sh/sdk/protocols/generator", nil, nil
@@ -119,8 +132,7 @@ func authorModuleDependencies(owner string) (string, map[string]string, map[stri
 		return "enkv.sh/sdk/protocols/output", nil, nil
 	case "sdk/generator":
 		return generatorSDKPath, map[string]string{"enkv.sh/sdk/artifact": "../artifact", cloudflareProtocolPath: "../protocols/generator"}, nil
-	case "plugins/local-random-secret":
-		return "enkv.sh/plugins/generators/local-random-secret", map[string]string{"enkv.sh/sdk/artifact": "../../../sdk/artifact", generatorSDKPath: "../../../sdk/generator", cloudflareProtocolPath: "../../../sdk/protocols/generator"}, nil
+
 	case "sdk/examples/local-token-generator":
 		return generatorExamplePath, map[string]string{"enkv.sh/sdk/artifact": "../../artifact", generatorSDKPath: "../../generator", cloudflareProtocolPath: "../../protocols/generator", testServicePath: "../testservice"}, nil
 	case "sdk/examples/testservice":
@@ -133,10 +145,7 @@ func authorModuleDependencies(owner string) (string, map[string]string, map[stri
 		return manifestSDKPath, map[string]string{"enkv.sh/sdk/artifact": "../artifact", "enkv.sh/sdk/protocols/manifest-generator": "../protocols/manifest-generator"}, nil
 	case "protocols/manifest-generator":
 		return "enkv.sh/sdk/protocols/manifest-generator", map[string]string{"enkv.sh/sdk/artifact": "../../artifact", manifestSDKPath: "../../manifest-generator"}, nil
-	case "plugins/manifest-generators/generic-json":
-		return genericJSONPath, map[string]string{"enkv.sh/sdk/artifact": "../../../sdk/artifact", manifestSDKPath: "../../../sdk/manifest-generator", "enkv.sh/sdk/protocols/manifest-generator": "../../../sdk/protocols/manifest-generator"}, nil
-	case "plugins/manifest-generators/opentofu-tfvars-json":
-		return openTofuJSONPath, map[string]string{"enkv.sh/sdk/artifact": "../../../sdk/artifact", manifestSDKPath: "../../../sdk/manifest-generator", "enkv.sh/sdk/protocols/manifest-generator": "../../../sdk/protocols/manifest-generator"}, nil
+
 	case "sdk/examples/local-value-output":
 		return outputExamplePath, map[string]string{"enkv.sh/sdk/artifact": "../../artifact", outputSDKPath: "../../output", "enkv.sh/sdk/protocols/output": "../../protocols/output", testServicePath: "../testservice"}, nil
 	case "sdk/examples/ini-reference-manifest":

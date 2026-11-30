@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 
 	"io"
@@ -254,7 +255,7 @@ func TestMaterializationPublicSelectionHasNoPrivateFallback(t *testing.T) {
 			defer cancel()
 			fixture, _ := installedarchive.LoadReader(t, "gcp")
 			a := fixture.Archive
-			key, ok := contract.ParseGCPKeySelector(a.AuthorityBinding.KeySelector, false)
+			key, ok := gcpkeyselector.Parse(a.AuthorityBinding.KeySelector, false)
 			if !ok {
 				t.Fatal("current Recipient selector refused")
 			}

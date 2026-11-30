@@ -160,6 +160,28 @@ func (s scenarioTrust) QualifySigningBinding(ctx context.Context, binding contra
 	return trust.QualifySigningBinding(ctx, binding)
 }
 
+func (s scenarioTrust) UsageProfile() contract.TrustUsageProfile {
+	if route, ok := s.Trust.(contract.ScopedTrust); ok {
+		return route.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (s scenarioTrust) SignScoped(ctx context.Context, q contract.SignRequest, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	s.spy.mu.Lock()
+	s.spy.TrustSign++
+	s.spy.mu.Unlock()
+	if route, ok := s.Trust.(contract.ScopedTrust); ok {
+		return route.SignScoped(ctx, q, b, scope)
+	}
+	return contract.SignResult{Reason: contract.ReasonProof}
+}
+func (s scenarioTrust) QualifySigningBindingScoped(ctx context.Context, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	if route, ok := s.Trust.(contract.ScopedSigningQualifier); ok {
+		return route.QualifySigningBindingScoped(ctx, b, scope)
+	}
+	return contract.SigningQualificationResult{Reason: contract.ReasonProof}
+}
+
 func newScenarioRun(t testing.TB, ctx context.Context, env fixtureEnvironment) *scenarioRun {
 	if env.Context == nil {
 		env.Context = ctx

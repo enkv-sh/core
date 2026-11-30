@@ -21,21 +21,25 @@ type installedGeneratedReadSource struct {
 }
 
 func (s *installedGeneratedReadSource) CandidateLocation() contract.StoreLocation {
-	c := s.configuration
-	return contract.StoreLocation{Provider: c.Provider, Region: c.Region, Bucket: c.Bucket,
-		PrefixBeforeHEAD: c.PrefixBeforeHEAD, ExpectedOwner: c.ExpectedOwner}
+	location, ok := s.Descriptor().Checks.DecodeStoreConfiguration(s.configuration)
+	if !ok {
+		return contract.StoreLocation{}
+	}
+	return location
 }
 func (s *installedGeneratedReadSource) ReadHEAD(ctx context.Context) contract.ReadResult {
 	return s.Read(ctx, s.Descriptor().HeadKey, contract.MaxHeadLength)
 }
 func (s *installedGeneratedReadSource) ReadHEADGuarded(ctx context.Context, owner string) contract.ReadResult {
-	if owner != s.configuration.ExpectedOwner {
+	location := s.CandidateLocation()
+	if !location.OwnerGuardRequired || owner == "" || owner != location.Owner {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonConstruction}
 	}
 	return s.ReadHEAD(ctx)
 }
 func (s *installedGeneratedReadSource) ReadConfiguration(ctx context.Context, domain, store contract.ID) contract.ReadResult {
-	key, err := contract.StoreConfigurationKeyForID(s.configuration.Provider, s.configuration.PrefixBeforeHEAD, domain, store)
+	descriptor := s.Descriptor()
+	key, err := contract.StoreConfigurationKeyForID(descriptor.Family, descriptor.Prefix, domain, store)
 	if err != nil {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonConstruction}
 	}

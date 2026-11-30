@@ -12,7 +12,7 @@ import (
 func generatedOriginalSealedCurrent(t *testing.T, f *generatedRuntimeFixture, readers []contract.ID, plain []byte) contract.ConsumerSelection {
 	t.Helper()
 	authority := f.base.q.Bindings[applyBindingIndex(f.base.q.Bindings, f.base.control.AuthorityRecipientID)]
-	core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+	core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(),
 		DomainID: f.compare.Context.DomainID, Name: "alpha", ValueSource: contract.Supplied, EntryIncarnationID: consumerID("alpha incarnation"),
 		ValueStateID: consumerID("alpha current value"), OriginSnapshotID: consumerID("alpha current snapshot"), OriginTransitionID: consumerID("alpha current transition"),
 		DataKeyID: consumerID("alpha current data"), DataKeyEpoch: 1, CommitmentKeyID: consumerID("alpha current commitment"), CommitmentKeyEpoch: 1, ContentLength: uint32(len(plain)), InputEncoding: contract.InputEncodingRaw, RetainedLength: uint32(len(plain))}

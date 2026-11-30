@@ -24,9 +24,9 @@ func publicationTestID(b byte) ID {
 // full_only: false
 func TestOutputConfigurationEmptyRoutingHasExactDeclaredFraming(t *testing.T) {
 	value := OutputConfiguration{Schema: OutputConfigurationSchema, DomainID: publicationTestID(1)}
-	// Schema 5, zero bindings, zero groups, five-byte routing section:
+	// Schema 7, zero bindings, zero groups, five-byte routing section:
 	// routing schema 3, zero default destinations, zero entry replacements.
-	want := []byte{0, 5, 0, 0, 0, 0, 0, 0, 0, 5, 0, 3, 0, 0, 0}
+	want := []byte{0, 7, 0, 0, 0, 0, 0, 0, 0, 5, 0, 3, 0, 0, 0}
 	got, err := EncodeOutputConfiguration(value)
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("empty declared routing image: got %x, want %x: %v", got, want, err)
@@ -172,7 +172,7 @@ func TestOutputConfigurationV5IndependentTargetFraming(t *testing.T) {
 	slicePreimage := append([]byte("ENKV/OUTPUT/CONFIGURATION-SLICE/v5\x00"), domain[:]...)
 	slicePreimage = append(slicePreimage, digest[:]...)
 	slicePreimage = append(slicePreimage, 0, 0)
-	if id, err := OutputConfigurationSliceID(domain, digest, 0); err != nil || id != sha256.Sum256(slicePreimage) {
+	if id, err := OutputConfigurationSliceIDForSchema(5, domain, digest, 0); err != nil || id != sha256.Sum256(slicePreimage) {
 		t.Fatal("independent slice identity", err)
 	}
 	counted, routing, err := writeOutputConfiguration(v, false)

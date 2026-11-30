@@ -15,6 +15,8 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"enkv.sh/crypto/testsupport/custody"
 	testtrust "enkv.sh/crypto/testsupport/trust"
 )
@@ -779,9 +781,24 @@ func TestAuthorityReplacementRepeatedSignerThenOrdinaryWithOldRoutesUnavailable(
 }
 
 type selectionAnchorProbe struct {
-	reason contract.Reason
-	valid  bool
-	calls  int
+	contractID contract.ID
+	reason     contract.Reason
+	valid      bool
+	calls      int
+}
+
+func (p *selectionAnchorProbe) UsageProfile() contract.TrustUsageProfile {
+	return contract.TrustUsageProfile{ContractID: p.contractID, PublicReadLimit: 1}
+}
+
+func (p *selectionAnchorProbe) QualifySigningBindingScoped(ctx context.Context, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	result := p.QualifySigningBinding(ctx, binding)
+	counts := contract.UseCounts{Completed: 1}
+	if !p.valid {
+		counts = contract.UseCounts{Failed: 1}
+	}
+	result.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPublicKeyRead, Counts: counts}}}
+	return result
 }
 
 func (p *selectionAnchorProbe) QualifySigningBinding(_ context.Context, b contract.PublicSigningBinding) contract.SigningQualificationResult {
@@ -820,7 +837,7 @@ func TestReconstructionAnchorSeparatesInvalidUnavailableAndUninstalled(t *testin
 		}
 	}
 	for _, role := range []uint8{contract.NormalSigningRole, contract.RecoverySigningRole} {
-		if _, eligible := candidateSelectionSignature(candidate.head, root, role); !eligible {
+		if _, eligible := candidateSelectionSignature(candidate.head, root, candidate.session.admission.store.Contracts, candidate.session.admission.store.Checks, role); !eligible {
 			t.Fatalf("fixture lacks eligible role %d", role)
 		}
 	}
@@ -846,12 +863,14 @@ func TestReconstructionAnchorSeparatesInvalidUnavailableAndUninstalled(t *testin
 			}
 			var normal, recovery candidateSigningQualifier
 			if tc.normal != nil {
-				normal = tc.normal
+				tc.normal.contractID = env.Store.Descriptor().Contracts.Trust
+				normal = installedSigningQualifier(tc.normal)
 			}
 			if tc.recovery != nil {
-				recovery = tc.recovery
+				tc.recovery.contractID = env.Store.Descriptor().Contracts.Trust
+				recovery = installedSigningQualifier(tc.recovery)
 			}
-			anchor, result := qualifyCandidateSelection(t.Context(), head, root, normal, recovery)
+			anchor, result := qualifyCandidateSelection(t.Context(), head, root, providercell.Contracts(root.CurrentAccess.Core.Provider), qualifiedcell.Checks(root.CurrentAccess.Core.Provider), normal, recovery)
 			if result != tc.want {
 				t.Fatalf("result=%+v want=%+v", result, tc.want)
 			}

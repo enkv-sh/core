@@ -3,6 +3,7 @@ package outputhost
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -198,5 +199,17 @@ func TestInstallationAcceptsMeasuredToolchainsAndArbitraryNames(t *testing.T) {
 		if !reflect.DeepEqual(m.BuildFacts().Contracts, []artifact.Contract{descriptor.Wire}) {
 			t.Fatal("implicit semantic catalog added")
 		}
+	}
+}
+
+// full_only: false
+func TestInstallationRejectsPreviousOutputWire(t *testing.T) {
+	descriptor := fixtureOutputDescriptor("previous-output")
+	descriptor.Wire = artifact.Contract{Kind: "wire", Identity: "c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf2", Version: 6}
+	facts := fixturePublicBuildFacts("example.invalid/independent/output", "example.invalid/independent/output")
+	facts.Contracts = []artifact.Contract{descriptor.Wire}
+	metadata, dependency := metadataFromBuildFacts(t, facts, descriptor, sha256.Sum256([]byte("previous executable")), 123)
+	if _, err := NewInstallation(metadata, dependency); !errors.Is(err, ErrArtifactIncompatible) {
+		t.Fatal("previous output wire admitted", err)
 	}
 }

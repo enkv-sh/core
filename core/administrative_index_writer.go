@@ -450,6 +450,20 @@ func (s *StateSession) buildAdministrativeIndexInputForEntries(ctx context.Conte
 		publication = construction.relation()
 		mandatory.bindPublicationRelation(publication)
 	}
+	continuityImage := &selectedImage{root: root, support: make([]format.RequiredSupportPageView, len(pages))}
+	for i, page := range pages {
+		continuityImage.support[i] = format.RequiredSupportPageView{Domain: page.Domain, Object: page.Object, Index: page.Index, Records: make([]contract.SupportRecordView, len(page.Records))}
+		for j, row := range page.Records {
+			continuityImage.support[i].Records[j] = contract.SupportRecordView(row)
+		}
+	}
+	if root.OutputConfiguration == s.root.OutputConfiguration {
+		continuityImage = s.selectedImage()
+	}
+	if err := bindPublicationContinuityImage(continuityImage, &publication); err != nil {
+		return format.AdministrativeIndex{}, err
+	}
+	mandatory.bindPublicationRelation(publication)
 	for i := range index.Groups {
 		group := &index.Groups[i]
 		marker, present := publication.markers[group.GroupID]

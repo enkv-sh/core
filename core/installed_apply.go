@@ -246,6 +246,7 @@ func (e *InstalledApply) apply(ctx context.Context, requestID contract.ID, input
 		out.Result = result
 		return out
 	}
+	admitted.admission.outputContinuity = i.ConfigurationValidator.continuity
 	s, result := Open(ctx, admitted, i.Store)
 	if s == nil {
 		out.Result = result
@@ -425,7 +426,6 @@ func (e *InstalledApply) apply(ctx context.Context, requestID contract.ID, input
 	e.captureApplyPublication(ctx, actual, out.Result.Outcome == ObservedCurrent && (generatedResult == nil || out.Generated != nil) && applyPublicationComplete(out))
 	return out
 }
-
 func (s *StateSession) installedApplySelectionResult(ctx context.Context, i ApplyInstallation) Result {
 	if s == nil || !CurrentControlMatches(currentControlOf(s), i.ExpectedControl) {
 		return refused(AdmissionInvalid)

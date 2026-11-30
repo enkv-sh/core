@@ -496,6 +496,10 @@ func TestWriterTerminationChild(t *testing.T) {
 	if err := readProcessStoreFrame(replies, &facts); err != nil {
 		t.Fatal(err)
 	}
+	restoreProcessProviderChecks(&facts.Descriptor)
+	if facts.Generated != nil {
+		restoreProcessProviderChecks(&facts.Generated.Descriptor)
+	}
 	store := &processStore{t: t, desc: facts.Descriptor, configuration: facts.Configuration, requests: requests, replies: replies}
 	if strings.HasPrefix(role, "control-") {
 		store.call(processStoreRequest{Method: "control-ready"})

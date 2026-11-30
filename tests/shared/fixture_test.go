@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"fmt"
 	"io"
 	"os"
@@ -31,14 +34,18 @@ func memoryScenarioEnvironmentMode(t testing.TB, recovery bool) fixtureEnvironme
 		t.Fatal(err)
 	}
 	domain := ids.Domain
-	desc := contract.Descriptor{Family: contract.GCP, Coordinate: testID("coordinate"), NonBody: testID("nonbody"), Prefix: "fixture", HeadKey: "fixture/HEAD"}
+	family := contract.GCP
+	if !qualifiedcell.Checks(family).Valid() {
+		family = contract.AWS
+	}
+	desc := contract.Descriptor{Coordinate: testID("coordinate"), NonBody: testID("nonbody"), Prefix: "fixture", HeadKey: "fixture/HEAD"}
 	store := &memoryStore{desc: desc, objects: make(map[string]stored)}
-	store.configure(t, contract.GCP, domain)
-	trust := &fixtureTrust{Signer: testtrust.New(t, contract.GCP, testID("trust"))}
-	crypto := custody.New(t, desc.Family, fixtureID(domain, "custody"), recovery, []contract.ID{fixtureID(domain, "recipient"), fixtureID(domain, "reader")})
+	store.configure(t, family, domain)
+	trust := &fixtureTrust{Signer: testtrust.New(t, family, testID("trust"))}
+	crypto := custody.New(t, family, fixtureID(domain, "custody"), recovery, []contract.ID{fixtureID(domain, "recipient"), fixtureID(domain, "reader")})
 	env := fixtureEnvironment{Store: store, Trust: trust, GenesisIDs: ids, Domain: domain, PublicKey: trust.PublicKey(), SigningSelector: trust.KeySelector(), Bindings: crypto.Bindings(), Crypto: crypto.Crypto(), AdmitInit: crypto.AdmitInit, RetireInit: crypto.RetireInit, Custody: crypto}
 	if recovery {
-		signer := testtrust.NewRecovery(t, desc.Family, testID("recovery-trust"))
+		signer := testtrust.NewRecovery(t, family, testID("recovery-trust"))
 		env.Recovery, env.RecoveryPublicKey, env.RecoverySelector = signer, signer.PublicKey(), signer.KeySelector()
 	}
 	env.Put = func(_ context.Context, name string, body []byte) error {
@@ -132,12 +139,20 @@ func (m *memoryStore) configure(t testing.TB, family contract.Family, domain con
 	case contract.GCP:
 		configuration.Region = "australia-southeast1"
 	}
+	configuration.StoreContractID = providercell.Contracts(family).Store
+	var location []byte
+	for _, field := range []string{configuration.Region, configuration.Bucket, configuration.PrefixBeforeHEAD} {
+		location = binary.BigEndian.AppendUint32(location, uint32(len(field)))
+		location = append(location, field...)
+	}
+	configuration.Location, configuration.Owner = string(location), configuration.ExpectedOwner
 	identity, err := contract.StoreConfigurationID(configuration)
 	if err != nil {
 		t.Fatal("invalid fixture Store configuration", err)
 	}
 	m.configuration = configuration
 	m.desc.Family, m.desc.Identity = family, identity
+	m.desc.Contracts, m.desc.Checks = providercell.Contracts(family), qualifiedcell.Checks(family)
 }
 
 func fixtureStoreConfiguration(store contract.Store) contract.StoreConfiguration {
@@ -297,6 +312,12 @@ func (t *fixtureTrust) Sign(ctx context.Context, r contract.SignRequest) contrac
 	return t.Signer.Sign(ctx, r)
 }
 
+func (t *fixtureTrust) SignScoped(ctx context.Context, r contract.SignRequest, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	t.signs++
+	t.SetCorrupt(t.corrupt)
+	return t.Signer.SignScoped(ctx, r, b, scope)
+}
+
 func testID(s string) contract.ID { return contract.Hash([]byte("fixture/" + s)) }
 
 type fixture struct {
@@ -432,8 +453,8 @@ func fixtureDescriptor(env fixtureEnvironment) (contract.GenesisDescriptorCore, 
 		return contract.GenesisDescriptorCore{}, contract.ErrSubject
 	}
 	store := env.Store.Descriptor()
-	a := openAdmission{domain: env.Domain, trust: env.Trust.Identity(), controlIncarnation: fixtureControlIncarnation(env.Domain, env.Trust.Identity()), interpretation: contract.InterpretationID(), store: store, epoch: 1, publicKey: env.PublicKey}
-	d := contract.GenesisDescriptorCore{InitID: env.GenesisIDs.Init, DomainID: env.Domain, DescriptorArtifactID: env.GenesisIDs.DescriptorArtifact, ManifestArtifactID: env.GenesisIDs.ManifestArtifact, Provider: store.Family, StoreID: store.Identity, CoordinateID: store.Coordinate, NonBodyID: store.NonBody, TrustID: env.Trust.Identity(), InterpretationID: contract.InterpretationID(), TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: fixtureID(env.Domain, "recipient"), NormalSigning: contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: 1, Provider: store.Family, SigningProfile: 1, BindingID: fixtureID(env.Domain, "normal-signing-binding"), KeySelector: env.SigningSelector, SPKI: bytes.Clone(env.PublicKey), Fingerprint: contract.Hash(env.PublicKey), Binding: binding(a)}}
+	a := openAdmission{domain: env.Domain, trust: env.Trust.Identity(), controlIncarnation: fixtureControlIncarnation(env.Domain, env.Trust.Identity()), interpretation: env.Store.Descriptor().Contracts.InterpretationID(), store: store, epoch: 1, publicKey: env.PublicKey}
+	d := contract.GenesisDescriptorCore{InitID: env.GenesisIDs.Init, DomainID: env.Domain, DescriptorArtifactID: env.GenesisIDs.DescriptorArtifact, ManifestArtifactID: env.GenesisIDs.ManifestArtifact, Provider: store.Family, StoreID: store.Identity, CoordinateID: store.Coordinate, NonBodyID: store.NonBody, TrustID: env.Trust.Identity(), InterpretationID: env.Store.Descriptor().Contracts.InterpretationID(), TrustInterpretationID: env.Store.Descriptor().Contracts.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: env.Store.Descriptor().Contracts.CryptoSupportID(), AuthorityRecipientID: fixtureID(env.Domain, "recipient"), NormalSigning: contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: 1, Provider: store.Family, SigningProfile: 1, BindingID: fixtureID(env.Domain, "normal-signing-binding"), KeySelector: env.SigningSelector, SPKI: bytes.Clone(env.PublicKey), Fingerprint: contract.Hash(env.PublicKey), Binding: binding(a)}}
 	for _, r := range env.Bindings {
 		b := r.Binding
 		b.SPKI = bytes.Clone(b.SPKI)
@@ -497,7 +518,7 @@ func fixtureAdmission(env fixtureEnvironment) OpenContext {
 	if composition.IsZero() {
 		composition = fixtureID(env.Domain, "composition")
 	}
-	return OpenContext{admission: &openAdmission{domain: env.Domain, trust: env.Trust.Identity(), controlIncarnation: fixtureControlIncarnation(env.Domain, env.Trust.Identity()), interpretation: contract.InterpretationID(), recipient: fixtureID(env.Domain, "recipient"), composition: composition, store: env.Store.Descriptor(), epoch: 1, publicKey: bytes.Clone(env.PublicKey), descriptor: body, expires: time.Now().Add(time.Hour)}}
+	return OpenContext{admission: &openAdmission{domain: env.Domain, trust: env.Trust.Identity(), controlIncarnation: fixtureControlIncarnation(env.Domain, env.Trust.Identity()), interpretation: env.Store.Descriptor().Contracts.InterpretationID(), recipient: fixtureID(env.Domain, "recipient"), composition: composition, store: env.Store.Descriptor(), epoch: 1, publicKey: bytes.Clone(env.PublicKey), descriptor: body, expires: time.Now().Add(time.Hour)}}
 }
 func persistGenesisArtifact(t testing.TB, dir string, kind uint8, id contract.ID, body []byte) artifactReceipt {
 	t.Helper()
@@ -567,7 +588,7 @@ func fixtureInitAdmission(t testing.TB, env fixtureEnvironment, admitted OpenCon
 		t.Fatalf("genesis binding table: %v", err)
 	}
 	q := contract.CryptoQualifyInitKeysRequest{Context: contract.InitKeyContext{Schema: contract.CryptoSchema, GenesisProfile: 1, AdmissionID: fixtureID(env.Domain, "init-admission"), SessionID: fixtureID(env.Domain, "init-session"), DomainID: env.Domain, CompatibilityID: contract.CompatibilityID(), Expiry: uint64(deadline.UnixNano()), InitID: d.InitID, DescriptorDigest: descriptor.fact.BodyDigest, GenesisPlanDigest: contract.Hash(p.planBytes), RequestDescriptor: contract.DescriptorVector{Digest: contract.Hash(p.requestBytes), Length: uint64(len(p.requestBytes)), Count: 1}}, Bindings: bindings, Probes: append([]contract.InitProbePlanRow(nil), p.plan.Probes...)}
-	if err := env.AdmitInit(q, contract.CryptoSupportID(), deadline); err != nil {
+	if err := env.AdmitInit(q, env.Store.Descriptor().Contracts.CryptoSupportID(), deadline); err != nil {
 		t.Fatalf("admit genesis keys: %v", err)
 	}
 	return InitContext{admission: &initAdmission{open: admitted, prepared: p, descriptor: descriptor, manifest: manifest, qualification: q, requestID: fixtureID(env.Domain, "init-request"), custodyID: env.Crypto.InstanceID(), custody: env.Crypto, deadline: deadline}}, p

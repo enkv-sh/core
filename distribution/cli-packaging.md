@@ -44,7 +44,7 @@ keys. Every plugin key must differ from the CLI key.
 ```sh
 /ABSOLUTE/tools/enkv-cli-package \
   -directory /ABSOLUTE/enkv-core/compositions/full \
-  -bundle full -version 0.1.0-beta.2 \
+  -bundle full -version 0.1.0-beta.3 \
   -workspace /ABSOLUTE/enkv-extensions/go.work \
   -environment development \
   -plugin-public-key /ABSOLUTE/keys/development-plugin-public.pem \
@@ -107,8 +107,8 @@ make one checksum file for several archives, use the separate checksum command:
 ```sh
 /ABSOLUTE/tools/enkv-cli-package \
   -checksums /ABSOLUTE/packages/checksums.txt \
-  /ABSOLUTE/packages/full-darwin/enkv-full-0.1.0-beta.2-darwin-arm64.tar.gz \
-  /ABSOLUTE/packages/full-linux/enkv-full-0.1.0-beta.2-linux-amd64.tar.gz
+  /ABSOLUTE/packages/full-darwin/enkv-full-0.1.0-beta.3-darwin-arm64.tar.gz \
+  /ABSOLUTE/packages/full-linux/enkv-full-0.1.0-beta.3-linux-amd64.tar.gz
 ```
 
 This mode reads regular archive files, computes their exact SHA-256 digests,

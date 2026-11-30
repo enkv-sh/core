@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -76,14 +74,6 @@ func PlanningInputDigest(public contract.PublicConfiguration, inputs []contract.
 		return contract.ID{}, err
 	}
 	return planningInputDigest(ownPublicConfiguration(public), ordered), nil
-}
-
-func planningInputDigest(public contract.PublicConfiguration, ordered []contract.PlanningInput) contract.ID {
-	h := sha256.New()
-	h.Write([]byte("ENKV/planning-source-input/v1\x00"))
-	hashPublicSemantic(h, reflect.ValueOf(public))
-	hashPublicSemantic(h, reflect.ValueOf(ordered))
-	return contract.ID(h.Sum(nil))
 }
 
 func sortPlanningInputs(inputs []contract.PlanningInput) ([]contract.PlanningInput, error) {
@@ -394,17 +384,6 @@ func planningInputScopeMatches(public contract.PublicConfiguration, inputs []con
 		at++
 	}
 	return at == len(inputs)
-}
-
-func planningRequestDigest(requestID contract.ID, i PlanningInstallation, digest contract.ID, options contract.PlanningOptions) contract.ID {
-	h := sha256.New()
-	h.Write([]byte("ENKV/private-planning-request/v1\x00"))
-	h.Write(requestID[:])
-	h.Write(digest[:])
-	h.Write(i.CredentialRoute[:])
-	hashPublicSemantic(h, reflect.ValueOf(i.Sources))
-	hashPublicSemantic(h, reflect.ValueOf(options))
-	return contract.ID(h.Sum(nil))
 }
 
 func planningAdmissionForSelection(ctx context.Context, selected *publicSelection, requestID contract.ID, i PlanningInstallation, inputs []contract.PlanningInput, public contract.PublicConfiguration, options contract.PlanningOptions) (contract.PlanningAdmission, readerFailure) {

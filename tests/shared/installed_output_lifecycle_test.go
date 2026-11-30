@@ -16,7 +16,7 @@ import (
 
 func installedOutputValidator(t testing.TB, selected *StateSession) *PublicConfigurationValidator {
 	t.Helper()
-	return NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	return NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 }
 
 func installedOutputSecretFixture(t testing.TB, ctx context.Context, shared bool) installedApplyTestFixture {
@@ -452,10 +452,10 @@ func TestInstalledOutputAdmissionRefusesChangedIntentAndMissingProfilesBeforeCus
 				proposal.Entries.Value[0].OutputEncoding = publicPresent(contract.OutputEncodingBase64)
 			case "missing-profile":
 				proposal.OutputBindings.Value[0].Targets = contract.PublicField[[]contract.PublicOutputTarget]{State: contract.PublicUnavailable}
-				installed = NewPublicConfigurationValidator(nil)
+				installed = NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 			case "wrong-profile-version":
 				proposal.OutputBindings.Value[0].Targets = contract.PublicField[[]contract.PublicOutputTarget]{State: contract.PublicUnavailable}
-				installed = NewPublicConfigurationValidator(func(context.Context, string, contract.OutputDestination, string, uint8) (contract.OutputTarget, error) {
+				installed = NewPublicConfigurationValidator(testPublicProviderSelection, func(context.Context, string, contract.OutputDestination, string, uint8) (contract.OutputTarget, error) {
 					return contract.OutputTarget{}, contract.ErrRecord
 				})
 			}

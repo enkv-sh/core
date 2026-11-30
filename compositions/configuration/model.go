@@ -162,6 +162,8 @@ type Model struct {
 	FileID, DomainID                                             contract.ID
 	Provider                                                     contract.Family
 	Store                                                        contract.StoreLocation
+	storeFields                                                  map[string]string
+	storeFieldTokens                                             map[string]Span
 	Authority                                                    Role
 	RecoveryEnabled                                              bool
 	Recovery                                                     Role

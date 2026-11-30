@@ -98,7 +98,7 @@ func TestMaintenanceRetirementPreservesIndependentPair(t *testing.T) {
 			generated = strings.Replace(generated, `{"kind":"genesis","descriptor":"AQ=="}`, historical, 1)
 			pair := captureEditableEmission(t, []byte(editable), []byte(generated), encoding, ".enkv/prod.generated.json")
 			sourceEditable, sourceGenerated := maintenanceImageBytes(t, pair.Editable), maintenanceImageBytes(t, pair.Generated)
-			path := filepath.Join(t.TempDir(), "successor")
+			path := canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "successor"))
 			const padding = 1 << 20
 			backing := strings.Repeat("x", padding) + path + strings.Repeat("x", padding)
 			input := backing[padding : padding+len(path)]
@@ -127,7 +127,7 @@ func TestMaintenanceRetirementPreservesIndependentPair(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !output.Delivered() || output.LocalDelivery() == nil || output.Path() != path {
-				t.Fatal("exact native delivery facts missing")
+				t.Fatalf("native delivery: delivered=%t local=%v path=%q want=%q", output.Delivered(), output.LocalDelivery(), output.Path(), path)
 			}
 			after := readback.Model
 			requirePreservedPlugins(t, maintenanceImageBytes(t, readback.Pair.Editable))

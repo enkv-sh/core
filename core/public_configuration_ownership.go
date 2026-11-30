@@ -22,7 +22,10 @@ func publicConfigurationInputLimits(c *publicConfigurationCheck, v contract.Publ
 	limit(store, contract.FieldRegion, len(v.Store.Region.Value), 64)
 	limit(store, contract.FieldBucket, len(v.Store.Bucket.Value), 222)
 	limit(store, contract.FieldPrefix, len(v.Store.Prefix.Value), contract.MaxStorePrefixLength)
-	limit(store, contract.FieldExpectedOwner, len(v.Store.ExpectedOwner.Value), 12)
+	limit(store, contract.FieldExpectedOwner, len(v.Store.ExpectedOwner.Value), 1024)
+	limit(store, contract.FieldStoreLocation, len(v.Store.Location.Value), contract.MaxStoreConfigurationVariableBytes)
+	limit(store, contract.FieldStoreOwner, len(v.Store.Owner.Value), contract.MaxStoreConfigurationVariableBytes)
+	limit(store, contract.FieldStoreDisplay, len(v.Store.Display.Value), contract.MaxStoreDisplayBytes)
 	limit(configuration, contract.FieldPresence, len(v.Entries.Value), contract.CryptoMaxValueEntries)
 	limit(contract.DiagnosticSubject{Kind: contract.SubjectRecipient}, contract.FieldPresence, len(v.Recipients.Value), contract.CryptoMaxRecipients)
 	limit(contract.DiagnosticSubject{Kind: contract.SubjectOutputBinding}, contract.FieldPresence, len(v.OutputBindings.Value), contract.MaxOutputBindings)
@@ -143,6 +146,16 @@ func publicConfigurationInputLimits(c *publicConfigurationCheck, v contract.Publ
 			limit(subject, contract.FieldCanonicalTarget, len(target.CanonicalTarget.Value), 1024)
 			limit(subject, contract.FieldConsumerLocator, len(target.ConsumerLocator.Value), 1024)
 			limit(subject, contract.FieldTargetData, len(target.TargetData.Value), contract.MaxOutputTargetDataBytes)
+			limit(subject, contract.FieldWriteSettings, len(target.WriteSettings.Value), 2048)
+			limit(subject, contract.FieldConsumerParameters, len(target.ConsumerParameters.Value), 2048)
+			limit(subject, contract.FieldWriteSemanticsID, len(target.WriteSemanticsID.Value), 256)
+			variable := len(target.TargetData.Value)
+			for _, n := range []int{len(target.WriteSettings.Value), len(target.ConsumerParameters.Value), len(target.WriteSemanticsID.Value)} {
+				if n != 0 {
+					variable += 4 + n
+				}
+			}
+			limit(subject, contract.FieldTargetData, variable, contract.MaxOutputTargetDataBytes)
 			limit(subject, contract.FieldConsumerPolicy, len(target.ConsumerPolicy.Value.ContractID), 256)
 			limit(subject, contract.FieldConsumerPolicy, len(target.ConsumerPolicy.Value.Data), contract.MaxOutputPolicyBytes)
 		}
@@ -247,17 +260,17 @@ func publicConfigurationBounded(v contract.PublicConfiguration) bool {
 		if declaration > contract.MaxOutputDeclarationBytes {
 			return false
 		}
-
-		if declaration > contract.MaxOutputDeclarationBytes {
-			return false
-		}
 		for _, target := range binding.Targets.Value {
 			targets++
 			policyLength, ok := publicOutputPolicyBoundedLength(target.ConsumerPolicy.Value)
 			if !ok {
 				return false
 			}
-			declaration += uint64(75 + len(target.ServiceContractID.Value) + len(target.TargetContractID.Value) + len(target.CanonicalTarget.Value) + len(target.ConsumerLocator.Value) + len(target.TargetData.Value) + policyLength)
+			variable, bounded := contract.OutputTargetVariableBytes(publicTargetValue(target))
+			if !bounded {
+				return false
+			}
+			declaration += uint64(75 + len(target.ServiceContractID.Value) + len(target.TargetContractID.Value) + len(target.CanonicalTarget.Value) + len(target.ConsumerLocator.Value) + variable + policyLength)
 			if declaration > contract.MaxOutputDeclarationBytes {
 				return false
 			}
@@ -472,6 +485,9 @@ func ownPublicConfiguration(v contract.PublicConfiguration) contract.PublicConfi
 				target.ConsumerLocator = ownPublicField(target.ConsumerLocator)
 				target.TargetData = ownPublicBytes(target.TargetData)
 				target.PayloadEncoding = ownPublicField(target.PayloadEncoding)
+				target.WriteSettings = ownPublicBytes(target.WriteSettings)
+				target.ConsumerParameters = ownPublicBytes(target.ConsumerParameters)
+				target.WriteSemanticsID = ownPublicField(target.WriteSemanticsID)
 				target.LocatorRequiresCreation = ownPublicField(target.LocatorRequiresCreation)
 				target.Capabilities = ownPublicField(target.Capabilities)
 				target.CreateValueBounds = ownPublicField(target.CreateValueBounds)
@@ -506,6 +522,9 @@ func ownPublicConfiguration(v contract.PublicConfiguration) contract.PublicConfi
 	}
 	s := &v.Store
 	s.DomainID = ownPublicField(s.DomainID)
+	s.Location = ownPublicBytes(s.Location)
+	s.Owner = ownPublicBytes(s.Owner)
+	s.Display = ownPublicBytes(s.Display)
 	s.Provider = ownPublicField(s.Provider)
 	s.ConstructionProfile = ownPublicField(s.ConstructionProfile)
 	s.Region = ownPublicField(s.Region)

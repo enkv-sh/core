@@ -73,7 +73,7 @@ func nativeExtensionManifestBytes(t *testing.T, child workflowChild, path string
 	d := result.Delivery
 	body, err := os.ReadFile(path)
 	info, statErr := os.Lstat(path)
-	if child.code != 0 || result.Schema != "ManifestFileResult/v2" || result.Issuance.Schema != "ProductResult/v1" || result.Issuance.Operation != "issue-consumption-manifest" || result.Issuance.State != "success" || p.Schema != "ManifestPayload/v3" || p.Format != "example/ini-reference/v1" || p.Evidence != "authorized-input-and-exact-bytes" || p.Renderer.Artifact != renderer.String() || result.Source != "complete" || err != nil || statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || p.Length != uint64(len(body)) || p.Digest != workflowDigest(body) || d.Artifact.Renderer != renderer.String() || d.Artifact.Format != p.Format || d.Artifact.Length != p.Length || d.Artifact.Digest != p.Digest || d.Replacement != "replaced" || d.Candidate != "verified" || d.Installed != "verified" || d.Completion != "complete" || d.Cleanup != "renamed" || d.Residue != nil || !bytes.Equal(d.Failure, []byte("null")) {
+	if child.code != 0 || result.Schema != "ManifestFileResult/v2" || result.Issuance.Schema != "ProductResult/v1" || result.Issuance.Operation != "issue-consumption-manifest" || result.Issuance.State != "success" || p.Schema != "ManifestPayload/v3" || p.Format != "example/ini-reference/v3" || p.Evidence != "authorized-input-and-exact-bytes" || p.Renderer.Artifact != renderer.String() || result.Source != "complete" || err != nil || statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || p.Length != uint64(len(body)) || p.Digest != workflowDigest(body) || d.Artifact.Renderer != renderer.String() || d.Artifact.Format != p.Format || d.Artifact.Length != p.Length || d.Artifact.Digest != p.Digest || d.Replacement != "replaced" || d.Candidate != "verified" || d.Installed != "verified" || d.Completion != "complete" || d.Cleanup != "renamed" || d.Residue != nil || !bytes.Equal(d.Failure, []byte("null")) {
 		t.Fatalf("manifest common delivery differs: exit=%d decoded=true success=%t bytes=%d", child.code, result.Issuance.State == "success", len(body))
 	}
 	return result, body
@@ -292,7 +292,7 @@ func nativeExtensionRecoveryAndFiltering(t *testing.T, cli string, builds []arti
 		subject  uint16
 	}{
 		"generator": {"0280ab3c4fbe2f8279f592344001095c9509d7ebd749f01be042e138b1033d2f", 5, 1},
-		"output":    {"local-values-config/v1", 6, 0},
+		"output":    {"local-values-config/v1", 8, 0},
 	}
 	for _, row := range preparation.Dependencies.Requirements {
 		want, exists := contracts[row.Role]

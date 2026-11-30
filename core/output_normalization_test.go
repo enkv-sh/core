@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"enkv.sh/core/contract"
+	outputprotocol "enkv.sh/sdk/protocols/output"
 )
 
 // The passive fixture table fixes coordinates before validation. Source rows
@@ -411,7 +412,7 @@ func TestOutputNormalizationCanonicalTargetsNeedNoInterpreter(t *testing.T) {
 	if !first.Valid || !first.Complete || *derived != 2 {
 		t.Fatal("ordinary target derivation", first.Diagnostics, *derived)
 	}
-	canonical := NewPublicConfigurationValidator(nil).Validate(t.Context(), first.Configuration)
+	canonical := NewPublicConfigurationValidator(testPublicProviderSelection, nil).Validate(t.Context(), first.Configuration)
 	if !canonical.Valid || !canonical.Complete || !reflect.DeepEqual(canonical.Configuration, first.Configuration) {
 		t.Fatal("canonical public facts required an interpreter", canonical.Diagnostics)
 	}
@@ -739,7 +740,7 @@ func TestProposedOutputRoutesRequireIndependentInterpretation(t *testing.T) {
 			validator := plugin
 			switch mode {
 			case "missing-plugin":
-				validator = NewPublicConfigurationValidator(nil)
+				validator = NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 			case "target":
 				row.CanonicalTarget.Value = "other/slot"
 			case "locator":
@@ -762,13 +763,19 @@ func TestProposedOutputRoutesRequireIndependentInterpretation(t *testing.T) {
 				if !same.Valid || !same.Complete || *calls-before != 2 {
 					t.Fatal("exact handoff changed or repeated interpretation", same.Diagnostics)
 				}
-				for _, edit := range []string{"address", "settings", "entry-encoding", "route"} {
+				for _, edit := range []string{"address", "settings", "write-settings", "consumer-parameters", "write-semantics", "entry-encoding", "route"} {
 					changed := ownPublicConfiguration(result.Configuration)
 					switch edit {
 					case "address":
 						changed.OutputBindings.Value[0].Targets.Value[0].CanonicalTarget.Value = "other/slot"
 					case "settings":
 						changed.OutputBindings.Value[0].Destination.Value.CanonicalSettings = []byte(`{"changed":true}`)
+					case "write-settings":
+						changed.OutputBindings.Value[0].Targets.Value[0].WriteSettings = publicPresent([]byte(`{"encoding":"string"}`))
+					case "consumer-parameters":
+						changed.OutputBindings.Value[0].Targets.Value[0].ConsumerParameters = publicPresent([]byte(`{"mount":"local"}`))
+					case "write-semantics":
+						changed.OutputBindings.Value[0].Targets.Value[0].WriteSemanticsID = publicPresent("another-contract")
 					case "entry-encoding":
 						changed.Entries.Value[0].OutputEncoding.Value = contract.OutputEncodingBase64
 					case "route":
@@ -789,5 +796,49 @@ func TestProposedOutputRoutesRequireIndependentInterpretation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// full_only: false
+func TestOutputNormalizationCompatibleBuildDerivesCurrentRecordBeforeApply(t *testing.T) {
+	input, original, _ := outputNormalizationFixture(t, "alpha")
+	input.Routing = publicPresent([]contract.PublicRoutingRule{outputNormalizationRoute(contract.PublicNamedEntry, "alpha", "a")})
+	before := original.Validate(t.Context(), input)
+	if !before.Valid || !before.Complete {
+		t.Fatal("original target unavailable", before.Diagnostics)
+	}
+	interpret := original.interpret
+	successor := NewPublicConfigurationValidator(testPublicProviderSelection, func(ctx context.Context, id string, destination contract.OutputDestination, name string, encoding uint8) (contract.OutputTarget, error) {
+		target, err := interpret(ctx, id, destination, name, encoding)
+		if err != nil {
+			return target, err
+		}
+		target.WriteSemanticsID = target.TargetContractID
+		target.TargetContractID += "/next"
+		target.ConsumerParameters = []byte(`{"new":"consumer"}`)
+		return target, nil
+	})
+	strict := successor.ValidateProposed(t.Context(), before.Configuration)
+	if strict.Valid {
+		t.Fatal("unqualified interpreter replaced exact offered facts")
+	}
+	qualified := successor.WithOutputContinuity(func(context.Context, string, string, outputprotocol.ResourceContinuityRequest) error {
+		t.Fatal("passive source validation attempted resource admission")
+		return nil
+	})
+	after := qualified.ValidateProposed(t.Context(), before.Configuration)
+	if !after.Valid || !after.Complete {
+		t.Fatal("compatible build could not propose a current resource record", after.Diagnostics)
+	}
+	checked := after.CheckedRouteValidator()
+	if checked == nil || checked.continuity == nil {
+		t.Fatal("checked routing discarded the admitted continuity qualifier")
+	}
+	got := after.Configuration.OutputBindings.Value[0].Targets.Value[0]
+	if got.TargetContractID.Value != before.Configuration.OutputBindings.Value[0].Targets.Value[0].TargetContractID.Value+"/next" || !bytes.Equal(got.ConsumerParameters.Value, []byte(`{"new":"consumer"}`)) {
+		t.Fatal("successor facts were not captured")
+	}
+	if before.Configuration.OutputBindings.Value[0].Targets.Value[0].TargetContractID.Value == got.TargetContractID.Value {
+		t.Fatal("proposal changed historical source facts in place")
 	}
 }

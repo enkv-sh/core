@@ -22,6 +22,13 @@ type InstalledGeneratedOwner struct {
 	once    sync.Once
 }
 
+func (o *InstalledGeneratedOwner) QualificationProfile() contract.KeyQualificationProfile {
+	if o == nil || o.owner == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return o.owner.QualificationProfile()
+}
+
 func (o *InstalledGeneratedOwner) InstanceID() contract.ID { return o.owner.InstanceID() }
 func (o *InstalledGeneratedOwner) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
 	return o.owner.Exchange(ctx, q)

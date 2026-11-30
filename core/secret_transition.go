@@ -134,6 +134,9 @@ func prepareKeyUseCounts(c *Comparison, p transitionPlan) (uint32, map[contract.
 }
 
 func preparedMatches(c *Comparison, p transitionPlan, rows []contract.CryptoPreparedSecret) bool {
+	if c == nil || c.session == nil {
+		return false
+	}
 	index := 0
 	for i, intent := range c.intent {
 		if intent.ConfidentialityClass != format.Secret || !slices.Contains(c.changed, c.slots[i]) {
@@ -174,7 +177,7 @@ func preparedMatches(c *Comparison, p transitionPlan, rows []contract.CryptoPrep
 			return false
 		}
 		payload, err := contract.DecodeCanonicalPayload(m.ValueBytes)
-		if err != nil || payload.ContentLength != intent.ContentLength || payload.DataKeyEpoch != 1 || payload.CommitmentKeyEpoch != 1 || payload.CryptoSupportID != contract.CryptoSupportID() {
+		if err != nil || payload.ContentLength != intent.ContentLength || payload.DataKeyEpoch != 1 || payload.CommitmentKeyEpoch != 1 || payload.CryptoSupportID != c.session.admission.store.Contracts.CryptoSupportID() {
 			return false
 		}
 	}

@@ -18,14 +18,14 @@ func cloneReplacementObservationControl(control contract.ControlCore) (contract.
 }
 func qualifyReplacementObservation(i ReplacementObservationInstallation, before, after readerPublicBasis, head format.Head) bool {
 	correlation, goal := i.Correlation, i.Goal
-	if correlation.RequestIdentity.IsZero() || head.Core.Domain != i.ExpectedDomain || head.Core.Store != i.ExpectedStore.Identity || head.Core.Coordinate != i.ExpectedStore.Coordinate || head.Core.NonBody != i.ExpectedStore.NonBody || head.Core.Interpretation != contract.InterpretationID() {
+	if correlation.RequestIdentity.IsZero() || head.Core.Domain != i.ExpectedDomain || head.Core.Store != i.ExpectedStore.Identity || head.Core.Coordinate != i.ExpectedStore.Coordinate || head.Core.NonBody != i.ExpectedStore.NonBody || head.Core.Interpretation != i.ExpectedStore.Contracts.InterpretationID() {
 		return false
 	}
 	b, a := before.control, after.control
 	if goal.ApprovalRole != contract.NormalSigningRole && goal.ApprovalRole != contract.RecoverySigningRole || goal.ApprovalRole == contract.RecoverySigningRole && b.Recovery == nil || goal.SigningSelector == "" && goal.EncryptionSelector == "" {
 		return false
 	}
-	if goal.SigningSelector != "" && !contract.PublicKeySelectorValid(b.Provider, goal.SigningSelector, true) || goal.EncryptionSelector != "" && !contract.PublicKeySelectorValid(b.Provider, goal.EncryptionSelector, false) {
+	if goal.SigningSelector != "" && !i.ExpectedStore.Checks.AcceptsKeySelector(goal.SigningSelector, true) || goal.EncryptionSelector != "" && !i.ExpectedStore.Checks.AcceptsKeySelector(goal.EncryptionSelector, false) {
 		return false
 	}
 	if goal.EncryptionSelector == "" {
@@ -49,7 +49,7 @@ func qualifyReplacementObservation(i ReplacementObservationInstallation, before,
 		if next.KeySelector != goal.EncryptionSelector || old.BindingID == next.BindingID || old.Provider != next.Provider || next.Provider != b.Provider || !contract.IncarnationCounterStep(old.BindingIncarnationID, old.BindingSerial, next.BindingIncarnationID, next.BindingSerial) {
 			return false
 		}
-		intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: contract.RSAOAEPWrapProfile, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: i.ExpectedDomain, BeforeAccessRoot: head.Subject.BeforeAccessRoot, RecipientID: correlation.RecipientID}, Before: old, Successor: next}
+		intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: contract.RSAOAEPWrapProfile, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: i.ExpectedStore.Contracts.CryptoSupportID(), DomainID: i.ExpectedDomain, BeforeAccessRoot: head.Subject.BeforeAccessRoot, RecipientID: correlation.RecipientID}, Before: old, Successor: next}
 		descriptor, err := contract.RecipientReplacementIntentDescriptor(intent)
 		return err == nil && head.Subject.Normal.Intent == (contract.DigestLength{Digest: descriptor.Digest, Length: descriptor.Length})
 	}

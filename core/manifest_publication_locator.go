@@ -1,7 +1,6 @@
 package core
 
 import (
-	"bytes"
 	"context"
 	"slices"
 
@@ -50,7 +49,7 @@ func manifestSelectedCreationLocators(ctx context.Context, selected publicSelect
 		target := request.target
 		if coordinate.DomainID != image.root.Domain || coordinate.CoordinateID != keys[index].id || coordinate.ServiceContractID != target.ServiceContractID || coordinate.CanonicalTarget != target.CanonicalTarget ||
 			coordinate.BindingState != contract.PublicationBindingActive || coordinate.ActiveBindingIncarnationID != request.binding || coordinate.LastBindingIncarnationID != request.binding || coordinate.LastEntryIncarnationID != target.EntryIncarnationID ||
-			coordinate.OwnerState != contract.PublicationOwnerQualified || coordinate.DeletionTargetContractID != target.TargetContractID || !bytes.Equal(coordinate.DeletionTargetData, target.TargetData) || coordinate.DeletionDestinationID != request.destination || !coordinate.LocatorRequiresCreation || !target.LocatorRequiresCreation || target.ConsumerLocator != "" || publicCoordinateReason(coordinate.DeletionConsumerLocator) != "" {
+			coordinate.OwnerState != contract.PublicationOwnerQualified || coordinate.DeletionDestinationID != request.destination || !coordinate.LocatorRequiresCreation || !target.LocatorRequiresCreation || target.ConsumerLocator != "" || publicCoordinateReason(coordinate.DeletionConsumerLocator) != "" {
 			return manifestInputFailure(contract.ReasonLocatorUnusable)
 		}
 		coordinates[index] = coordinate
@@ -73,6 +72,36 @@ func manifestSelectedCreationLocators(ctx context.Context, selected publicSelect
 			return manifestInputFailure(contract.ReasonLocatorUnusable)
 		}
 		births[index] = birth
+		return readerFailure{}
+	})
+	if failed.Outcome != 0 {
+		return nil, failed
+	}
+	// The original apply anchor can differ from the newly acknowledged birth.
+	originalIndexes := make([]int, 0, len(assigned))
+	keys = keys[:0]
+	for index, coordinate := range coordinates {
+		target := requests[assigned[index]].target
+		if contract.PublicationOriginalTargetMatches(coordinate, target) {
+			continue
+		}
+		attempt := proof.continuity[coordinate.CoordinateID]
+		if attempt.IsZero() {
+			return nil, manifestInputFailure(contract.ReasonLocatorUnusable)
+		}
+		originalIndexes = append(originalIndexes, index)
+		keys = append(keys, generatedRecordKey{kind: contract.PublicationMarkerSupportKind, id: attempt})
+	}
+	failed = manifestReadPublicationRows(ctx, selected, keys, func(index int, body []byte) readerFailure {
+		original, err := contract.InspectPublicationMarker(body)
+		if err != nil {
+			return readerSelectionFailure(failure(IntegrityFailure, InvalidRelation))
+		}
+		selectedIndex := originalIndexes[index]
+		request := requests[assigned[selectedIndex]]
+		if original.AttemptID != keys[index].id || !contract.PublicationContinuityOriginalMatches(coordinates[selectedIndex], request.target, request.destination, original) {
+			return manifestInputFailure(contract.ReasonLocatorUnusable)
+		}
 		return readerFailure{}
 	})
 	if failed.Outcome != 0 {

@@ -934,7 +934,7 @@ func TestPublicNativeGeneratedLostCreateMarker(t *testing.T) {
 			t.Fatal("public CREATE Attempt ID has invalid encoding")
 		}
 		marker := sha256.Sum256(append([]byte("ENKV/Cloudflare/audit-marker/v1\x00"), raw...))
-		if requests[i].Method != http.MethodPost || agents[i] != fmt.Sprintf("enkv-generator-cloudflare/0.1.0 audit/%x", marker) {
+		if requests[i].Method != http.MethodPost || agents[i] != fmt.Sprintf("enkv-generator-cloudflare/0.1.3 audit/%x", marker) {
 			t.Fatalf("request %d did not carry the marker reconstructed from its public Attempt ID", i+1)
 		}
 	}

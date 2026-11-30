@@ -554,6 +554,11 @@ func (q replacementQualifyingHook) QualifySigningBinding(ctx context.Context, bi
 	return q.QualifyingTrust.QualifySigningBinding(ctx, binding)
 }
 
+func (q replacementQualifyingHook) QualifySigningBindingScoped(ctx context.Context, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	q.hook(ctx)
+	return q.QualifyingTrust.QualifySigningBindingScoped(ctx, binding, scope)
+}
+
 // full_only: false
 func TestInstalledReplacementPinsIndependentSourceAndGoal(t *testing.T) {
 	for _, condition := range []string{"domain", "store", "control", "during public resolution", "during signer qualification", "fresh identity collision"} {

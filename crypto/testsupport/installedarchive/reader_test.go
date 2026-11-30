@@ -7,6 +7,7 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/core/testsupport/providercell"
 )
 
 // full_only: false
@@ -33,6 +34,10 @@ func TestReaderArchivesKeepIndependentBasisAndMixedNames(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			head, err := format.DecodeHead(fixture.Archive.MustObject(t, fixture.Archive.Location.PrefixBeforeHEAD+"/HEAD").Body)
+			if err != nil || head.Core.Interpretation != providercell.Contracts(fixture.Archive.Family).InterpretationID() {
+				t.Fatal("Reader fixture does not use the current selected provider contract", err)
+			}
 			var root format.Root
 			for _, part := range parts {
 				if part.Kind == "root" {
@@ -42,7 +47,7 @@ func TestReaderArchivesKeepIndependentBasisAndMixedNames(t *testing.T) {
 					}
 				}
 			}
-			if len(root.Names) != 4 || root.SecretCount != 2 || root.OutputConfiguration.BindingCount != 5 {
+			if len(root.Names) != 4 || root.SecretCount != 2 || root.OutputConfiguration.BindingCount != 5 || root.OutputConfiguration.Schema != contract.OutputConfigurationSchema {
 				t.Fatal("selected mixed fixture lost profile groups")
 			}
 			// Repeated loads must not share mutable body or independently supplied basis.

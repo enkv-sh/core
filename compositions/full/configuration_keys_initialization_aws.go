@@ -4,6 +4,7 @@ package compositionfull
 
 import (
 	"context"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"net/http"
 	"time"
 
@@ -14,18 +15,27 @@ import (
 )
 
 func defaultAWSInitializationResources(ctx context.Context, m *configuration.Model, route contract.ID, transport *http.Transport) (initializationResources, error) {
-	credentials, err := awsprovider.LoadDefaultCredentials(ctx, m.Store.Region)
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
+	if err != nil {
+		return initializationResources{}, err
+	}
+	location, err := configuration.StoreLocationForModel(m)
+	if err != nil {
+		return initializationResources{}, err
+	}
+
+	credentials, err := awsprovider.LoadDefaultCredentials(ctx, location.Region)
 	if err != nil {
 		return initializationResources{}, errInitializationConfiguration
 	}
-	store, err := awsprovider.NewStore(awsprovider.StoreConfig{Region: m.Store.Region, Bucket: m.Store.Bucket, ExpectedBucketOwner: m.Store.ExpectedOwner,
-		Prefix: m.Store.PrefixBeforeHEAD, Domain: m.DomainID, CredentialRoute: route, Credentials: credentials, Transport: transport, Timeout: time.Minute})
+	store, err := awsprovider.NewStore(awsprovider.StoreConfig{SourceConfiguration: &selectedStore, Region: location.Region, Bucket: location.Bucket, ExpectedBucketOwner: location.ExpectedOwner,
+		Prefix: location.PrefixBeforeHEAD, Domain: m.DomainID, CredentialRoute: route, Credentials: credentials, Transport: transport, Timeout: time.Minute})
 	if err != nil {
 		return initializationResources{}, errInitializationConfiguration
 	}
 	return initializationResources{store: store,
 		signing: func(ctx context.Context, selector string, role uint8) (contract.QualifyingTrust, []byte, error) {
-			key, ok := contract.ParseAWSKeySelector(selector, true)
+			key, ok := awskeyselector.Parse(selector, true)
 			if !ok {
 				return nil, nil, errInitializationConfiguration
 			}
@@ -44,7 +54,7 @@ func defaultAWSInitializationResources(ctx context.Context, m *configuration.Mod
 			return trust, public, nil
 		},
 		encryption: func(ctx context.Context, selector string, bindingID contract.ID) ([]byte, uint8, enkvcrypto.KeyAccess, error) {
-			key, ok := contract.ParseAWSKeySelector(selector, false)
+			key, ok := awskeyselector.Parse(selector, false)
 			if !ok {
 				return nil, 0, nil, errInitializationConfiguration
 			}
@@ -62,7 +72,7 @@ func defaultAWSInitializationResources(ctx context.Context, m *configuration.Mod
 }
 
 func resolveAWSConfigurationRecipientPublicKey(ctx context.Context, selector string, route contract.ID, transport *http.Transport) ([]byte, uint8, error) {
-	key, ok := contract.ParseAWSKeySelector(selector, false)
+	key, ok := awskeyselector.Parse(selector, false)
 	if !ok {
 		return nil, 0, ErrLocalEdit
 	}

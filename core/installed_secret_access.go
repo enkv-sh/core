@@ -142,8 +142,7 @@ func (s *StateSession) installedAccessSelectionResult(ctx context.Context, i App
 		return refused(ConstructionMismatch)
 	}
 	stored := configured.StoreConfiguration()
-	identity, err := contract.StoreConfigurationID(stored)
-	if err != nil || identity != s.head.Core.Store || identity != s.admission.store.Identity || stored.DomainID != s.root.Domain || stored.Provider != s.admission.store.Family || stored.PrefixBeforeHEAD != s.admission.store.Prefix {
+	if s.admission.store.Identity != s.head.Core.Store || stored.DomainID != s.root.Domain || !s.admission.store.AcceptsStoreConfiguration(stored) {
 		return refused(ConstructionMismatch)
 	}
 	actual, failed := projectSelectedPublicConfiguration(ctx, s.selectedImage(), s.selectedObjectReader(), stored, s.admission.recipient, i.ConfigurationValidator)

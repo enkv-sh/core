@@ -57,6 +57,7 @@ func (e *InstalledApply) beginInstalledGeneratedMutation(ctx context.Context, re
 		inv.out.Result = result
 		return inv, false
 	}
+	admitted.admission.outputContinuity = i.ConfigurationValidator.continuity
 	inv.state, result = Open(ctx, admitted, i.Store)
 	if inv.state == nil {
 		inv.out.Result = result

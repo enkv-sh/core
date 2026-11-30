@@ -10,6 +10,7 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/core/testsupport/providercell"
 )
 
 func generatedSelectedEntryState(t testing.TB) *StateSession {
@@ -102,7 +103,7 @@ func generatedSelectedEntryOriginWithIntent(t testing.TB, operation, incarnation
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, err := contract.EncodeCanonicalPayload(contract.CanonicalPayload{Profile: 2, CryptoSupportID: id(22), DataKeyID: data, CommitmentKeyID: commitment,
+	value, err := contract.EncodeCanonicalPayload(contract.CanonicalPayload{Profile: 2, CryptoSupportID: providercell.Contracts(contract.AWS).CryptoSupportID(), DataKeyID: data, CommitmentKeyID: commitment,
 		DataKeyEpoch: 1, CommitmentKeyEpoch: 1, ContentLength: 3, Ciphertext: bytes.Repeat([]byte{23}, 19), InputEncoding: contract.InputEncodingRaw, RetainedLength: 3})
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +123,8 @@ func generatedSelectedEntryOriginWithIntent(t testing.TB, operation, incarnation
 	s.support = append(s.support, format.RequiredSupportPageView{Domain: id(1), Object: id(32), Index: uint16(len(s.support)),
 		Records: []contract.SupportRecordView{{Kind: 13, RecordID: result, Body: evidenceBody}}})
 	binding := generatedPublicBinding(t, 66)
+	binding.Provider, binding.ProtectionClass = contract.AWS, contract.HardwareProtection
+	binding.KeySelector = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000066"
 	s.recipients[0].Slots[1] = &contract.RecipientRecord{RecipientID: entry.Recipients[0], Status: contract.CurrentRecipient, CurrentBinding: &binding}
 	core, err := contract.ValueCoreForEntry(s.root.Domain, s.root.CurrentAccess.Core.CompatibilityID, entry)
 	if err != nil {

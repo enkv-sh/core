@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -221,6 +222,13 @@ type successionMemoryCrypto struct {
 	fault                   string
 	batches                 uint32
 	maxRequest, maxResponse int
+}
+
+func (w *successionMemoryCrypto) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := w.Crypto.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
 }
 
 func (w *successionMemoryCrypto) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
@@ -444,7 +452,7 @@ func maximumSuccessionMemoryFixtureReceiptMode(t *testing.T, bothWindows bool) (
 		}
 		slices.SortFunc(recipients, func(a, b contract.ID) int { return bytes.Compare(a[:], b[:]) })
 		seal := fmt.Sprintf("memory-source-%d", i)
-		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, seal), DataKeyID: fixtureID(env.Domain, seal+" key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: name}
+		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, seal), DataKeyID: fixtureID(env.Domain, seal+" key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: name}
 		choice := uint8(custody.EmptyValue)
 		if i < 128 {
 			choice = custody.MaximumValue
@@ -558,7 +566,7 @@ func configuredSuccessionMemoryFixtureFrom(t *testing.T, full bool, env fixtureE
 		}
 		slices.SortFunc(recipients, func(a, b contract.ID) int { return bytes.Compare(a[:], b[:]) })
 		seal := fmt.Sprintf("configured-memory-source-%d", i)
-		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, seal), DataKeyID: fixtureID(env.Domain, seal+" key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: names[i]}
+		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, seal), DataKeyID: fixtureID(env.Domain, seal+" key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: names[i]}
 		sealed, code := keys.SealInput(t.Context(), core, recipients, custody.EmptyValue)
 		if code != contract.CryptoSuccess {
 			t.Fatal("configured source sealing", code)

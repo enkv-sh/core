@@ -225,6 +225,25 @@ func (s *StateSession) bindEndWorkSupportFactsInput(next *StateSession, images [
 	}
 	next.supportFacts, next.fragmentFacts = facts, fragments
 	next.generatedWork, next.generatedSliceLocations, next.generatedSlicesRoot = nil, nil, contract.ID{}
+	if s.publicationProof != nil && s.publicationProof.matchesSelectedRows(s.selectedImage()) {
+		next.publicationContinuitySource = nil
+		if len(s.publicationProof.continuity) != 0 {
+			provenance := &publicationContinuityProvenance{configuration: s.publicationProof.configuration, origins: make(map[contract.ID]contract.ID, len(s.publicationProof.continuity)), rows: make(map[generatedRecordKey]selectedPublicationRowProof, 2*len(s.publicationProof.continuity))}
+			for coordinate, attempt := range s.publicationProof.continuity {
+				provenance.origins[coordinate] = attempt
+				for _, key := range []generatedRecordKey{{kind: contract.PublicationCoordinateSupportKind, id: coordinate}, {kind: contract.PublicationMarkerSupportKind, id: attempt}} {
+					row, present := s.publicationProof.rows[key]
+					if !present {
+						return contract.ErrRecord
+					}
+					provenance.rows[key] = row
+				}
+			}
+			next.publicationContinuitySource = provenance
+		}
+	} else {
+		next.publicationContinuitySource = s.publicationContinuitySource
+	}
 	next.outputConfigurationRoot, next.publicationProof = contract.ID{}, nil
 	return nil
 }

@@ -13,6 +13,13 @@ type InstalledReplacementCustody struct {
 	owner *privatecrypto.ReplacementCustody
 }
 
+func (c *InstalledReplacementCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.owner == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.owner.QualificationProfile()
+}
+
 func (c *InstalledReplacementCustody) InstanceID() contract.ID {
 	if c == nil || c.owner == nil {
 		return contract.ID{}

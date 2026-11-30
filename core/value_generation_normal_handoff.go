@@ -438,7 +438,7 @@ func (s *StateSession) generatedNormalGroups(ctx context.Context, c *Comparison,
 	if err != nil {
 		return groups, err
 	}
-	physical, err := generatedReservationGroupsFromEntries(entryMetadata, s, shape.Records, locations, g.bundles)
+	physical, err := generatedReservationGroupsFromEntries(entryMetadata, s, shape.OutputConfiguration, shape.Records, locations, g.bundles)
 	if err != nil {
 		return groups, err
 	}
@@ -1131,7 +1131,7 @@ func normalSupportPacking(ctx context.Context, c *Comparison, p transitionPlan) 
 	if err != nil {
 		return nil, err
 	}
-	groups, err := generatedReservationGroupsFromEntries(entryMetadata, c.session, output.Records, locations, g.bundles)
+	groups, err := generatedReservationGroupsFromEntries(entryMetadata, c.session, output.OutputConfiguration, output.Records, locations, g.bundles)
 	if err != nil {
 		return nil, err
 	}

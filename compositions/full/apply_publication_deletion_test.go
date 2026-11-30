@@ -142,7 +142,7 @@ func TestApplyPublicationConstructionReceivesOwnedDeletionChoices(t *testing.T) 
 					trust = &configurationObservationTrust{id: installation.ExpectedControl.NormalSigning.Binding.Trust, family: installation.ExpectedControl.Provider}
 					installation.Store, installation.Trust = store, trust
 					if installation.ConfigurationValidator == nil {
-						installation.ConfigurationValidator = core.NewPublicConfigurationValidator(nil)
+						installation.ConfigurationValidator = core.NewPublicConfigurationValidator(publicProviderSelection, nil)
 					}
 					installation.CloseInstalled = func() { closes++ }
 					installation.AdmitCustody = func(context.Context, contract.CryptoCompareRequest, contract.ControlCore, []contract.RecipientRecord, []contract.MembershipRow, contract.DescriptorVector, *contract.GeneratedSupportTransition, contract.ID, contract.MutationReceiptWindows, uint8, time.Time) (*core.InstalledApplyCustody, error) {

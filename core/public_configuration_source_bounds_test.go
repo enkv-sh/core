@@ -212,7 +212,7 @@ func TestPublicConfigurationDerivedTargetsRespectDeclarationBound(t *testing.T) 
 	input.OutputBindings.Value[0].Targets = contract.PublicField[[]contract.PublicOutputTarget]{State: contract.PublicUnavailable}
 	// Declaration6; binding ID5+incarnation32; destination17+contracts43+
 	// settings15+policy(10+11+524546); target count2. Target75 includes
-	// incarnation32, five blob headers20, three tags3, bounds16, policy blob4;
+	// incarnation32, five blob headers20, encoding/type/capabilities tags3, bounds16, policy blob4;
 	// then service22+
 	// target21+target4+locator11+data6+same policy. The63rd target crosses32MiB.
 	const policyLength = 10 + 11 + 524546

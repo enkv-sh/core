@@ -75,7 +75,7 @@ func (s *StateSession) prepareGeneratedRecord(ctx context.Context, permit *admit
 	source.PhaseID, source.AttemptID = mustGeneratedPhaseID(permit.plan.phase), permit.plan.expected.Template.AttemptID
 	p := &generatedPreparation{reservation: reservation,
 		producerPhase: new(contract.GeneratorPhaseIdentity),
-		operation: &cryptoOperation{observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, context: q.Context, deadline: permit.deadline,
+		operation: &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, context: q.Context, deadline: permit.deadline,
 			authority: s.admission.recipient, bindings: bindings, sourceCount: 1 + currentOpens}}
 	if permit.plan.failureReason == 0 {
 		p.results = []contract.GeneratorResultReference{permit.plan.reference}

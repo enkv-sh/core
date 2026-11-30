@@ -230,7 +230,7 @@ func fillManifestDestinations(ctx context.Context, selected publicSelection, pro
 			if err != nil {
 				return manifestInputFailure(contract.ReasonInvalidInput)
 			}
-			projection.Entries[index].Destinations[position] = manifest.Destination{DestinationID: destination, BindingIncarnationID: manifest.ID(request.binding), EntryIncarnationID: manifest.ID(target.EntryIncarnationID), ServiceContractID: target.ServiceContractID, ConsumerLocator: target.ConsumerLocator, TargetContractID: target.TargetContractID, CanonicalTarget: target.CanonicalTarget, TargetData: target.TargetData, PolicyContractID: target.Policy.ContractID, PolicyData: target.Policy.Data, PolicyDigest: manifest.ID(policyDigest), PayloadEncoding: target.PayloadEncoding, PolicyPresent: target.Policy.ContractID != ""}
+			projection.Entries[index].Destinations[position] = manifest.Destination{DestinationID: destination, BindingIncarnationID: manifest.ID(request.binding), EntryIncarnationID: manifest.ID(target.EntryIncarnationID), ServiceContractID: target.ServiceContractID, ConsumerLocator: target.ConsumerLocator, TargetContractID: target.TargetContractID, CanonicalTarget: target.CanonicalTarget, TargetData: target.TargetData, PolicyContractID: target.Policy.ContractID, PolicyData: target.Policy.Data, PolicyDigest: manifest.ID(policyDigest), PayloadEncoding: target.PayloadEncoding, ConsumerParameters: target.ConsumerParameters, PolicyPresent: target.Policy.ContractID != ""}
 			position++
 		}
 	}

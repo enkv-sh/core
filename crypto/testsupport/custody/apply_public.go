@@ -14,6 +14,9 @@ type applyPublicQualifier struct {
 	row   contract.BindingTableRow
 }
 
+func (q *applyPublicQualifier) QualificationProfile() contract.KeyQualificationProfile {
+	return qualificationProfile(q.owner.family)
+}
 func (q *applyPublicQualifier) Family() contract.Family { return q.owner.family }
 func (q *applyPublicQualifier) CredentialRoute() contract.ID {
 	return fixtureID(q.row.Binding.BindingID, "apply public qualification", q.row.SubjectID)
@@ -38,11 +41,11 @@ func (q *applyPublicQualifier) Qualify(ctx context.Context, binding contract.KMS
 	if f.denied[q.row.SubjectID] {
 		return privatecrypto.KeyResult{Status: privatecrypto.KeyDenied, Uses: privatecrypto.KeyUses{Denied: 1}}
 	}
-	count := contract.PublicKeyQualificationUseCount(f.family)
+	count := qualificationProfile(f.family).PublicReadLimit
 	if f.qualificationUses != nil {
 		count = *f.qualificationUses
 	}
-	return privatecrypto.KeyResult{Status: privatecrypto.KeyOK, Uses: privatecrypto.KeyUses{Completed: count}}
+	return privatecrypto.KeyResult{Status: privatecrypto.KeyOK, Uses: privatecrypto.KeyUses{Completed: count}, Facts: qualificationFacts(binding)}
 }
 
 func sameApplyKeyResource(a, b contract.KMSBinding) bool {

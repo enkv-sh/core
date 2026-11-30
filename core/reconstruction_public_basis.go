@@ -58,7 +58,7 @@ func qualifyObservationBasis(p PublicBasis, domain contract.ID, store contract.D
 		return invalid()
 	}
 	configID, err := contract.StoreConfigurationID(config)
-	if err != nil || !store.Valid() || configID != store.Identity || config.DomainID != domain || config.Provider != store.Family || config.PrefixBeforeHEAD != store.Prefix || store.HeadKey != config.PrefixBeforeHEAD+"/HEAD" || head.Core.Domain != domain || head.Core.Store != store.Identity || head.Core.Coordinate != store.Coordinate || head.Core.NonBody != store.NonBody {
+	if err != nil || !store.AcceptsStoreConfiguration(config) || configID != store.Identity || config.DomainID != domain || config.Provider != store.Family || head.Core.Domain != domain || head.Core.Store != store.Identity || head.Core.Coordinate != store.Coordinate || head.Core.NonBody != store.NonBody {
 		return readerPublicBasis{}, contract.ReasonStoreBasisInvalid
 	}
 	anchor, err := contract.DecodePublicSigningBinding(p.SigningAnchor)
@@ -69,7 +69,7 @@ func qualifyObservationBasis(p PublicBasis, domain contract.ID, store contract.D
 	if err != nil || !bytes.Equal(canonical, p.SigningAnchor) {
 		return invalid()
 	}
-	selected, ok := candidateSelectionSignature(head, image.root, anchor.Role)
+	selected, ok := candidateSelectionSignature(head, image.root, store.Contracts, store.Checks, anchor.Role)
 	if !ok || !signingBindingEqual(selected, anchor) {
 		return invalid()
 	}
@@ -100,7 +100,7 @@ func qualifyObservationBasis(p PublicBasis, domain contract.ID, store contract.D
 		}
 	}
 	control, ok := selectedControlFrom(image.root, &image.recipients, image.root.CurrentAccess.Core.AuthorityRecipientID)
-	if !ok {
+	if !ok || !head.AcceptsProviderControl(store, control) {
 		return invalid()
 	}
 	basis := readerPublicBasis{control: control, enrollment: enrollment, observation: &p}

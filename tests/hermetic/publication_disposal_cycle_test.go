@@ -176,6 +176,10 @@ func publicationDisposalCycles(t *testing.T, count int, full, retired bool) {
 		want.DeletionCredentialRouteContractID, want.DeletionPayloadEncoding = private.facts.CredentialRouteContractID, target.PayloadEncoding
 		want.DeletionTargetData = bytes.Clone(target.TargetData)
 		want.DeletionTargetRowDigest = targetDigest
+		want.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(want)
+		if err != nil {
+			t.Fatal("disposal fixture deletion target", cycle, err)
+		}
 		beforeEntries := f.session.currentEntryInputs()
 		beforeAccess := slices.Clone(f.session.accessRecords())
 		cas := f.store.cas
@@ -377,17 +381,18 @@ func publicationDisposalSizes(phase string, n int) publicationDisposalSize {
 	configuration := 75 + 37 + 78 + declaration + 4 + routing
 	// Coordinate fixed fields648 include the variable-field length prefixes.
 	// The retained six public fields add11+28+17+18+29+16 bytes.
-	coordinate, markers := 75+37+648+3+11+11+28+17+18+29+16, 0
+	// Current coordinates add one presence mask and the immutable deletion digest.
+	coordinate, markers := 75+37+648+3+11+11+28+17+18+29+16+1+32, 0
 	// Marker includes the419-byte projection, two64-byte IDs,50-byte
 	// evidence and exact birth service/target lengths3/17.
-	markerBody := 2 + 5*32 + 8 + 4 + 419 + 2*32 + 2*(4+64) + 2 + 32 + 2 + 4 + 50 + 4 + 3 + 4 + 17
+	markerBody := 2 + 5*32 + 8 + 4 + 419 + 2*32 + 2*(4+64) + 2 + 32 + 2 + 4 + 50 + 4 + 3 + 4 + 17 + 32
 	markerPage := 75 + 37 + markerBody
 	// Each coordinate group adds two mandatory exposure bytes; a marker
 	// adds two more. A coordinate exit retains no groups.
 	rows, index := 2, 1117+37*n
 	switch phase {
 	case "configured":
-		coordinate = 774
+		coordinate = 774 + 1
 	case "active_unknown":
 		markers, rows, index = markerPage, 3, 1560+37*n
 	case "retired_unknown":

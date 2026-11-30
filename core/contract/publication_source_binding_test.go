@@ -42,6 +42,13 @@ func TestNormalOutputBindingStoredDeclarationBoundary(t *testing.T) {
 	if err != nil || len(body) != carrier {
 		t.Fatal("valid stored declaration cannot be represented by its named carrier", len(body), err)
 	}
+	legacy, _, err := normalOutputBindingSchema(binding, true, 2)
+	if err != nil || len(legacy.b) != carrier {
+		t.Fatal("released maximum carrier cannot be retained", err)
+	}
+	if decoded, err := InspectNormalOutputBinding(legacy.b); err != nil || !reflect.DeepEqual(decoded, binding) {
+		t.Fatal("released maximum carrier cannot be recovered", err)
+	}
 	if base64.StdEncoding.EncodedLen(len(body)) != encoded {
 		t.Fatal("Base64 length differs from independent padding calculation")
 	}
@@ -98,10 +105,10 @@ func TestNormalOutputBindingIndependentSourceCarrier(t *testing.T) {
 	for _, value := range []string{"s", "t", "p", "", ""} {
 		row = blob(row, []byte(value))
 	}
-	row = append(row, 1, 63, 1)
+	row = append(row, 1, 63, 0)
 	row = append(row, make([]byte, 16)...) // Absent create/write interval endpoints.
 	row = blob(row, nil)
-	want := blob([]byte{0, 2}, []byte("d"))
+	want := blob([]byte{0, 4}, []byte("d"))
 	want = blob(want, destination)
 	want = append(want, 0, 1)
 	want = blob(want, []byte("entry"))

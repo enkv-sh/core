@@ -547,10 +547,10 @@ func TestGeneratedRetirementOwnersKeepFactsBeforePersistenceFailure(t *testing.T
 				s, original, duty, _ = generatedLiveEnteredRetirementForLaterFailure(t)
 			case "park unknown":
 				s, original, duty, _ = generatedEnteredRetirementState(t, false)
-				generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+				generatedLifecycleFixture(t, s)
 			default:
 				s, original, duty = generatedParkedRetirementState(t)
-				generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+				generatedLifecycleFixture(t, s)
 			}
 			observationProtectFixture(t, s)
 			admitted := generatedContinuationContext(t, s, 146, 147)

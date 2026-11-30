@@ -414,11 +414,11 @@ func TestPublicNativePlanMaximumOutputCost(t *testing.T) {
 			decoded := json.Unmarshal(child.out, &result) == nil
 			var publicFacts nativePlanningOutput
 			changesDecoded := json.Unmarshal(child.out, &publicFacts) == nil
-			completeChanges := changesDecoded && len(publicFacts.Payload.Changes) == 128*8+64*3+1024*12+128*2
+			completeChanges := changesDecoded && len(publicFacts.Payload.Changes) == 128*8+64*3+1024*15+128*2
 			fields := map[string][]string{
 				"entry":          {"class", "input_encoding", "memberships", "name", "output_encoding", "plain_value", "presence", "source"},
 				"output_binding": {"destination", "presence", "targets"},
-				"output_target":  {"capabilities", "canonical_target", "consumer_locator", "consumer_policy", "create_value_bounds", "locator_requires_creation", "payload_encoding", "presence", "service_contract", "target_contract", "target_data", "write_value_bounds"},
+				"output_target":  {"capabilities", "canonical_target", "consumer_locator", "consumer_policy", "create_value_bounds", "locator_requires_creation", "payload_encoding", "presence", "service_contract", "target_contract", "target_data", "write_settings", "consumer_parameters", "write_semantics_id", "write_value_bounds"},
 				"routing_rule":   {"destinations", "presence"},
 			}
 			seen := make(map[string]bool, len(publicFacts.Payload.Changes))
@@ -471,7 +471,7 @@ func TestPublicNativePlanMaximumOutputCost(t *testing.T) {
 					}
 				}
 			}
-			completeChanges = completeChanges && counts["entry"] == 128*8 && counts["output_binding"] == 64*3 && counts["output_target"] == 1024*12 && counts["routing_rule"] == 128*2
+			completeChanges = completeChanges && counts["entry"] == 128*8 && counts["output_binding"] == 64*3 && counts["output_target"] == 1024*15 && counts["routing_rule"] == 128*2
 			if !completeChanges {
 				t.Error("maximum plan lost complete owned fields", len(publicFacts.Payload.Changes), counts)
 			}

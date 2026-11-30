@@ -19,6 +19,13 @@ type changedCryptoReply struct {
 	exchanges int
 }
 
+func (c *changedCryptoReply) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := c.inner.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
+}
+
 func (c *changedCryptoReply) InstanceID() contract.ID { return c.inner.InstanceID() }
 func (c *changedCryptoReply) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
 	c.exchanges++

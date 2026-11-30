@@ -213,7 +213,7 @@ func TestGeneratedRepeatedDeleteReflectionStopsReadingAfterFirstAvailableOrigina
 		return bytes.Compare(a.record.OperationID[:], b.record.OperationID[:])
 	})
 	first := ordered[0]
-	store.read = contract.ReadResult{Status: contract.ReadOK, Body: generatedRetirementResultFixture(t, s, first, contract.GeneratorDispositionRetirementAcknowledged)}
+	store.read = contract.ReadResult{Status: contract.ReadOK, Body: generatedRetirementResultFixture(t, s, first, contract.GeneratorDispositionRetirementAcknowledged), Token: generatedFixtureReadToken(s.admission.store.Family)}
 	selection, ok, err := s.readGeneratedCleanup(context.Background())
 	if err != nil || !ok || selection.attempt.record.AttemptID != first.record.AttemptID || store.readCalls != 1 {
 		t.Fatal("first qualified original read a later inbox", err, store.readCalls)

@@ -59,7 +59,7 @@ func nativeManifestProductionBuild(t *testing.T) artifact.LocalPlugin {
 func nativeManifestAuthorBuild(t *testing.T, output, marker, version string, wrong bool) {
 	t.Helper()
 	directory := t.TempDir()
-	module := "module example.test/manifest-author\n\ngo 1.27.0\n\nrequire (\n enkv.sh/sdk/manifest-generator v0.1.1\n enkv.sh/sdk/protocols/manifest-generator v0.1.1\n enkv.sh/plugins/manifest-generators/generic-json v0.1.1\n)\n"
+	module := "module example.test/manifest-author\n\ngo 1.27.0\n\nrequire (\n enkv.sh/sdk/manifest-generator v0.1.3\n enkv.sh/sdk/protocols/manifest-generator v0.1.3\n enkv.sh/plugins/manifest-generators/generic-json v0.1.3\n)\n"
 	source := fmt.Sprintf(`package main
 import (
  "bytes"

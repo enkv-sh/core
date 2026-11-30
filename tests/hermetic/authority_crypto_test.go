@@ -38,7 +38,7 @@ func authorityCryptoRequest(t *testing.T, s *StateSession, role, materialSourceR
 	id := func(name string) contract.ID { return fixtureID(invocation, name) }
 	request := contract.SuccessionRequestCore{SuccessionRequestFields: contract.SuccessionRequestFields{Schema: contract.CanonicalSchema, OperationKind: operation, ApprovalRole: 1, ChangeMask: mask, MaterialSourceRole: materialSourceRole,
 		DomainID: s.admission.domain, StoreID: before.StoreID, CoordinateID: before.CoordinateID, NonBodyID: before.NonBodyID, TrustInterpretationID: before.TrustInterpretationID,
-		CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+		CompatibilityID: contract.CompatibilityID(), CryptoSupportID: s.admission.store.Contracts.CryptoSupportID(),
 		AdmissionID: id("succession admission"), OperationID: id("succession operation"), PredecessorHeadRevisionID: s.head.Core.Revision,
 		PredecessorFullHEADDigest: contract.Hash(s.body), BeforeAccessRoot: s.root.CurrentAccess.AccessRoot}, Token: s.token, BeforeControl: before, ProposedAfterControl: after,
 		ReplacementPlan: contract.SuccessionReplacementPlanCore{SuccessionReplacementPlanFields: contract.SuccessionReplacementPlanFields{Schema: contract.CanonicalSchema, DomainID: s.admission.domain, OperationKind: operation, ChangeMask: mask}, Rows: []contract.SuccessionReplacementRow{row}},

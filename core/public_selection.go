@@ -38,7 +38,7 @@ type publicSelection struct {
 func completePublicSelection(ctx context.Context, basis publicReadBasis, visitGenerated func(context.Context, *generatedSelection) error) (publicSelection, Result) {
 	var empty publicSelection
 	if ctx == nil || basis.reader.source == nil || basis.anchor.headBody == nil ||
-		basis.anchor.headToken.Family != basis.reader.descriptor.Family ||
+		!basis.reader.descriptor.AcceptsToken(basis.anchor.headToken) ||
 		basis.anchor.head.Core.Domain != basis.reader.domain ||
 		format.CheckReference(basis.anchor.head.Core.Root, basis.anchor.rootBody) != nil {
 		return empty, refused(AdmissionInvalid)
@@ -66,7 +66,7 @@ func completePublicSelection(ctx context.Context, basis publicReadBasis, visitGe
 	}
 	authorityID := image.root.CurrentAccess.Core.AuthorityRecipientID
 	control, ok := selectedControlFrom(image.root, &image.recipients, authorityID)
-	if !ok {
+	if !ok || !basis.anchor.head.AcceptsProviderControl(basis.reader.descriptor, control) {
 		return empty, failure(IntegrityFailure, InvalidRelation)
 	}
 	var genesis *contract.GenesisDescriptorCore

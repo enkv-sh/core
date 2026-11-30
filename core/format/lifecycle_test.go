@@ -98,8 +98,8 @@ func TestEveryRecordRefusesRetiredBinaryVersion(t *testing.T) {
 			version := byte(11)
 			retiredVersions := []byte{1, 4, 6, 7, 8, 9, 10}
 			if tc.name == "head" {
-				version = 12
-				retiredVersions = append(retiredVersions, 11)
+				version = 13
+				retiredVersions = append(retiredVersions, 11, 12)
 			}
 			if body[5] != 0 || body[6] != version {
 				t.Fatal("current version differs")

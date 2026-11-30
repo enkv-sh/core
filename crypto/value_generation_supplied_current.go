@@ -90,7 +90,7 @@ func (a *generatedAdmission) admitCurrentValues(input []contract.ConsumerSelecti
 		if index > 0 && input[index-1].Slot >= s.Slot {
 			return false
 		}
-		if _, _, ok := checkConsumerSelection(s, a.control.Provider); !ok {
+		if _, _, ok := checkConsumerSelection(s, a.control.Provider, a.control.CryptoSupportID); !ok {
 			return false
 		}
 		c := a.request.Context

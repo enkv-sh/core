@@ -32,7 +32,7 @@ func TestLiveFacadeRejectsUnknownRuntimeAndBindingSet(t *testing.T) {
 			t.Fatal("unrecognized runtime accepted")
 		}
 	}
-	wrongFamily, err := privatecrypto.New(contract.AWS, nil)
+	wrongFamily, err := privatecrypto.New(ProviderContracts(contract.AWS), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestLiveFacadeRejectsUnknownRuntimeAndBindingSet(t *testing.T) {
 func TestLiveFacadeSourceNeedsNoPrivateRoute(t *testing.T) {
 	id := func(s string) contract.ID { return contract.Hash([]byte(s)) }
 	backing := New(t, contract.GCP, id("public source fixture"), false, []contract.ID{id("authority"), id("reader")})
-	runtime, err := privatecrypto.New(contract.GCP, nil)
+	runtime, err := privatecrypto.New(ProviderContracts(contract.GCP), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestLiveFacadeSourceNeedsNoPrivateRoute(t *testing.T) {
 		t.Fatal("source preparation installed private apply authority")
 	}
 	qInit, deadline := facadeInitRequest(t, live)
-	if err := live.AdmitInit(qInit, contract.CryptoSupportID(), deadline); err == nil {
+	if err := live.AdmitInit(qInit, ProviderContracts(qInit.Bindings[0].Binding.Provider).CryptoSupportID(), deadline); err == nil {
 		t.Fatal("source preparation installed init routes")
 	}
 }
@@ -148,7 +148,7 @@ func TestLiveFacadeSeparatesPublicQualificationAndPrivateProbes(t *testing.T) {
 				}
 				routes = append(routes, route)
 			}
-			runtime, err := privatecrypto.New(family, installed)
+			runtime, err := privatecrypto.New(ProviderContracts(family), installed)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -164,7 +164,7 @@ func TestLiveFacadeSeparatesPublicQualificationAndPrivateProbes(t *testing.T) {
 			savedRoutes := slices.Clone(routes)
 			routes[0].PrivateRoute = id("uninstalled")
 			q, deadline := facadeInitRequest(t, live)
-			if err := live.AdmitInit(q, contract.CryptoSupportID(), deadline); err != nil {
+			if err := live.AdmitInit(q, ProviderContracts(q.Bindings[0].Binding.Provider).CryptoSupportID(), deadline); err != nil {
 				t.Fatal(err)
 			}
 			body, err := contract.EncodeCryptoQualifyInitKeysRequest(q)
@@ -190,7 +190,7 @@ func TestLiveFacadeSeparatesPublicQualificationAndPrivateProbes(t *testing.T) {
 			if recovery {
 				backing.SetDenied(backing.recovery, true)
 				q.Context.AdmissionID, q.Context.SessionID = id("next admission"), id("next session")
-				if err := live.AdmitInit(q, contract.CryptoSupportID(), deadline); err != nil {
+				if err := live.AdmitInit(q, ProviderContracts(q.Bindings[0].Binding.Provider).CryptoSupportID(), deadline); err != nil {
 					t.Fatal(err)
 				}
 				call.Body, err = contract.EncodeCryptoQualifyInitKeysRequest(q)
@@ -233,7 +233,7 @@ func TestLiveFacadeRefusesObservationAfterAdmission(t *testing.T) {
 		routes = append(routes, Route{BindingID: row.Binding.BindingID, PublicRoute: backing.publicRoutes[row.Binding.BindingID], PrivateRoute: backing.routes[row.Binding.BindingID]})
 	}
 	q, deadline := facadeInitRequest(t, backing)
-	if err := backing.AdmitInit(q, contract.CryptoSupportID(), deadline); err != nil {
+	if err := backing.AdmitInit(q, ProviderContracts(q.Bindings[0].Binding.Provider).CryptoSupportID(), deadline); err != nil {
 		t.Fatal(err)
 	}
 	for _, state := range []string{"admitted", "retired", "closed"} {

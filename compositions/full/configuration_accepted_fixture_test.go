@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,12 +23,12 @@ import (
 func configurationAcceptedWorkPair(t *testing.T, family string, format configuration.Format, entries ...configuration.Entry) configurationReaderSource {
 	t.Helper()
 	provider := contract.AWS
-	location := contract.StoreLocation{Provider: provider, Region: "us-east-1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "accepted-work", ExpectedOwner: "123456789012"}
+	location := contract.StoreLocation{Checks: qualifiedcell.Checks(provider), Contracts: providercell.Contracts(provider), OwnerGuardRequired: provider == contract.AWS, Provider: provider, Region: "us-east-1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "accepted-work", ExpectedOwner: "123456789012"}
 	signingSelector := "arn:aws:kms:us-east-1:123456789012:key/00000001-1111-1111-1111-111111111111"
 	encryptionSelector := "arn:aws:kms:us-east-1:123456789012:key/00000002-1111-1111-1111-111111111111"
 	if family == "gcp" {
 		provider = contract.GCP
-		location = contract.StoreLocation{Provider: provider, Region: "australia-southeast1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "accepted-work"}
+		location = contract.StoreLocation{Checks: qualifiedcell.Checks(provider), Contracts: providercell.Contracts(provider), OwnerGuardRequired: provider == contract.AWS, Provider: provider, Region: "australia-southeast1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "accepted-work"}
 		signingSelector = "projects/fixture-project/locations/australia-southeast1/keyRings/fixture/cryptoKeys/signing/cryptoKeyVersions/1"
 		encryptionSelector = "projects/fixture-project/locations/australia-southeast1/keyRings/fixture/cryptoKeys/encryption/cryptoKeyVersions/1"
 	} else if family != "aws" {
@@ -36,7 +38,11 @@ func configurationAcceptedWorkPair(t *testing.T, family string, format configura
 		return contract.Hash([]byte("accepted-work source " + family + " " + name))
 	}
 	domain := id("domain")
-	store, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: provider, ConstructionProfile: contract.StoreConstructionProfile, DomainID: domain, Region: location.Region, Bucket: location.Bucket, PrefixBeforeHEAD: location.PrefixBeforeHEAD, ExpectedOwner: location.ExpectedOwner})
+	selectedStore, err := configuration.CanonicalStoreConfiguration(provider, domain, location)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := contract.StoreConfigurationID(selectedStore)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,10 +63,10 @@ func configurationAcceptedWorkPair(t *testing.T, family string, format configura
 		t.Fatal(err)
 	}
 	signing := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: contract.NormalSigningRole, Provider: provider, SigningProfile: contract.P256SigningProfile, BindingID: id("signing binding"), KeySelector: signingSelector, SPKI: signingPublic, Fingerprint: contract.Hash(signingPublic),
-		Binding: contract.BindingSubject{Domain: domain, Coordinate: id("coordinate"), Store: store, Trust: id("trust"), PublicKey: contract.Hash(signingPublic), Interpretation: contract.InterpretationID(), ControlIncarnationID: id("control"), Epoch: 1}}
+		Binding: contract.BindingSubject{Domain: domain, Coordinate: id("coordinate"), Store: store, Trust: id("trust"), PublicKey: contract.Hash(signingPublic), Interpretation: stateProviderContracts(provider).InterpretationID(), ControlIncarnationID: id("control"), Epoch: 1}}
 	encryption := contract.KMSBinding{BindingID: id("encryption binding"), BindingIncarnationID: id("encryption incarnation"), BindingSerial: 1, Provider: provider, WrapProfile: contract.RSAOAEPWrapProfile, ProtectionClass: contract.SoftwareProtection, KeySelector: encryptionSelector, SPKI: encryptionPublic, Fingerprint: contract.Hash(encryptionPublic)}
 	descriptor := contract.GenesisDescriptorCore{InitID: id("initialization"), DomainID: domain, DescriptorArtifactID: id("descriptor"), ManifestArtifactID: id("manifest"), Provider: provider, StoreID: store, CoordinateID: id("coordinate"), NonBodyID: id("nonbody"), TrustID: id("trust"),
-		InterpretationID: contract.InterpretationID(), TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: id("authority"), NormalSigning: signing,
+		InterpretationID: stateProviderContracts(provider).InterpretationID(), TrustInterpretationID: stateProviderContracts(provider).TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: stateProviderContracts(provider).CryptoSupportID(), AuthorityRecipientID: id("authority"), NormalSigning: signing,
 		Recipients: []contract.RecipientRecord{{RecipientID: id("authority"), DisplayName: "Authority", Status: contract.CurrentRecipient, CurrentBinding: &encryption}}}
 	basis, err := contract.EncodeGenesisDescriptorCore(descriptor)
 	if err != nil {

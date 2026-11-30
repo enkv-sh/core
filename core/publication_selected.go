@@ -12,6 +12,7 @@ import (
 type selectedPublication struct {
 	coordinates map[contract.ID]contract.PublicationCoordinate
 	markers     map[contract.ID]contract.PublicationMarker
+	continuity  map[contract.ID]contract.ID
 }
 
 func publicationQualifiedBirthValid(domain contract.ID, coordinate contract.PublicationCoordinate,
@@ -21,9 +22,7 @@ func publicationQualifiedBirthValid(domain contract.ID, coordinate contract.Publ
 		(birth.Projection.Action != contract.PublicationCreateEmpty && birth.Projection.Action != contract.PublicationCreateWithValue) ||
 		birth.Projection.BindingIncarnationID != coordinate.LastBindingIncarnationID ||
 		birth.Projection.EntryIncarnationID != coordinate.LastEntryIncarnationID ||
-		birth.Projection.TargetRowDigest != coordinate.DeletionTargetRowDigest ||
-		birth.BirthServiceContractID != coordinate.ServiceContractID ||
-		birth.BirthTargetContractID != coordinate.DeletionTargetContractID ||
+		!contract.PublicationRetainedCreationMatches(coordinate, birth) ||
 		birth.Evidence.ConsumerLocator == "" || birth.Evidence.ConsumerLocator != coordinate.DeletionConsumerLocator {
 		return false
 	}
@@ -249,7 +248,7 @@ func publicationTypedRelation(domain contract.ID, selected selectedPublication, 
 
 // selectedPublicationRelation adds exact index ownership to the typed row
 // relation. Its caller has authenticated the signed Root and selected support.
-func selectedPublicationRelation(image *selectedImage) (selectedPublication, error) {
+func selectedPublicationRowsRelation(image *selectedImage) (selectedPublication, error) {
 	if image == nil || !image.adminIndex.Valid() || image.adminIndex.Domain != image.root.Domain ||
 		image.adminIndex.Object != image.root.AdministrativeIndex.Object ||
 		len(image.adminIndex.Pages) != len(image.support) || len(image.support) != len(image.root.RequiredSupport) {
@@ -279,6 +278,17 @@ func selectedPublicationRelation(image *selectedImage) (selectedPublication, err
 		selected, err = publicationTypedRelation(image.root.Domain, selected, image.adminIndex.PublicationOrder)
 	}
 	if err != nil {
+		return selectedPublication{}, err
+	}
+	return selected, nil
+}
+
+func selectedPublicationRelation(image *selectedImage) (selectedPublication, error) {
+	selected, err := selectedPublicationRowsRelation(image)
+	if err != nil {
+		return selected, err
+	}
+	if err := bindPublicationContinuityImage(image, &selected); err != nil {
 		return selectedPublication{}, err
 	}
 	if err := validatePublicationIndexRelation(image, selected); err != nil {
@@ -344,6 +354,9 @@ func validatePublicationIndexRelation(image *selectedImage, selected selectedPub
 		return contract.ErrRecord
 	}
 	requiredBirths := make(map[contract.ID]bool)
+	for _, attempt := range selected.continuity {
+		requiredBirths[attempt] = true
+	}
 	for _, coordinate := range selected.coordinates {
 		if coordinate.OwnerState == contract.PublicationOwnerQualified {
 			requiredBirths[coordinate.OwnedBirthAttemptID] = true
@@ -377,11 +390,11 @@ func validatePublicationIndexRelation(image *selectedImage, selected selectedPub
 			}
 			slices.Sort(related)
 			if group.PublicationIncarnationID != marker.PublicationIncarnationID || group.AdmissionOrdinal != marker.AdmissionOrdinal || group.OwnerID != marker.CoordinateID || group.TargetID != marker.CoordinateID ||
-				!slices.Equal(group.RelatedGroupIndexes, related) || group.ReferencesOwnedBirth != !marker.Projection.OwnedBirthAttemptID.IsZero() ||
+				!slices.Equal(group.RelatedGroupIndexes, related) ||
 				owned[group.GroupID].group != uint16(i) {
 				return contract.ErrRecord
 			}
-			if requiredBirths[marker.AttemptID] != owned[group.GroupID].mandatory {
+			if !image.adminIndex.PublicationMarkerOwnershipMatches(group, !marker.Projection.OwnedBirthAttemptID.IsZero(), requiredBirths[marker.AttemptID], owned[group.GroupID].mandatory) {
 				return contract.ErrRecord
 			}
 		}
@@ -462,6 +475,10 @@ func (s *StateSession) publicationLoadedRowsForDisposition() (map[generatedRecor
 			loaded[key] = decoded
 		}
 	}
+	anchors, err := s.publicationContinuityAnchors(loaded)
+	if err != nil {
+		return nil, nil, err
+	}
 	for key, owner := range owners {
 		if key.kind != contract.PublicationMarkerSupportKind || !owner.mandatory {
 			continue
@@ -471,7 +488,7 @@ func (s *StateSession) publicationLoadedRowsForDisposition() (map[generatedRecor
 			return nil, nil, contract.ErrRecord
 		}
 		marker := row.marker
-		if marker == nil || marker.AttemptID != key.id || marker.State != contract.PublicationAcknowledged ||
+		if marker == nil || marker.AttemptID != key.id || marker.State != contract.PublicationAcknowledged && anchors[marker.CoordinateID] != marker.AttemptID ||
 			(marker.Projection.Action != contract.PublicationCreateEmpty && marker.Projection.Action != contract.PublicationCreateWithValue) {
 			return nil, nil, contract.ErrRecord
 		}
@@ -551,6 +568,21 @@ func (s *StateSession) publicationCoordinatesForDisposition() (map[contract.ID]c
 	if err != nil {
 		return nil, err
 	}
+	anchors, err := s.publicationContinuityAnchors(loaded)
+	if err != nil {
+		return nil, err
+	}
+	for id, coordinate := range coordinates {
+		if coordinate.ActiveContinuityDigest.IsZero() {
+			continue
+		}
+		original := anchors[id]
+		if original.IsZero() {
+			return nil, contract.ErrRecord
+		}
+		required[original] = true
+	}
+
 	for _, group := range s.adminIndex.Groups {
 		if group.OwnerKind != format.AdministrativePublicationMarker {
 			continue
@@ -686,4 +718,20 @@ func publicationIncarnationOrder(index format.AdministrativeIndex, coordinates m
 		return nil, contract.ErrRecord
 	}
 	return out, nil
+}
+
+func (s *StateSession) publicationContinuityAnchors(loaded map[generatedRecordKey]selectedPublicationRecord) (map[contract.ID]contract.ID, error) {
+	selected := selectedPublication{coordinates: make(map[contract.ID]contract.PublicationCoordinate), markers: make(map[contract.ID]contract.PublicationMarker)}
+	for key, row := range loaded {
+		if key.kind == contract.PublicationCoordinateSupportKind && row.coordinate != nil {
+			selected.coordinates[key.id] = *row.coordinate
+		}
+		if key.kind == contract.PublicationMarkerSupportKind && row.marker != nil {
+			selected.markers[key.id] = *row.marker
+		}
+	}
+	if err := bindPublicationContinuityImage(s.selectedImage(), &selected); err != nil {
+		return nil, err
+	}
+	return selected.continuity, nil
 }

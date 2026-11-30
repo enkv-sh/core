@@ -784,6 +784,10 @@ func TestPublicOutputRecoveryObserverRejectsManifestGithubEffects(t *testing.T) 
 	target.CoordinateID, target.BindingID = hex.EncodeToString(id[:]), hex.EncodeToString(c.LastBindingIncarnationID[:])
 	c.CoordinateID, c.ServiceContractID, c.CanonicalTarget = id, target.ServiceContractID, target.PhysicalTarget
 	c.DeletionTargetContractID = target.TargetContractID
+	c.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(c)
+	if err != nil {
+		t.Fatal("retargeted deletion facts refused", err)
+	}
 	row := records.PublicOutputRecoveryDisposition{Target: target, Coordinate: c, Disposition: "deletion-acknowledged"}
 	for _, order := range p.fixture.session.adminIndex.PublicationOrder {
 		if order.CoordinateID == originalID {
@@ -795,6 +799,9 @@ func TestPublicOutputRecoveryObserverRejectsManifestGithubEffects(t *testing.T) 
 			continue
 		}
 		marker.CoordinateID, marker.Projection.CoordinateID = id, id
+		if !marker.DeletionTargetDigest.IsZero() {
+			marker.DeletionTargetDigest = c.DeletionTargetDigest
+		}
 		marker.ProjectionCommitment, err = contract.PublicationProjectionCommitment(marker.Projection)
 		if err != nil {
 			t.Fatal(err)
@@ -817,7 +824,7 @@ func TestPublicOutputRecoveryObserverRejectsManifestGithubEffects(t *testing.T) 
 				if disposition == "passive" {
 					v.Disposition, v.Markers = "passive", nil
 					v.Incarnations = []contract.ID{c.CurrentPublicationIncarnationID}
-					v.Coordinate = contract.PublicationCoordinate{Schema: 5, DomainID: env.Domain, CoordinateID: id, ServiceContractID: target.ServiceContractID, CanonicalTarget: target.PhysicalTarget, BindingState: contract.PublicationBindingRetired, LastBindingIncarnationID: c.LastBindingIncarnationID, LastEntryIncarnationID: c.LastEntryIncarnationID, CurrentPublicationIncarnationID: c.CurrentPublicationIncarnationID}
+					v.Coordinate = contract.PublicationCoordinate{Schema: contract.PublicationCoordinateSchema, DomainID: env.Domain, CoordinateID: id, ServiceContractID: target.ServiceContractID, CanonicalTarget: target.PhysicalTarget, BindingState: contract.PublicationBindingRetired, LastBindingIncarnationID: c.LastBindingIncarnationID, LastEntryIncarnationID: c.LastEntryIncarnationID, CurrentPublicationIncarnationID: c.CurrentPublicationIncarnationID}
 				} else if disposition == "absent-no-effect" {
 					v.Target.BindingID = ""
 					v.Disposition, v.Markers, v.Incarnations, v.Coordinate = disposition, nil, nil, contract.PublicationCoordinate{}

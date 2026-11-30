@@ -159,8 +159,8 @@ func TestStoreReadRecoversOnlyTypedTransportFailure(t *testing.T) {
 		status  contract.ReadStatus
 		body    string
 	}{
-		{name: "transport then complete", results: []contract.ReadResult{transport, {Status: contract.ReadOK, Body: []byte("complete")}}, calls: 2, status: contract.ReadOK, body: "complete"},
-		{name: "last permitted call", results: []contract.ReadResult{transport, transport, {Status: contract.ReadOK, Body: []byte("complete")}}, calls: 3, status: contract.ReadOK, body: "complete"},
+		{name: "transport then complete", results: []contract.ReadResult{transport, {Status: contract.ReadOK, Body: []byte("complete"), Token: generatedFixtureReadToken(contract.AWS)}}, calls: 2, status: contract.ReadOK, body: "complete"},
+		{name: "last permitted call", results: []contract.ReadResult{transport, transport, {Status: contract.ReadOK, Body: []byte("complete"), Token: generatedFixtureReadToken(contract.AWS)}}, calls: 3, status: contract.ReadOK, body: "complete"},
 		{name: "exhausted", results: []contract.ReadResult{transport}, calls: 3, status: contract.ReadUnavailable},
 		{name: "access denial", results: []contract.ReadResult{{Status: contract.ReadUnavailable, Reason: contract.ReasonAccess}}, calls: 1, status: contract.ReadUnavailable},
 		{name: "missing", results: []contract.ReadResult{{Status: contract.ReadMissing}}, calls: 1, status: contract.ReadMissing},
@@ -168,7 +168,8 @@ func TestStoreReadRecoversOnlyTypedTransportFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &readFailureStore{results: tc.results}
-			session := &StateSession{store: store, admission: openAdmission{expires: time.Now().Add(time.Minute)}}
+			contracts, checks := testPublicProviderSelection(contract.AWS)
+			session := &StateSession{store: store, admission: openAdmission{expires: time.Now().Add(time.Minute), store: contract.Descriptor{Family: contract.AWS, Contracts: contracts, Checks: checks}}}
 			got := session.storeRead(context.Background(), "fixed-key", 23)
 			if got.Status != tc.status || string(got.Body) != tc.body || len(store.keys) != tc.calls {
 				t.Fatalf("result=%+v calls=%d", got, len(store.keys))
@@ -216,7 +217,7 @@ func TestImmutablePersistenceReportsResolvedFactsWithoutReuseWarnings(t *testing
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := observationTestSession(t)
-			store := &immutableDiagnosticStore{Store: s.store, write: tc.write, read: contract.ReadResult{Status: contract.ReadOK, Body: []byte("fixed immutable bytes")}}
+			store := &immutableDiagnosticStore{Store: s.store, write: tc.write, read: contract.ReadResult{Status: contract.ReadOK, Body: []byte("fixed immutable bytes"), Token: generatedFixtureReadToken(s.admission.store.Family)}}
 			s.store = store
 			recorder := telemetry.NewRecorder()
 			ctx := telemetry.WithCapability(t.Context(), telemetry.NewCapability(nil, recorder))
@@ -282,7 +283,7 @@ func TestImmutablePersistenceKeepsVerificationFailuresVisible(t *testing.T) {
 		outcome Outcome
 		reason  Reason
 	}{
-		{"mismatch", contract.ReadResult{Status: contract.ReadOK, Body: []byte("different")}, IntegrityFailure, ImmutableConflict},
+		{"mismatch", contract.ReadResult{Status: contract.ReadOK, Body: []byte("different"), Token: generatedFixtureReadToken(contract.AWS)}, IntegrityFailure, ImmutableConflict},
 		{"invalid", contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonMalformed}, IntegrityFailure, ImmutableConflict},
 		{"missing", contract.ReadResult{Status: contract.ReadMissing}, EvidenceUnavailable, ReadUnavailable},
 		{"unavailable", contract.ReadResult{Status: contract.ReadUnavailable, Reason: contract.ReasonAccess}, EvidenceUnavailable, ReadUnavailable},

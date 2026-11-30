@@ -31,7 +31,7 @@ func TestInstalledReconstructionKeyMismatchRefusesAndClosesOwnership(t *testing.
 			verifier := &reconstructionVerifyProbe{}
 			factories, installationCloses := 0, 0
 			engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-				Candidate: candidateProbeForSelected(t, env, f.session), Normal: &candidateQualifierProbe{}, ExpectedDomain: env.Domain,
+				Candidate: candidateProbeForSelected(t, env, f.session), Normal: candidateQualifier(env), ExpectedDomain: env.Domain,
 				Construct: func(_ context.Context, _ contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					return reader, Result{}
 				},
@@ -81,7 +81,7 @@ func TestInstalledReconstructionFactoryFailuresKeepUnavailableAndCloseOwnership(
 			verifier := &reconstructionVerifyProbe{}
 			factories, installationCloses := 0, 0
 			engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-				Candidate: candidateProbeForSelected(t, env, f.session), Normal: &candidateQualifierProbe{}, ExpectedDomain: env.Domain,
+				Candidate: candidateProbeForSelected(t, env, f.session), Normal: candidateQualifier(env), ExpectedDomain: env.Domain,
 				Construct: func(_ context.Context, _ contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					return reader, Result{}
 				},
@@ -150,7 +150,7 @@ func TestInstalledReconstructionCloseJoinsTelemetryFinalizer(t *testing.T) {
 		telemetry.NewCapabilityWithTracers(nil, nil, map[telemetry.Provider]trace.Tracer{telemetry.ProviderCore: tracer})), time.Minute)
 	defer cancel()
 	engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-		Candidate: candidateProbeForSelected(t, env, f.session), Normal: &candidateQualifierProbe{},
+		Candidate: candidateProbeForSelected(t, env, f.session), Normal: candidateQualifier(env),
 		Construct: func(_ context.Context, selected contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: selected}, Result{}
 		},
@@ -226,7 +226,7 @@ func TestInstalledReconstructionOwnsFinalProjectionAndClosesAfterActiveCall(t *t
 	var installedCloses atomic.Int32
 	var matchedInvocation atomic.Bool
 	engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-		Candidate: candidate, Normal: &candidateQualifierProbe{}, ExpectedDomain: env.Domain,
+		Candidate: candidate, Normal: candidateQualifier(env), ExpectedDomain: env.Domain,
 		Construct: func(_ context.Context, selected contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: selected}, Result{}
 		},
@@ -350,7 +350,7 @@ func TestInstalledReconstructionTelemetryReportsResultWithoutSecret(t *testing.T
 	ctx, cancel := context.WithTimeout(telemetry.WithCapability(setup, telemetry.NewCapability(nil, recorder)), time.Minute)
 	defer cancel()
 	engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-		Candidate: candidateProbeForSelected(t, env, f.session), Normal: &candidateQualifierProbe{},
+		Candidate: candidateProbeForSelected(t, env, f.session), Normal: candidateQualifier(env),
 		Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration}, Result{}
 		},
@@ -411,13 +411,13 @@ func TestReconstructionPrivateRunnerBoundsFullRestartsAndClosesReaders(t *testin
 			candidate := candidateProbeForSelected(t, env, f.session)
 			var readers []*constructedReadProbe
 			var verifiers []*reconstructionVerifyProbe
-			input := reconstructionInputs{candidate: candidate, normal: &candidateQualifierProbe{},
+			input := reconstructionInputs{candidate: candidate, normal: candidateQualifier(env),
 				expectedDomain: env.Domain,
 				construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					if len(readers) > 0 && readers[len(readers)-1].closes != 1 {
 						t.Fatal("a new attempt started before the old reader closed")
 					}
-					if configuration != store.StoreConfiguration() {
+					if !store.Descriptor().AcceptsStoreConfiguration(configuration) {
 						t.Fatal("candidate chose a different Store construction")
 					}
 					p := &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration}
@@ -487,7 +487,7 @@ func TestReconstructionOwnedProjectionFollowsAllSecretAndFinalHEAD(t *testing.T)
 	var verifier *reconstructionVerifyProbe
 	headReads := 0
 	input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session),
-		normal: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+		normal: candidateQualifier(env), expectedDomain: env.Domain,
 		construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			reader = &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration}
 			reader.change = func(_ context.Context, read contract.ReadResult) contract.ReadResult {
@@ -566,7 +566,7 @@ func TestReconstructionOwnedProjectionKeepsNonemptyConfiguration(t *testing.T) {
 	var reader *constructedReadProbe
 	verifier := &reconstructionVerifyProbe{}
 	input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, ordinary),
-		normal: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+		normal: candidateQualifier(env), expectedDomain: env.Domain,
 		construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			reader = &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration}
 			return reader, Result{}
@@ -615,7 +615,7 @@ func TestReconstructionOwnedProjectionDerivesOptionalDomain(t *testing.T) {
 	beforeCreates, beforeCAS := store.creates, store.cas
 	reader := &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: store.StoreConfiguration()}
 	input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session),
-		normal: &candidateQualifierProbe{},
+		normal: candidateQualifier(env),
 		construct: func(_ context.Context, _ contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return reader, Result{}
 		},
@@ -661,7 +661,7 @@ func TestReconstructionOwnedProjectionRejectsMalformedFactoryResult(t *testing.T
 			beforeReads, beforeCreates, beforeCAS := store.reads, store.creates, store.cas
 			verifierCalled := false
 			input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session),
-				normal: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+				normal: candidateQualifier(env), expectedDomain: env.Domain,
 				construct: func(_ context.Context, _ contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					return reader, tc.result
 				},
@@ -684,7 +684,7 @@ func TestReconstructionOwnedProjectionRejectsMalformedFactoryResult(t *testing.T
 		given := failure(EvidenceUnavailable, ReadUnavailable)
 		given.StoreReason = contract.ReasonAccess
 		input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session),
-			normal: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+			normal: candidateQualifier(env), expectedDomain: env.Domain,
 			construct: func(_ context.Context, _ contract.StoreConfiguration) (PublicSelectedReader, Result) {
 				return reader, given
 			},
@@ -705,7 +705,7 @@ func TestReconstructionOwnedProjectionRejectsMalformedFactoryResult(t *testing.T
 		beforeReads, beforeCreates, beforeCAS := store.reads, store.creates, store.cas
 		matched := false
 		input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session),
-			normal: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+			normal: candidateQualifier(env), expectedDomain: env.Domain,
 			construct: func(received context.Context, _ contract.StoreConfiguration) (PublicSelectedReader, Result) {
 				matched = received.Done() == invocation.Done()
 				stop()
@@ -790,7 +790,7 @@ func TestReconstructionRegistryRequiresSelectedProvider(t *testing.T) {
 			check := func(t *testing.T, selected *StateSession, want Result, wantPrivate int) {
 				private := 0
 				engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-					Candidate: candidateProbeForSelected(t, env, selected), Normal: &candidateQualifierProbe{}, ExpectedDomain: env.Domain,
+					Candidate: candidateProbeForSelected(t, env, selected), Normal: candidateQualifier(env), ExpectedDomain: env.Domain,
 					Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 						return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration}, Result{}
 					},

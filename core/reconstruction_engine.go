@@ -13,7 +13,7 @@ import (
 // ReconstructionSigningAnchor qualifies one selected public binding against
 // an independently installed signing resource. It has no Sign method.
 type ReconstructionSigningAnchor interface {
-	QualifySigningBinding(context.Context, contract.PublicSigningBinding) contract.SigningQualificationResult
+	contract.ScopedSigningQualifier
 }
 
 // ReconstructionVerifier checks and discards one selected secret at a time.

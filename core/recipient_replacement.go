@@ -74,7 +74,7 @@ func (s *StateSession) replacementIntentValid(ctx context.Context, intent contra
 	if s != nil && s.installedReplacement != nil && !s.installedReplacement.matchesRecipient(s, intent) {
 		return contract.ErrRecord
 	}
-	if s == nil || !s.admission.valid(s.store) || s.prepared || intent.Schema != contract.CanonicalSchema || intent.Profile != 2 || intent.CompatibilityID != contract.CompatibilityID() || intent.CryptoSupportID != contract.CryptoSupportID() || intent.DomainID != s.admission.domain || intent.BeforeAccessRoot != s.root.CurrentAccess.AccessRoot || intent.RecipientID == s.admission.recipient {
+	if s == nil || !s.admission.valid(s.store) || s.prepared || intent.Schema != contract.CanonicalSchema || intent.Profile != 2 || intent.CompatibilityID != contract.CompatibilityID() || intent.CryptoSupportID != s.admission.store.Contracts.CryptoSupportID() || intent.DomainID != s.admission.domain || intent.BeforeAccessRoot != s.root.CurrentAccess.AccessRoot || intent.RecipientID == s.admission.recipient {
 		return contract.ErrRecord
 	}
 	used, err := s.closureIDsMode(ctx, false)
@@ -287,7 +287,7 @@ func (s *StateSession) prepareRecipientReplacement(ctx context.Context, permit *
 	permit.used = true
 	source := exchangeSource(q.Context)
 	source.OperationID = permit.plan.operation
-	op := &cryptoOperation{observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, context: q.Context, deadline: permit.deadline, bindings: q.BindingTable, authority: s.admission.recipient, sourceCount: uint32(len(rows)), wrapCounts: map[contract.ID]uint32{permit.intent.Successor.BindingID: 1}}
+	op := &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, context: q.Context, deadline: permit.deadline, bindings: q.BindingTable, authority: s.admission.recipient, sourceCount: uint32(len(rows)), wrapCounts: map[contract.ID]uint32{permit.intent.Successor.BindingID: 1}}
 	reply, res := op.exchange(ctx, contract.CryptoAccessReplace, body)
 	if res.Outcome != 0 {
 		return nil, res

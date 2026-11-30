@@ -53,9 +53,10 @@ func TestSelectedFragmentReadUsesPhysicalOrdinalAfterSparseExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &readFailureStore{results: []contract.ReadResult{{Status: contract.ReadOK, Body: body}}}
+	store := &readFailureStore{results: []contract.ReadResult{{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(contract.AWS)}}}
+	contracts, checks := testPublicProviderSelection(contract.AWS)
 	s := &StateSession{admission: openAdmission{domain: domain, expires: time.Now().Add(time.Minute),
-		store: contract.Descriptor{Prefix: "sparse"}}, store: store,
+		store: contract.Descriptor{Family: contract.AWS, Contracts: contracts, Checks: checks, Prefix: "sparse"}}, store: store,
 		root: format.Root{Domain: domain, RequiredSupport: []format.Ref{ref},
 			Generated: format.GeneratedClosure{Fragments: []format.FragmentLocation{location}}},
 		supportFacts: []selectedSupportPageFacts{{ref: ref, rows: []contract.SupportRecordDigest{fact}, ordinals: []uint16{1}}},
@@ -95,7 +96,7 @@ func TestSelectedFragmentReadUsesPhysicalOrdinalAfterSparseExit(t *testing.T) {
 	sparse.fragmentFacts = map[format.FragmentLocation]selectedFragmentFact{location: {
 		ref: ref, row: fact, physical: 1, logical: 0, blob: rows[1].blob, index: 0, count: 1,
 		total: uint64(len(rows[1].payload)), whole: contract.Hash(rows[1].payload), payloadLength: uint32(len(rows[1].payload))}}
-	sparse.store = &readFailureStore{results: []contract.ReadResult{{Status: contract.ReadOK, Body: body}}}
+	sparse.store = &readFailureStore{results: []contract.ReadResult{{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(contract.AWS)}}}
 	selected = nil
 	result, err = sparse.withSelectedFragment(context.Background(), location, func(payload []byte) error {
 		selected = bytes.Clone(payload)
@@ -236,7 +237,7 @@ func TestSelectedFragmentReadUsesPhysicalOrdinalAfterSparseExit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		readStore := &readFailureStore{results: []contract.ReadResult{{Status: contract.ReadOK, Body: body}}}
+		readStore := &readFailureStore{results: []contract.ReadResult{{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(contract.AWS)}}}
 		next.store = readStore
 		var got []byte
 		result, err := next.withSelectedFragmentForOpen(t.Context(), location, func(payload []byte) error { got = bytes.Clone(payload); return nil })
@@ -330,13 +331,13 @@ func TestSelectedFragmentFactsByRecordPreservesBindings(t *testing.T) {
 	if err := output.bindPreservedOutputConfiguration(&boundOutput); err != nil {
 		t.Fatal(err)
 	}
-	outputID := selectedConversionLiteralID(t, "866eb44b7ce74938a14dcc641778806f895bc8ceb082eb11d821b8bbb6782452")
+	outputID := selectedConversionLiteralID(t, "c38c2ebd43565d303fbb66eebaf90ff31df6d9010b556a481fffb7dfca3b55f2")
 	outputDigest, err := contract.InspectSupportRecordDigest(output.root.Domain, contract.SupportRecord(output.support[0].Records[0]))
 	if err != nil {
 		t.Fatal(err)
 	}
 	outputFact := selectedFragmentFact{ref: output.root.RequiredSupport[0], row: outputDigest,
-		blob: selectedConversionLiteralID(t, "aa90cb26367b88480ae43fd801e5a16f70c8f7c6a225410fd368da9736790c5f")}
+		blob: selectedConversionLiteralID(t, "9035adbfbfcd4f6c9d7a9dae4f39da3a66c61cf8a722406f3ceca60b11143967")}
 	for _, condition := range []string{"complete", "nil receiver", "zero receiver", "empty map", "missing second fact", "sparse physical ordinal",
 		"location blob", "location index", "fact blob", "fact index", "wrong record", "wrong kind", "zero blob", "index out of range", "duplicate identity",
 		"with output", "incomplete output"} {

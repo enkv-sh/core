@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	_ "embed"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -49,12 +50,41 @@ func installedObsoleteTrustCandidate(t *testing.T, archive installedarchive.Arch
 	if err != nil || head.AuthKind != format.LifecycleAuth {
 		t.Fatal("current trust fixture HEAD refused", err)
 	}
+	// Verify the current signed condition before changing its selected Trust facts.
+	currentPlan := func(h format.Head) []byte {
+		plan := []byte{'E', 'N', 'K', 'V', 6, 0, 13, byte(contract.GCP)}
+		for _, id := range []contract.ID{h.Core.Store, h.Core.Coordinate, h.Core.NonBody} {
+			plan = append(plan, id[:]...)
+		}
+		condition, err := contract.MatchHeadCondition(h.Core.PreviousToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err = contract.AppendHeadCondition(plan, condition)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, h.Subject.HeadCore[:]...)
+		plan = binary.BigEndian.AppendUint32(plan, h.Subject.HeadCoreLength)
+		decoded, err := format.DecodeConditionalPlan(plan)
+		if err != nil {
+			t.Fatal("current conditional fixture decoding", err)
+		}
+		roundTrip, err := format.EncodeConditionalPlan(decoded)
+		if err != nil || !bytes.Equal(roundTrip, plan) {
+			t.Fatal("current conditional fixture round trip", err)
+		}
+		return plan
+	}
+	if contract.Hash(currentPlan(head)) != head.Subject.ConditionalPlan {
+		t.Fatal("current conditional fixture does not match original signature subject")
+	}
 	rootKey, err := format.Key(archive.Location.PrefixBeforeHEAD, head.Core.Root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	root, err := format.DecodeRoot(archive.MustObject(t, rootKey).Body)
-	if err != nil || root.CurrentAccess.Core.TrustInterpretationID != contract.TrustInterpretationID() {
+	if err != nil || root.CurrentAccess.Core.TrustInterpretationID != gcp.Contracts().TrustInterpretationID() {
 		t.Fatal("current trust fixture Root refused", err)
 	}
 	// The independent archive resource owner chooses this material before
@@ -73,11 +103,11 @@ func installedObsoleteTrustCandidate(t *testing.T, archive installedarchive.Arch
 	copy(root.CurrentAccess.Core.TrustInterpretationID[:], obsolete)
 	root.CurrentAccess.AccessRoot, err = contract.AccessRoot(root.CurrentAccess.Core)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("obsolete policy access root", err)
 	}
 	rootBody, err := format.EncodeRoot(root)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("obsolete policy Root encoding", err)
 	}
 	head.Core.Root, err = format.Reference(contract.RootKind, root.Domain, root.Snapshot, 0, rootBody)
 	if err != nil {
@@ -89,17 +119,7 @@ func installedObsoleteTrustCandidate(t *testing.T, archive installedarchive.Arch
 		t.Fatal(err)
 	}
 	head.Subject.HeadCore, head.Subject.HeadCoreLength = contract.Hash(coreBody), uint32(len(coreBody))
-	condition, err := contract.MatchHeadCondition(head.Core.PreviousToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := format.EncodeConditionalPlan(format.ConditionalPlan{Family: archive.Family, Store: head.Core.Store,
-		Coordinate: head.Core.Coordinate, NonBody: head.Core.NonBody, Condition: condition,
-		HeadCore: head.Subject.HeadCore, HeadCoreLength: head.Subject.HeadCoreLength})
-	if err != nil {
-		t.Fatal(err)
-	}
-	head.Subject.ConditionalPlan = contract.Hash(plan)
+	head.Subject.ConditionalPlan = contract.Hash(currentPlan(head))
 	request, err := contract.NewLifecycleRequest(head.Subject)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +137,7 @@ func installedObsoleteTrustCandidate(t *testing.T, archive installedarchive.Arch
 	head.AuthorizationSignature = signed.Signature
 	headBody, err := format.EncodeHead(head)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("obsolete policy HEAD encoding", err)
 	}
 	archive.Objects = append([]installedarchive.Object(nil), archive.Objects...)
 	archive.ObjectFileBytes = 0
@@ -287,7 +307,12 @@ func installedGCPReconstruction(t *testing.T, minimal, mismatch bool, failures .
 		// admission or stored ciphertext. Reconstruction still lacks private
 		// proof, so a qualified public closure remains unavailable to it.
 		want := core.Result{Outcome: core.EvidenceUnavailable, Reason: core.CustodyUnavailable}
-		if failure == "obsolete-trust" || failure == "packet-context" {
+		if failure == "obsolete-trust" {
+			// The mixed released interpretation has no qualified read profile.
+			// Refuse admission before key lookup or private proof interpretation.
+			want = core.Result{Outcome: core.AdmissionRefused, Reason: core.AdmissionInvalid}
+		}
+		if failure == "packet-context" {
 			want = core.Result{Outcome: core.IntegrityFailure, Reason: core.InvalidProof}
 		}
 		if failure == "obsolete-format" {

@@ -95,7 +95,10 @@ func TestSourceRepresentationParity(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			want := contract.StoreLocation{Provider: contract.AWS, Region: "us-east-1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "fixture", ExpectedOwner: "123456789012"}
+			want, valid := CanonicalStoreLocation(contract.AWS, "us-east-1", "fixture-bucket", "fixture", "123456789012")
+			if !valid {
+				t.Fatal("canonical fixture refused")
+			}
 			if m.Store != want || m.Resolved || m.Authority.SigningSelector != sourceSigningSelector || m.RecoveryEnabled {
 				t.Fatalf("wrong normalized setup: %+v", m.Store)
 			}

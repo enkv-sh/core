@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"flag"
 	"io"
 	"net/http"
@@ -39,7 +41,7 @@ func runRecipientDenialProbe(args []string, out io.Writer) int {
 	var access enkvcrypto.KeyAccess
 	var public enkvcrypto.KeyResult
 	if *provider == "aws" {
-		selected, ok := contract.ParseAWSKeySelector(*selector, false)
+		selected, ok := awskeyselector.Parse(*selector, false)
 		if !ok {
 			return 2
 		}
@@ -55,7 +57,7 @@ func runRecipientDenialProbe(args []string, out io.Writer) int {
 			return 2
 		}
 	} else if *provider == "gcp" {
-		selected, ok := contract.ParseGCPKeySelector(*selector, false)
+		selected, ok := gcpkeyselector.Parse(*selector, false)
 		if !ok {
 			return 2
 		}

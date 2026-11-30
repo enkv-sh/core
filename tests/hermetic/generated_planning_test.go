@@ -44,7 +44,7 @@ func TestGeneratedPlanningPreservesSuppliedDisplayBarrier(t *testing.T) {
 				public.Entries.Value[len(public.Entries.Value)-1].Generated.ConfigContractID.Value = contract.ID{}
 			}
 			original := [][]byte{bytes.Clone(inputs[0].SealedInput), bytes.Clone(inputs[1].SealedInput)}
-			validator := NewPublicConfigurationValidator(nil)
+			validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 			display := custody.NewPlanningDisplay(custody.StandardValue)
 			options := contract.PlanningOptions{Purpose: contract.PlanningDisplay, SelectedNames: []string{"alpha"}, SinkID: display.Identity()}
 			if condition == "equal" || condition == "pending-replacement" {
@@ -123,7 +123,7 @@ func TestGeneratedPlanningPreservesSuppliedDisplayBarrier(t *testing.T) {
 func TestGeneratedPlanningUsesFixedObservationWithoutEffects(t *testing.T) {
 	ctx, cancel, env, selected, public := comparisonGeneratedFixture(t)
 	defer cancel()
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	for _, epoch := range []uint64{0, 1, 2} {
 		t.Run(fmt.Sprint(epoch), func(t *testing.T) {
 			desired := ownPublicConfiguration(public)

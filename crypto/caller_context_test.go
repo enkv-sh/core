@@ -49,7 +49,7 @@ func newAccessCallerContextFixture(t *testing.T) accessCallerContextFixture {
 	intent := contract.RecipientReplacementIntent{
 		RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{
 			Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: f.q.Context.CompatibilityID,
-			CryptoSupportID: contract.CryptoSupportID(), DomainID: f.q.Context.DomainID,
+			CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DomainID: f.q.Context.DomainID,
 			BeforeAccessRoot: f.q.Context.CurrentAccessRoot, RecipientID: before.SubjectID,
 		},
 		Before: before.Binding, Successor: successor.Binding,
@@ -138,7 +138,7 @@ func newAccessCallerContextFixture(t *testing.T) accessCallerContextFixture {
 
 func (f accessCallerContextFixture) runtime(t *testing.T, route KeyAccess) *Runtime {
 	t.Helper()
-	r, err := New(contract.GCP, []KeyAccess{route})
+	r, err := New(testProviderContracts(contract.GCP), []KeyAccess{route})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -79,7 +79,13 @@ func TestNewConstructsSelectedCell(t *testing.T) {
 		t.Fatal("Trust does not match the configured AWS binding")
 	}
 	h := sha256.New()
-	h.Write([]byte("ENKV/CELL/AWS/v1\x00"))
+	h.Write([]byte("ENKV/CELL/v2\x00"))
+	// Independently encoded provider namespaces, profiles and purpose sets.
+	interpretation, err := hex.DecodeString("3ae48a75810bf085f8fa03868301682861414f2fbe078ac4bb9ee9df7b4c782b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Write(interpretation)
 	sid, tid := wantStore.Descriptor().Identity, wantTrust.Identity()
 	h.Write(sid[:])
 	h.Write(tid[:])
@@ -137,11 +143,11 @@ func TestClosedRegistries(t *testing.T) {
 	check := func(m contract.CompatibilityManifest) {
 		t.Helper()
 		wantComponents := []contract.ComponentImplementation{
-			{Family: contract.AWS, Kind: contract.StoreComponentKind, Class: awsprovider.StoreClass, Module: "enkv.sh/providers/aws", Version: contract.CoreVersion},
-			{Family: contract.AWS, Kind: contract.TrustComponentKind, Class: awsprovider.TrustClass, Module: "enkv.sh/providers/aws", Version: contract.CoreVersion},
+			{Family: contract.AWS, Kind: contract.StoreComponentKind, Class: awsprovider.StoreClass, Module: "enkv.sh/providers/aws", Version: awsprovider.Version},
+			{Family: contract.AWS, Kind: contract.TrustComponentKind, Class: awsprovider.TrustClass, Module: "enkv.sh/providers/aws", Version: awsprovider.Version},
 		}
 		wantConstructions := []contract.ConstructionClass{{Family: contract.AWS, Kind: contract.StoreComponentKind, Class: awsprovider.StoreClass}, {Family: contract.AWS, Kind: contract.TrustComponentKind, Class: awsprovider.TrustClass}}
-		if m.Identity != contract.Hash([]byte("enkv/composition/aws/v1")) || m.Core != contract.CoreVersion || m.Engine != "state-session/v9" || m.Format != "canonical-state/v17" || m.ComponentContract != "store-trust-crypto/v9" || m.Crypto != "supplied-secret/v4" || m.CryptoProfile != "rsa3072-oaep-sha256-aes256gcm-hmacsha256/v2" || !reflect.DeepEqual(m.Components, wantComponents) || !reflect.DeepEqual(m.Constructions, wantConstructions) {
+		if m.Identity != contract.Hash([]byte("enkv/composition/aws/v1")) || m.Core != contract.CoreVersion || m.Engine != "state-session/v10" || m.Format != "canonical-state/v18" || m.ComponentContract != "store-trust-crypto/v10" || m.Crypto != "supplied-secret/v4" || m.CryptoProfile != "rsa3072-oaep-sha256-aes256gcm-hmacsha256/v2" || !reflect.DeepEqual(m.Components, wantComponents) || !reflect.DeepEqual(m.Constructions, wantConstructions) {
 			t.Fatalf("manifest drift: %+v", m)
 		}
 		if len(m.Verifiers) != 1 || m.Verifiers[0].Family != contract.AWS || m.Verifiers[0].Class != awsprovider.VerifierClass || m.Verifiers[0].Parse == nil {

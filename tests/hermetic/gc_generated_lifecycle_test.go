@@ -130,7 +130,7 @@ func checkGCLifecycleAfterClose(t *testing.T, ctx context.Context, env fixtureEn
 		signs != trust.signs || creates != store.creates || cas != store.cas || len(store.deleteCalls) != 0 {
 		t.Fatal("occupied GC lost its predecessor, progress or effect rights", refused.Result, err)
 	}
-	helper, err := contract.StoreConfigurationKey(store.StoreConfiguration())
+	helper, err := store.Descriptor().Checks.StoreConfigurationKey(store.StoreConfiguration())
 	if err != nil {
 		t.Fatal(err)
 	}

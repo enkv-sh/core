@@ -337,7 +337,7 @@ func openConfigurationApplyWithPlugins(ctx context.Context, m *configuration.Mod
 		return nil, ErrCell
 	}
 	if i.ConfigurationValidator == nil {
-		i.ConfigurationValidator = core.NewPublicConfigurationValidator(nil)
+		i.ConfigurationValidator = core.NewPublicConfigurationValidator(publicProviderSelection, nil)
 	}
 	i.Store, i.Trust = cell.Store, cell.Trust
 	fileIdentity := i.FileIdentity

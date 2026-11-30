@@ -334,7 +334,7 @@ func publicationWholePageOwnerFixture(t *testing.T, canonical, sparse bool) (*St
 		if !present {
 			return contract.ReadResult{Status: contract.ReadMissing}, true
 		}
-		return contract.ReadResult{Status: contract.ReadOK, Body: body}, true
+		return contract.ReadResult{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(state.admission.store.Family)}, true
 	}
 	image, result := scanSelectedImage(t.Context(), selectedObjectReader{domain: state.root.Domain, descriptor: state.admission.store, source: store}, state.root, false, selectedAdministrativePartial, nil)
 	if result.Outcome != 0 {
@@ -365,7 +365,7 @@ func TestPublicationEndWorkWholePageKeepsSparseBytesAndOwnedViews(t *testing.T) 
 					t.Fatal("coordinate rewrite read unrelated optional page")
 				}
 				copy(borrowed, bodies[key])
-				return contract.ReadResult{Status: contract.ReadOK, Body: borrowed}, true
+				return contract.ReadResult{Status: contract.ReadOK, Body: borrowed, Token: generatedFixtureReadToken(state.admission.store.Family)}, true
 			}
 			if cached {
 				state.cache = map[format.Ref][]byte{oldRef: bytes.Clone(oldBody)}
@@ -534,7 +534,7 @@ func TestPublicationEndWorkWholePageRefusesReadAndShapeFailures(t *testing.T) {
 				if condition == "cancel_after" {
 					cancel()
 				}
-				return contract.ReadResult{Status: contract.ReadOK, Body: body}, true
+				return contract.ReadResult{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(state.admission.store.Family)}, true
 			}
 			work, ended, err := state.administrativeWorkClosure(marker.AttemptID)
 			if err != nil {

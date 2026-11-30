@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,8 +25,8 @@ import (
 // archive or claim that any stored selection authenticates under this basis.
 func configurationCurrentDescriptor(t testing.TB, d contract.GenesisDescriptorCore) contract.GenesisDescriptorCore {
 	t.Helper()
-	d.InterpretationID, d.TrustInterpretationID = contract.InterpretationID(), contract.TrustInterpretationID()
-	d.CompatibilityID, d.CryptoSupportID = contract.CompatibilityID(), contract.CryptoSupportID()
+	d.InterpretationID, d.TrustInterpretationID = providercell.Contracts(d.Provider).InterpretationID(), providercell.Contracts(d.Provider).TrustInterpretationID()
+	d.CompatibilityID, d.CryptoSupportID = contract.CompatibilityID(), providercell.Contracts(d.Provider).CryptoSupportID()
 	d.NormalSigning.Binding.Interpretation = d.InterpretationID
 	if d.Recovery != nil {
 		recovery := *d.Recovery

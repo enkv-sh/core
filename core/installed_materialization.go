@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"reflect"
 	"strings"
 	"sync"
-	"time"
 
 	"enkv.sh/core/contract"
 	"enkv.sh/telemetry"
@@ -291,24 +289,6 @@ func (e *InstalledMaterialization) materialize(ctx context.Context, request cont
 	return out
 }
 
-func materializationInvocationIdentity(request contract.MaterializationRequest, reader *ReaderEngine, basis contract.ID, i MaterializationInstallation, deadline time.Time) contract.ID {
-	h := sha256.New()
-	h.Write([]byte("ENKV/materialization-invocation/v2\x00"))
-	for _, value := range []any{contract.MaterializationOperation, request, reader.expectedDomain, reader.expectedStore, basis, i.SourcePins, i.CredentialRoute, i.Target, uint64(deadline.UnixNano())} {
-		hashPublicSemantic(h, reflect.ValueOf(value))
-	}
-	return contract.ID(h.Sum(nil))
-}
-
-func materializationProjectionIdentity(invocationID contract.ID, admission contract.MaterializationAdmission, entries []contract.MaterializationEntryIdentity) contract.ID {
-	h := sha256.New()
-	h.Write([]byte("ENKV/materialization-projection/v2\x00"))
-	for _, value := range []any{invocationID, admission.DomainID, admission.HEADDigest, admission.HEADRevision, admission.SnapshotID, admission.Recipient, entries, materializationEntryEncodings(admission.Entries)} {
-		hashPublicSemantic(h, reflect.ValueOf(value))
-	}
-	return contract.ID(h.Sum(nil))
-}
-
 func materializationSourcePins(p AdministrativeSourcePins) contract.MaterializationSourcePins {
 	return contract.MaterializationSourcePins(p)
 }
@@ -381,12 +361,4 @@ func (e *InstalledMaterialization) Close() {
 		<-done
 	}
 	e.closeOnce.Do(func() { e.reader.Close(); e.mu.Lock(); e.installation = MaterializationInstallation{}; e.mu.Unlock() })
-}
-
-func materializationEntryEncodings(entries []contract.MaterializationEntry) []uint8 {
-	encodings := make([]uint8, len(entries))
-	for i, entry := range entries {
-		encodings[i] = entry.Entry.OutputEncoding
-	}
-	return encodings
 }

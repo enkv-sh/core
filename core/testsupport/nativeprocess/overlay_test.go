@@ -132,7 +132,7 @@ func nativeOverlayFixture(t *testing.T, credentials string) (string, map[string]
 func (s *Store) write(ctx context.Context, key string, token contract.Token, body []byte, cas bool) contract.WriteResult { return contract.WriteResult{} }
 func (s *Store) DeleteIfToken(ctx context.Context, key string, token contract.Token) (result contract.WriteResult) {
 	if s == nil ||
-		keyLimit(s.config.Prefix, s.config.Domain, key) == 0 || token.Family != contract.AWS || !token.Valid() {
+		keyLimit(s.config.Prefix, s.config.Domain, key) == 0 || token.Family != contract.AWS || !validStoreToken(token.Value) {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonConstruction}
 	}
 	return contract.WriteResult{}

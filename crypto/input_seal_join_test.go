@@ -47,7 +47,7 @@ func TestSourcePendingClosePreservesOwnerWithoutHoldingRuntimeLock(t *testing.T)
 	defer cancelWall()
 	wallDone := wallContext.Done()
 	synctest.Test(t, func(t *testing.T) {
-		r, err := New(contract.GCP, nil)
+		r, err := New(testProviderContracts(contract.GCP), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +175,7 @@ func TestRuntimeCloseJoinsSourceCloseAndRefusesNewWork(t *testing.T) {
 	defer cancelWall()
 	wallDone := wallContext.Done()
 	synctest.Test(t, func(t *testing.T) {
-		r, err := New(contract.GCP, nil)
+		r, err := New(testProviderContracts(contract.GCP), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,7 +270,7 @@ func TestRuntimeCloseJoinsSourceCloseAndRefusesNewWork(t *testing.T) {
 func TestSourceRetirementJoinsReadAfterCloseCompletes(t *testing.T) {
 	core, binding := sourceFixture(t)
 	synctest.Test(t, func(t *testing.T) {
-		r, err := New(contract.GCP, nil)
+		r, err := New(testProviderContracts(contract.GCP), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

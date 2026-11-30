@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"enkv.sh/core/testsupport/providercell"
 	"slices"
 	"testing"
 
@@ -15,7 +16,7 @@ func generatedSealedSource(t testing.TB, name string) contract.GeneratorDeclarat
 	id := generatedVectorID
 	source := contract.SealedInputEnvelope{Core: contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2,
 		CompatibilityID: contract.CompatibilityID(), DomainID: id(1), FileIdentity: id(72), SourceID: contract.Hash([]byte("fixture source " + name)),
-		CryptoSupportID: contract.CryptoSupportID(), DataKeyID: id(75), DataKeyEpoch: 1, ContentLength: 4, InputEncoding: contract.InputEncodingRaw, RetainedLength: 4}, Name: name},
+		CryptoSupportID: providercell.Contracts(contract.AWS).CryptoSupportID(), DataKeyID: id(75), DataKeyEpoch: 1, ContentLength: 4, InputEncoding: contract.InputEncodingRaw, RetainedLength: 4}, Name: name},
 		Ciphertext: bytes.Repeat([]byte{76}, 20), AuthorityWrap: contract.WrapRow{SubjectKind: 1, SubjectID: id(11), BindingID: id(77),
 			BindingSerial: 1, PublicBindingDigest: id(78), RSACiphertext: bytes.Repeat([]byte{79}, 384)}}
 	body, err := contract.EncodeSealedInputEnvelope(source)

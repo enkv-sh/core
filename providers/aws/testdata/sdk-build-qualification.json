@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "module": "github.com/aws/aws-sdk-go-v2",
+  "versions": [
+    {
+      "version": "v1.39.0",
+      "sum": "h1:xm5WV/2L4emMRmMjHFykqiA4M/ra0DJVSWUkDyBjbg4=",
+      "go_mod_sum": "h1:sDioUELIUO9Znk23YVmIk86/9DOpkbyyVb1i/gUNFXY="
+    },
+    {
+      "version": "v1.39.1",
+      "sum": "h1:fWZhGAwVRK/fAN2tmt7ilH4PPAE11rDj7HytrmbZ2FE=",
+      "go_mod_sum": "h1:sDioUELIUO9Znk23YVmIk86/9DOpkbyyVb1i/gUNFXY="
+    }
+  ]
+}

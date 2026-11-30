@@ -9,7 +9,10 @@ import (
 
 // NormalOutputTransition is private parent meaning, not a wire request or an
 // authority constructor. The parent authenticates Before and its entry table.
+type OutputTargetContinuity struct{ CoordinateID, Digest ID }
+
 type NormalOutputTransition struct {
+	Continuity       []OutputTargetContinuity
 	Before           OutputConfiguration
 	BeforeDescriptor OutputConfigurationDescriptor
 	EntriesBefore    []MembershipRow
@@ -86,7 +89,7 @@ func (v *NormalOutputTransition) Inspect(records GeneratedSupportRows) error {
 		if err != nil {
 			return err
 		}
-		id, err := OutputConfigurationSliceID(v.Before.DomainID, d.ConfigurationDigest, part.SliceIndex)
+		id, err := OutputConfigurationSliceIDForSchema(d.Schema, v.Before.DomainID, d.ConfigurationDigest, part.SliceIndex)
 		if err != nil {
 			return err
 		}
@@ -138,6 +141,7 @@ func (v *NormalOutputTransition) Own() (*NormalOutputTransition, error) {
 		return nil, err
 	}
 	out := *v
+	out.Continuity = slices.Clone(v.Continuity)
 	out.Before = cloneOutputConfiguration(v.Before)
 	out.Groups = slices.Clone(v.Groups)
 	for i := range out.Groups {
@@ -176,7 +180,7 @@ func (v *NormalOutputTransition) Own() (*NormalOutputTransition, error) {
 }
 
 func (v *NormalOutputTransition) Equal(other *NormalOutputTransition) bool {
-	if v == nil || other == nil || v.BeforeDescriptor != other.BeforeDescriptor || v.Before.DomainID != other.Before.DomainID || !slices.Equal(v.Slots, other.Slots) {
+	if v == nil || other == nil || !slices.Equal(v.Continuity, other.Continuity) || v.BeforeDescriptor != other.BeforeDescriptor || v.Before.DomainID != other.Before.DomainID || !slices.Equal(v.Slots, other.Slots) {
 		return false
 	}
 	a, err := CryptoIntentDescriptor(v.Before.DomainID, v.Intent)
@@ -276,6 +280,15 @@ func (v *NormalOutputTransition) configurationAfter(plan IdentityPlan) (OutputCo
 	slices.SortFunc(after.Routes, func(a, b OutputRoute) int {
 		return bytes.Compare(a.EntryIncarnationID[:], b.EntryIncarnationID[:])
 	})
+	if _, err := OutputConfigurationLength(after); err != nil {
+		return OutputConfiguration{}, err
+	}
+	if v.Before.SameDeclaration(after) {
+		if _, err := OutputConfigurationLength(v.Before); err != nil {
+			return OutputConfiguration{}, err
+		}
+		return v.Before, nil
+	}
 	return after, nil
 }
 
@@ -294,7 +307,7 @@ func (v *NormalOutputTransition) ConfigurationAfter(plan IdentityPlan) (OutputCo
 		if err != nil {
 			return OutputConfiguration{}, OutputConfigurationDescriptor{}, nil, err
 		}
-		id, err := OutputConfigurationSliceID(v.Before.DomainID, d.ConfigurationDigest, part.SliceIndex)
+		id, err := OutputConfigurationSliceIDForSchema(d.Schema, v.Before.DomainID, d.ConfigurationDigest, part.SliceIndex)
 		if err != nil {
 			return OutputConfiguration{}, OutputConfigurationDescriptor{}, nil, err
 		}
@@ -399,7 +412,7 @@ func outputBindingDeclarationEqual(a, b OutputBinding) bool {
 func normalOutputTargetsEqual(x, y OutputTarget) bool {
 	return x.EntryIncarnationID == y.EntryIncarnationID && x.ServiceContractID == y.ServiceContractID && x.TargetContractID == y.TargetContractID &&
 		x.CanonicalTarget == y.CanonicalTarget && x.ConsumerLocator == y.ConsumerLocator && bytes.Equal(x.TargetData, y.TargetData) &&
-		x.PayloadEncoding == y.PayloadEncoding && x.LocatorRequiresCreation == y.LocatorRequiresCreation && x.Capabilities == y.Capabilities && x.CreateValueBounds == y.CreateValueBounds && x.WriteValueBounds == y.WriteValueBounds && outputPoliciesEqual(x.Policy, y.Policy)
+		x.PayloadEncoding == y.PayloadEncoding && bytes.Equal(x.WriteSettings, y.WriteSettings) && bytes.Equal(x.ConsumerParameters, y.ConsumerParameters) && x.WriteSemanticsID == y.WriteSemanticsID && x.LocatorRequiresCreation == y.LocatorRequiresCreation && x.Capabilities == y.Capabilities && x.CreateValueBounds == y.CreateValueBounds && x.WriteValueBounds == y.WriteValueBounds && outputPoliciesEqual(x.Policy, y.Policy)
 }
 
 func outputBindingRelationsEqual(before OutputConfiguration, old OutputBinding, after OutputConfiguration, current OutputBinding) bool {
@@ -438,7 +451,7 @@ func (v *NormalOutputTransition) SupportAfter(plan IdentityPlan, before Generate
 	if len(before.Records) != len(before.Facts) {
 		return GeneratedSupportRows{}, ErrRecord
 	}
-	after, _, configuration, err := v.ConfigurationAfter(plan)
+	after, descriptor, configuration, err := v.ConfigurationAfter(plan)
 	if err != nil {
 		return GeneratedSupportRows{}, err
 	}
@@ -510,11 +523,25 @@ func (v *NormalOutputTransition) SupportAfter(plan IdentityPlan, before Generate
 					return GeneratedSupportRows{}, ErrRecord
 				}
 				used[incarnation], used[id] = true, true
-				coordinate = PublicationCoordinate{Schema: 5, DomainID: after.DomainID, CoordinateID: id,
+				coordinate = PublicationCoordinate{Schema: PublicationCoordinateSchema, DomainID: after.DomainID, CoordinateID: id,
 					ServiceContractID: target.ServiceContractID, CanonicalTarget: target.CanonicalTarget, CurrentPublicationIncarnationID: incarnation,
 					LastBindingIncarnationID: binding.IncarnationID, LastEntryIncarnationID: target.EntryIncarnationID}
 			}
 			coordinate.BindingState, coordinate.ActiveBindingIncarnationID = PublicationBindingActive, binding.IncarnationID
+			if coordinate.LastBindingIncarnationID != binding.IncarnationID || coordinate.LastEntryIncarnationID != target.EntryIncarnationID || PublicationOriginalTargetMatches(coordinate, target) {
+				coordinate.ActiveContinuityDigest = ID{}
+			}
+			for _, continuity := range v.Continuity {
+				if continuity.CoordinateID == id {
+					coordinate.Schema = PublicationCoordinateSchema
+					deletion, err := PublicationDeletionTargetDigest(coordinate)
+					if err != nil {
+						return GeneratedSupportRows{}, err
+					}
+					coordinate.DeletionTargetDigest = deletion
+					coordinate.ActiveContinuityDigest = continuity.Digest
+				}
+			}
 			coordinates[id] = coordinate
 		}
 	}
@@ -522,6 +549,9 @@ func (v *NormalOutputTransition) SupportAfter(plan IdentityPlan, before Generate
 		return GeneratedSupportRows{}, ErrRecordCapacity
 	}
 	for id, coordinate := range coordinates {
+		if coordinate.BindingState == PublicationBindingRetired {
+			coordinate.ActiveContinuityDigest = ID{}
+		}
 		body, err := EncodePublicationCoordinate(coordinate)
 		if err != nil {
 			return GeneratedSupportRows{}, err
@@ -545,7 +575,7 @@ func (v *NormalOutputTransition) SupportAfter(plan IdentityPlan, before Generate
 		}
 		return bytes.Compare(rows[a].RecordID[:], rows[b].RecordID[:])
 	})
-	out := GeneratedSupportRows{Records: make([]SupportRecord, len(rows)), Facts: make([]SupportRecordDigest, len(rows))}
+	out := GeneratedSupportRows{OutputConfiguration: descriptor, Records: make([]SupportRecord, len(rows)), Facts: make([]SupportRecordDigest, len(rows))}
 	for i, j := range order {
 		out.Records[i], out.Facts[i] = rows[j], facts[j]
 	}

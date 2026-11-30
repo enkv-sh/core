@@ -21,11 +21,12 @@ func TestPublicNativeInspectionAndReceiptsUseOnlyObjectReads(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/recovery-%t", family, recovery), func(t *testing.T) {
 				s := newWorkflowServer(t, family, recovery)
 				// Three joined setup children, then seven independent public reads
-				// or syntax refusals. One cell also checks three retired HEAD formats.
+				// or syntax refusals. One cell also checks every listed retired HEAD format.
+				retiredVersions := []byte{8, 9, 10, 11, 12}
 				expectedChildren := 10
 				oldFormat := family == "aws" && !recovery
 				if oldFormat {
-					expectedChildren += 4
+					expectedChildren += len(retiredVersions)
 				}
 				s.childLimit = expectedChildren
 				f := nativeSequenceSetupOnServer(t, cli, s, recovery)
@@ -153,10 +154,10 @@ func TestPublicNativeInspectionAndReceiptsUseOnlyObjectReads(t *testing.T) {
 					}
 				}
 				if oldFormat {
-					if len(beforeHead.body) < 7 || beforeHead.body[5] != 0 || beforeHead.body[6] != 12 {
+					if len(beforeHead.body) < 7 || beforeHead.body[5] != 0 || beforeHead.body[6] != 13 {
 						t.Fatal("fixture is not current canonical schema")
 					}
-					for _, retired := range []byte{8, 9, 10, 11} {
+					for _, retired := range retiredVersions {
 						old := beforeHead
 						old.body = bytes.Clone(old.body)
 						old.body[6] = retired

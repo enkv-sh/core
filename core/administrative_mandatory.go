@@ -36,6 +36,9 @@ func (m *administrativeMandatorySupport) bindPublicationRelation(selected select
 	for id := range selected.markers {
 		m.publication[id] = false
 	}
+	for _, attempt := range selected.continuity {
+		m.publication[attempt] = true
+	}
 	for _, coordinate := range selected.coordinates {
 		if coordinate.OwnerState == contract.PublicationOwnerQualified {
 			m.publication[coordinate.OwnedBirthAttemptID] = true
@@ -158,19 +161,19 @@ func generatedReservationGroupsWithSource(current, source *StateSession, rows []
 	if err != nil {
 		return nil, err
 	}
-	return partitionGeneratedReservationGroups(source, rows, groups, mandatory, fragments)
+	return partitionGeneratedReservationGroups(source, current.root.OutputConfiguration, rows, groups, mandatory, fragments)
 }
 
 // Prospective entries determine mandatory generated work. The predecessor
 // separately supplies authenticated opaque facts and publication domain/order.
-func generatedReservationGroupsFromEntries(entries []contract.GeneratedEntryMetadata, source *StateSession, rows []contract.SupportRecord,
+func generatedReservationGroupsFromEntries(entries []contract.GeneratedEntryMetadata, source *StateSession, descriptor contract.OutputConfigurationDescriptor, rows []contract.SupportRecord,
 	locations []contract.GeneratorSliceLocation, bundles []contract.GeneratorPlanBundle) ([]format.RequiredSupportGroup, error) {
 	groups, fragments, err := generatedReservationSourceGroups(source, rows, locations, bundles)
 	if err != nil {
 		return nil, err
 	}
 	mandatory := administrativeMandatorySupportForEntries(entries, locations)
-	return partitionGeneratedReservationGroups(source, rows, groups, mandatory, fragments)
+	return partitionGeneratedReservationGroups(source, descriptor, rows, groups, mandatory, fragments)
 }
 
 func generatedReservationSourceGroups(source *StateSession, rows []contract.SupportRecord,
@@ -214,7 +217,7 @@ func generatedReservationSourceGroups(source *StateSession, rows []contract.Supp
 	return groups, fragments, err
 }
 
-func partitionGeneratedReservationGroups(source *StateSession, rows []contract.SupportRecord,
+func partitionGeneratedReservationGroups(source *StateSession, descriptor contract.OutputConfigurationDescriptor, rows []contract.SupportRecord,
 	groups []format.RequiredSupportGroup, mandatory administrativeMandatorySupport, fragments map[contract.ID]selectedFragmentFact) ([]format.RequiredSupportGroup, error) {
 	if source == nil {
 		for _, row := range rows {
@@ -233,6 +236,22 @@ func partitionGeneratedReservationGroups(source *StateSession, rows []contract.S
 		}
 		selected, err = publicationTypedRelation(source.root.Domain, selected, order)
 		if err != nil {
+			return nil, err
+		}
+		if descriptor.ConfigurationDigest.IsZero() {
+			descriptor = source.root.OutputConfiguration
+		}
+		image := &selectedImage{root: source.root, support: []format.RequiredSupportPageView{{Records: make([]contract.SupportRecordView, len(rows))}}}
+		image.root.OutputConfiguration = descriptor
+		for i, row := range rows {
+			image.support[0].Records[i] = contract.SupportRecordView(row)
+		}
+		if descriptor == source.root.OutputConfiguration {
+			image = source.selectedImage()
+		}
+		// Proposed rows carry their exact prospective configuration descriptor.
+		// Do not consult a predecessor proof for a newly added attestation.
+		if err := bindPublicationContinuityImage(image, &selected); err != nil {
 			return nil, err
 		}
 		mandatory.bindPublicationRelation(selected)

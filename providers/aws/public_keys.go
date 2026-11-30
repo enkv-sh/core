@@ -3,6 +3,7 @@ package awsprovider
 import (
 	"bytes"
 	"context"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"net/http"
 	"slices"
 	"strings"
@@ -48,7 +49,7 @@ func (k *publicEncryptionLookup) validBinding(b contract.KMSBinding) bool {
 	if _, err := contract.KMSBindingLength(b); err != nil {
 		return false
 	}
-	selector, ok := contract.ParseAWSKeySelector(b.KeySelector, false)
+	selector, ok := awskeyselector.Parse(b.KeySelector, false)
 	return ok && selector.Region == k.config.Region && selector.Account == k.config.Account
 }
 
@@ -106,6 +107,14 @@ func (q *PublicEncryptionQualifier) Qualify(ctx context.Context, binding contrac
 		return
 	}
 	_, _, result = q.lookup.resolveEncryptionKey(ctx, q.binding.KeySelector, q.binding.ProtectionClass, q.binding.SPKI)
+	if result.Status == enkvcrypto.KeyOK {
+		facts, err := qualificationFacts(q.binding)
+		if err != nil {
+			result.Status = enkvcrypto.KeyInvalid
+			return
+		}
+		result.Facts = facts
+	}
 	return
 }
 
@@ -254,7 +263,7 @@ func ResolveEncryptionKey(ctx context.Context, c KeyAccessConfig, selector strin
 }
 
 func resolvePublicEncryptionKey(ctx context.Context, k *publicEncryptionLookup, selectorName string) ([]byte, uint8, enkvcrypto.KeyResult) {
-	selector, ok := contract.ParseAWSKeySelector(selectorName, false)
+	selector, ok := awskeyselector.Parse(selectorName, false)
 	if k == nil || k.client == nil || !ok || selector.Account != k.config.Account || selector.Region != k.config.Region {
 		return nil, 0, enkvcrypto.KeyResult{Status: enkvcrypto.KeyInvalid}
 	}

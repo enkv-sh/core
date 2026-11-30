@@ -17,7 +17,7 @@ import (
 func TestPublicInspectionReceiptExpectedFactsMatchInstalledQueries(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	env, keys := genesisEnvironment(t, contract.GCP, true)
+	env, keys := genesisEnvironment(t, liveFamily, true)
 	installation, _ := publicInitializationInstallation(t, env, keys)
 	initializer, err := NewInstalledInitializer(initializationAllocationForDescriptor(t, installation.Descriptor), installation)
 	if err != nil {

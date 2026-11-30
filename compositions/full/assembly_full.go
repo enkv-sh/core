@@ -159,9 +159,9 @@ func newProviderGeneratedReader(ctx context.Context, c ReaderConfig, defaults bo
 func selectConfigurationReader(m *configuration.Model, basis core.PublicBasis, descriptor contract.Descriptor, route contract.ID) (ReaderConfig, error) {
 	switch m.Provider {
 	case contract.AWS:
-		return configurationAWSReaderConfig(m, basis, descriptor, route), nil
+		return configurationAWSReaderConfig(m, basis, descriptor, route)
 	case contract.GCP:
-		return configurationGCPReaderConfig(m, basis, descriptor, route), nil
+		return configurationGCPReaderConfig(m, basis, descriptor, route)
 	}
 	return ReaderConfig{}, ErrCell
 }
@@ -269,4 +269,11 @@ func releaseConfigurationReader(c *ReaderConfig) {
 		clearReconstructionBasis(&c.GCP.PublicBasis)
 	}
 	*c = ReaderConfig{}
+}
+
+func compiledStateProviders() []compiledStateProvider {
+	return []compiledStateProvider{
+		{contracts: awsprovider.Contracts(), checks: awsprovider.Checks()},
+		{contracts: gcpprovider.Contracts(), checks: gcpprovider.Checks()},
+	}
 }

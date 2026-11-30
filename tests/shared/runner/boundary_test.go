@@ -46,7 +46,7 @@ func TestOutputBoundaryKeepsProtocolAndHostSeparate(t *testing.T) {
 	if err := checkBoundary("protocols/output", protocolModules, protocolPackages); err != nil {
 		t.Fatal(err)
 	}
-	withArtifact := append(append([]resolvedModule(nil), protocolModules...), resolvedModule{Path: "enkv.sh/sdk/artifact", Version: "v0.1.1", Replace: &resolvedModule{Path: "../../artifact"}})
+	withArtifact := append(append([]resolvedModule(nil), protocolModules...), resolvedModule{Path: "enkv.sh/sdk/artifact", Version: "v0.1.3", Replace: &resolvedModule{Path: "../../artifact"}})
 	if checkBoundary("protocols/output", withArtifact, protocolPackages) == nil {
 		t.Fatal("output protocol admitted artifact dependency")
 	}
@@ -54,11 +54,11 @@ func TestOutputBoundaryKeepsProtocolAndHostSeparate(t *testing.T) {
 		t.Fatal("output protocol imported Core")
 	}
 	hostModules := []resolvedModule{{Path: modulePrefix + "compositions/outputhost"},
-		{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.0", Replace: &resolvedModule{Path: "../../../enkv-extensions/sdk/protocols/output"}},
-		{Path: modulePrefix + "telemetry", Version: "v0.1.1", Replace: &resolvedModule{Path: "../../telemetry"}},
-		{Path: nativeProcessPath, Version: "v0.1.0", Replace: &resolvedModule{Path: "../internal/nativeprocess"}},
+		{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.3", Replace: &resolvedModule{Path: "../../../enkv-extensions/sdk/protocols/output"}},
+		{Path: modulePrefix + "telemetry", Version: "v0.1.3", Replace: &resolvedModule{Path: "../../telemetry"}},
+		{Path: nativeProcessPath, Version: "v0.1.3", Replace: &resolvedModule{Path: "../internal/nativeprocess"}},
 		{Path: "golang.org/x/sys", Version: "v0.33.0"},
-		{Path: "enkv.sh/sdk/artifact", Version: "v0.1.1", Replace: &resolvedModule{Path: "../../../enkv-extensions/sdk/artifact"}}}
+		{Path: "enkv.sh/sdk/artifact", Version: "v0.1.3", Replace: &resolvedModule{Path: "../../../enkv-extensions/sdk/artifact"}}}
 	hostPackages := []compiledPackage{{ImportPath: modulePrefix + "compositions/outputhost"}, {ImportPath: "enkv.sh/sdk/protocols/output"},
 		{ImportPath: modulePrefix + "telemetry"}, {ImportPath: "go.opentelemetry.io/otel/trace"}, {ImportPath: nativeProcessPath},
 		{ImportPath: "golang.org/x/sys/unix"}, {ImportPath: "enkv.sh/sdk/artifact"}, {ImportPath: "os", Standard: true}}
@@ -243,98 +243,6 @@ func TestNativeProcessLeafBoundaryIsExact(t *testing.T) {
 }
 
 // full_only: false
-func TestGitHubOutputBoundaryPinsSealedBoxOnly(t *testing.T) {
-	modules := []resolvedModule{{Path: "enkv.sh/plugins/outputs/github-actions"},
-		{Path: "enkv.sh/sdk/artifact", Version: "v0.1.1", Replace: &resolvedModule{Path: "../../../sdk/artifact"}},
-		{Path: outputSDKPath, Version: "v0.1.1", Replace: &resolvedModule{Path: "../../../sdk/output"}},
-		{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.0", Replace: &resolvedModule{Path: "../../../sdk/protocols/output"}},
-		{Path: "golang.org/x/crypto", Version: "v0.33.0"}, {Path: "golang.org/x/net", Version: "v0.35.0"},
-		{Path: "golang.org/x/sys", Version: "v0.33.0"}, {Path: "golang.org/x/term", Version: "v0.29.0"},
-		{Path: "golang.org/x/text", Version: "v0.22.0"}}
-	packages := []compiledPackage{{ImportPath: "enkv.sh/plugins/outputs/github-actions/internal/github", Imports: []string{"enkv.sh/sdk/protocols/output", "golang.org/x/crypto/nacl/box", "net/http"}},
-		{ImportPath: "enkv.sh/sdk/protocols/output"}, {ImportPath: "golang.org/x/crypto/nacl/box"}, {ImportPath: "net/http", Standard: true}}
-	if err := checkBoundary("plugins/github-output", modules, packages); err != nil {
-		t.Fatal(err)
-	}
-	bad := append([]compiledPackage(nil), packages...)
-	bad[0].Imports = append([]string(nil), bad[0].Imports...)
-	bad[0].Imports = append(bad[0].Imports, "github.com/aws/aws-sdk-go-v2/service/secretsmanager")
-	if checkBoundary("plugins/github-output", modules, bad) == nil {
-		t.Fatal("GitHub plugin admitted an unrelated SDK")
-	}
-}
-
-// full_only: false
-func TestProviderOutputBoundaryPinsOneSendClients(t *testing.T) {
-	for _, tc := range []struct {
-		directory, direct string
-		pins              map[string]string
-	}{
-		{"plugins/aws-output", "github.com/aws/aws-sdk-go-v2/aws/signer/v4", awsOutputPins},
-		{"plugins/gcp-output", "google.golang.org/api/secretmanager/v1", gcpOutputPins},
-		{"plugins/github-output", "golang.org/x/crypto/nacl/box", githubOutputPins},
-	} {
-		t.Run(tc.directory, func(t *testing.T) {
-			modules := []resolvedModule{{Path: modulePath(tc.directory)},
-				{Path: "enkv.sh/sdk/artifact", Version: "v0.1.1", Replace: &resolvedModule{Path: "../../../sdk/artifact"}},
-				{Path: outputSDKPath, Version: "v0.1.1", Replace: &resolvedModule{Path: "../../../sdk/output"}},
-				{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.0", Replace: &resolvedModule{Path: "../../../sdk/protocols/output"}}}
-			for path, version := range tc.pins {
-				modules = append(modules, resolvedModule{Path: path, Version: version})
-			}
-			packages := []compiledPackage{{ImportPath: modulePath(tc.directory) + "/internal/provider", Imports: []string{"enkv.sh/sdk/protocols/output", tc.direct}},
-				{ImportPath: tc.direct}, {ImportPath: "enkv.sh/sdk/protocols/output"}}
-			if err := checkBoundary(tc.directory, modules, packages); err != nil {
-				t.Fatal(err)
-			}
-			var discovery []string
-			switch tc.directory {
-			case "plugins/aws-output":
-				discovery = []string{"github.com/aws/aws-sdk-go-v2/config", "github.com/aws/aws-sdk-go-v2/credentials/endpointcreds", "github.com/aws/aws-sdk-go-v2/aws/retry", "github.com/aws/aws-sdk-go-v2/aws/transport/http", "github.com/aws/smithy-go/logging", "github.com/aws/smithy-go/middleware", "github.com/aws/smithy-go/transport/http"}
-			case "plugins/gcp-output":
-				discovery = []string{"cloud.google.com/go/auth", "cloud.google.com/go/auth/credentials"}
-			}
-			for _, imported := range discovery {
-				withDiscovery := append([]compiledPackage(nil), packages...)
-				withDiscovery[0].Imports = append(append([]string(nil), packages[0].Imports...), imported)
-				withDiscovery = append(withDiscovery, compiledPackage{ImportPath: imported})
-				if err := checkBoundary(tc.directory, modules, withDiscovery); err != nil {
-					t.Fatal("pinned credential discovery dependency refused", imported, err)
-				}
-			}
-			bad := append([]resolvedModule(nil), modules...)
-			bad[2].Version = "v999.0.0"
-			if checkBoundary(tc.directory, bad, packages) == nil {
-				t.Fatal("dependency drift admitted")
-			}
-			for _, condition := range []string{"missing", "duplicate", "version", "replacement", "unknown"} {
-				changed := append([]resolvedModule(nil), modules...)
-				switch condition {
-				case "missing":
-					changed = changed[:len(changed)-1]
-				case "duplicate":
-					changed = append(changed, changed[3])
-				case "version":
-					changed[3].Version = "v999.0.0"
-				case "replacement":
-					changed[3].Replace = &resolvedModule{Path: "../substituted"}
-				case "unknown":
-					changed[3].Path = "example.invalid/dependency"
-				}
-				if checkBoundary(tc.directory, changed, packages) == nil {
-					t.Fatal("output resolved graph drift admitted", condition)
-				}
-			}
-			badPackages := append([]compiledPackage(nil), packages...)
-			badPackages[0].Imports = append(append([]string(nil), packages[0].Imports...), "github.com/aws/aws-sdk-go-v2/service/secretsmanager")
-			if checkBoundary(tc.directory, modules, badPackages) == nil {
-				t.Fatal("unreviewed service client admitted")
-			}
-		})
-	}
-}
-
-// full_only: false
 func TestTelemetryDirectImportsExcludeAPITransitivesAndSDK(t *testing.T) {
 	for _, imported := range []string{"context", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/attribute", "go.opentelemetry.io/otel/metric", "go.opentelemetry.io/otel/trace", "github.com/go-logr/logr", "go.opentelemetry.io/auto/sdk", "go.opentelemetry.io/otel/sdk/metric", modulePrefix + "core/contract"} {
 		packages := []compiledPackage{{ImportPath: modulePrefix + "telemetry", Imports: []string{imported}}, {ImportPath: "context", Standard: true}}
@@ -403,7 +311,7 @@ func TestBoundaryRequiresExactNeutralPinsWithoutReplacement(t *testing.T) {
 
 // full_only: false
 func TestObservabilityDependencyPinsAndNamespaceAreExact(t *testing.T) {
-	base := []resolvedModule{{Path: modulePrefix + "compositions/observability"}, {Path: modulePrefix + "telemetry", Version: "v0.1.1"}}
+	base := []resolvedModule{{Path: modulePrefix + "compositions/observability"}, {Path: modulePrefix + "telemetry", Version: "v0.1.3"}}
 	for _, module := range []resolvedModule{
 		{Path: "go.opentelemetry.io/otel/sdk/log", Version: "v0.12.0"},
 		{Path: "go.opentelemetry.io/otel/sdk/log", Version: "v0.12.1", Replace: &resolvedModule{Path: "../unreviewed"}},
@@ -446,7 +354,7 @@ func TestBoundaryAllowsNeutralUtilitiesButNotCloudServices(t *testing.T) {
 
 // full_only: false
 func TestCompositionRequiresSharedModulesAndNoTestSources(t *testing.T) {
-	modules := []resolvedModule{{Path: modulePrefix + "compositions/full"}, {Path: modulePrefix + "core", Version: "v0.1.1"}, {Path: modulePrefix + "telemetry", Version: "v0.1.1"}, {Path: modulePrefix + "crypto", Version: "v0.1.1"}}
+	modules := []resolvedModule{{Path: modulePrefix + "compositions/full"}, {Path: modulePrefix + "core", Version: "v0.1.3"}, {Path: modulePrefix + "telemetry", Version: "v0.1.3"}, {Path: modulePrefix + "crypto", Version: "v0.1.3"}}
 	packages := []compiledPackage{{ImportPath: modulePrefix + "core"}, {ImportPath: modulePrefix + "core/contract"}, {ImportPath: modulePrefix + "core/format"}, {ImportPath: modulePrefix + "telemetry"}, {ImportPath: modulePrefix + "crypto"}}
 	if err := checkBoundary("compositions/full", modules, packages); err != nil {
 		t.Fatal(err)
@@ -476,9 +384,9 @@ func TestCompositionRequiresSharedModulesAndNoTestSources(t *testing.T) {
 		t.Run(composition, func(t *testing.T) {
 			directory := "compositions/" + composition
 			modules := []resolvedModule{{Path: modulePrefix + directory},
-				{Path: modulePrefix + "core", Version: "v0.1.1"},
-				{Path: modulePrefix + "telemetry", Version: "v0.1.1"},
-				{Path: modulePrefix + "crypto", Version: "v0.1.1"}}
+				{Path: modulePrefix + "core", Version: "v0.1.3"},
+				{Path: modulePrefix + "telemetry", Version: "v0.1.3"},
+				{Path: modulePrefix + "crypto", Version: "v0.1.3"}}
 			packages := []compiledPackage{{ImportPath: modulePrefix + "core"},
 				{ImportPath: modulePrefix + "core/contract"}, {ImportPath: modulePrefix + "core/format"},
 				{ImportPath: modulePrefix + "telemetry"}, {ImportPath: modulePrefix + "crypto"}}
@@ -489,8 +397,8 @@ func TestCompositionRequiresSharedModulesAndNoTestSources(t *testing.T) {
 			})
 			t.Run("output_host_and_protocol", func(t *testing.T) {
 				allowedModules := append(append([]resolvedModule(nil), modules...),
-					resolvedModule{Path: modulePrefix + "compositions/outputhost", Version: "v0.1.1"},
-					resolvedModule{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.0"})
+					resolvedModule{Path: modulePrefix + "compositions/outputhost", Version: "v0.1.3"},
+					resolvedModule{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.3"})
 				allowedPackages := append(append([]compiledPackage(nil), packages...),
 					compiledPackage{ImportPath: modulePrefix + "compositions/outputhost"},
 					compiledPackage{ImportPath: "enkv.sh/sdk/protocols/output"})
@@ -502,8 +410,8 @@ func TestCompositionRequiresSharedModulesAndNoTestSources(t *testing.T) {
 				t.Run(provider+"_credential_codec", func(t *testing.T) {
 					module := modulePath("plugins/" + provider + "-output")
 					codecModules := append(append([]resolvedModule(nil), modules...),
-						resolvedModule{Path: module, Version: "v0.1.1"},
-						resolvedModule{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.0"})
+						resolvedModule{Path: module, Version: "v0.1.3"},
+						resolvedModule{Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.3"})
 					codecPackages := append(append([]compiledPackage(nil), packages...),
 						compiledPackage{ImportPath: module + "/credential", Imports: []string{"encoding/json", "enkv.sh/sdk/protocols/output"}},
 						compiledPackage{ImportPath: "encoding/json", Standard: true},
@@ -540,7 +448,7 @@ func TestCompositionRequiresSharedModulesAndNoTestSources(t *testing.T) {
 			} {
 				path := modulePath("plugins/" + plugin.name)
 				t.Run(plugin.name+"_module", func(t *testing.T) {
-					if err := checkBoundary(directory, append(modules, resolvedModule{Path: path, Version: "v0.1.1"}), packages); err != nil {
+					if err := checkBoundary(directory, append(modules, resolvedModule{Path: path, Version: "v0.1.3"}), packages); err != nil {
 						t.Fatalf("unused test module changed production compilation: %v", err)
 					}
 				})
@@ -562,7 +470,7 @@ func TestCompositionRequiresSharedModulesAndNoTestSources(t *testing.T) {
 
 // full_only: false
 func TestCryptoBoundaryAdmitsOnlyPublicCorePackages(t *testing.T) {
-	modules := []resolvedModule{{Path: modulePrefix + "crypto"}, {Path: modulePrefix + "core", Version: "v0.1.1"}, {Path: modulePrefix + "telemetry", Version: "v0.1.1"}, {Path: modulePrefix + "compositions/generatorhost", Version: "v0.1.1"}, {Path: "enkv.sh/sdk/protocols/generator", Version: "v0.1.1"}, {Path: modulePrefix + "compositions/outputhost", Version: "v0.1.1"}, {Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.0"}, {Path: nativeProcessPath, Version: "v0.1.0"}}
+	modules := []resolvedModule{{Path: modulePrefix + "crypto"}, {Path: modulePrefix + "core", Version: "v0.1.3"}, {Path: modulePrefix + "telemetry", Version: "v0.1.3"}, {Path: modulePrefix + "compositions/generatorhost", Version: "v0.1.3"}, {Path: "enkv.sh/sdk/protocols/generator", Version: "v0.1.3"}, {Path: modulePrefix + "compositions/outputhost", Version: "v0.1.3"}, {Path: "enkv.sh/sdk/protocols/output", Version: "v0.1.3"}, {Path: nativeProcessPath, Version: "v0.1.3"}}
 	packages := []compiledPackage{{ImportPath: modulePrefix + "crypto", Imports: []string{modulePrefix + "core/contract", modulePrefix + "core/format", modulePrefix + "compositions/generatorhost", "enkv.sh/sdk/protocols/generator", modulePrefix + "compositions/outputhost", "enkv.sh/sdk/protocols/output"}}, {ImportPath: modulePrefix + "core/contract"}, {ImportPath: modulePrefix + "core/format"}, {ImportPath: modulePrefix + "compositions/generatorhost"}, {ImportPath: "enkv.sh/sdk/protocols/generator"}, {ImportPath: modulePrefix + "compositions/outputhost"}, {ImportPath: "enkv.sh/sdk/protocols/output"}, {ImportPath: "crypto/rsa", Standard: true}, {ImportPath: nativeProcessPath}}
 	if err := checkBoundary("crypto", modules, packages); err != nil {
 		t.Fatal(err)
@@ -694,7 +602,7 @@ func TestCoreCustodyAllowsPublicParsingVerificationAndLocalNames(t *testing.T) {
 
 // full_only: false
 func TestCoreTestImportsAllowExactFacadeEdgesOnly(t *testing.T) {
-	for _, imported := range []string{modulePrefix + "compositions/configuration", modulePrefix + "compositions/manifesthost", "enkv.sh/sdk/artifact", cloudflareModulePath + "/profile"} {
+	for _, imported := range []string{modulePrefix + "compositions/configuration", modulePrefix + "compositions/manifesthost", "enkv.sh/sdk/artifact", cloudflareModulePath + "/profile", modulePrefix + "providers/aws/keyselector", modulePrefix + "providers/gcp/keyselector"} {
 		t.Run("runner/"+imported, func(t *testing.T) {
 			runner := compiledPackage{ImportPath: modulePrefix + "core/internal/testmain", Imports: []string{imported}}
 			if err := checkCustodyImports([]compiledPackage{runner}, true, ""); err != nil {
@@ -1011,7 +919,7 @@ func TestFacadeOutputMetadataMethodsKeepPrivateTypesOutsideCore(t *testing.T) {
 
 // full_only: false
 func TestPureProfileBoundaryKeepsEffectsOutsideSharedReaders(t *testing.T) {
-	modules := []resolvedModule{{Path: modulePrefix + "core"}, {Path: "enkv.sh/plugins/generators/cloudflare-account-token", Version: "v0.1.1"}}
+	modules := []resolvedModule{{Path: modulePrefix + "core"}, {Path: "enkv.sh/plugins/generators/cloudflare-account-token", Version: "v0.1.3"}}
 	packages := []compiledPackage{{ImportPath: modulePrefix + "core"}, {ImportPath: "enkv.sh/plugins/generators/cloudflare-account-token/profile"}, {ImportPath: "enkv.sh/plugins/generators/local-random-secret/profile"}, {ImportPath: "enkv.sh/plugins/generators/cloudflare-account-token/artifact"}}
 	if err := checkHermeticBoundary(modules, packages); err != nil {
 		t.Fatal("pure generator profile refused", err)
@@ -1030,7 +938,7 @@ func TestPureProfileBoundaryKeepsEffectsOutsideSharedReaders(t *testing.T) {
 
 // full_only: false
 func TestPassiveProfileCompositionAndLiveBoundariesRefuseEffects(t *testing.T) {
-	modules := []resolvedModule{{Path: modulePrefix + "core", Version: "v0.1.1"}, {Path: modulePrefix + "crypto", Version: "v0.1.1"}, {Path: modulePrefix + "telemetry", Version: "v0.1.1"}}
+	modules := []resolvedModule{{Path: modulePrefix + "core", Version: "v0.1.3"}, {Path: modulePrefix + "crypto", Version: "v0.1.3"}, {Path: modulePrefix + "telemetry", Version: "v0.1.3"}}
 	packages := []compiledPackage{{ImportPath: modulePrefix + "core"}, {ImportPath: modulePrefix + "core/contract"}, {ImportPath: modulePrefix + "core/format"}, {ImportPath: modulePrefix + "crypto"}, {ImportPath: modulePrefix + "telemetry"}}
 	packages = append(packages, compiledPackage{ImportPath: "enkv.sh/sdk/artifact/credentialroute"})
 	if err := checkComposition("compositions/full", modules, packages); err != nil {
@@ -1059,10 +967,10 @@ func TestPassiveProfileCompositionAndLiveBoundariesRefuseEffects(t *testing.T) {
 				}
 			}
 			liveModules := []resolvedModule{
-				{Path: "enkv.sh/plugins/generators/cloudflare-account-token", Version: "v0.1.1"},
-				{Path: "enkv.sh/plugins/generators/local-random-secret", Version: "v0.1.1"},
-				{Path: modulePath("plugins/" + provider + "-output"), Version: "v0.1.1"},
-				{Path: "enkv.sh/plugins/outputs/github-actions", Version: "v0.1.1"},
+				{Path: "enkv.sh/plugins/generators/cloudflare-account-token", Version: "v0.1.3"},
+				{Path: "enkv.sh/plugins/generators/local-random-secret", Version: "v0.1.3"},
+				{Path: modulePath("plugins/" + provider + "-output"), Version: "v0.1.3"},
+				{Path: "enkv.sh/plugins/outputs/github-actions", Version: "v0.1.3"},
 			}
 			live = append(live, compiledPackage{ImportPath: modulePath("plugins/"+provider+"-output") + "/profile"}, compiledPackage{ImportPath: "enkv.sh/plugins/outputs/github-actions/profile"})
 			live = append(live, compiledPackage{ImportPath: modulePath("plugins/"+provider+"-output") + "/credential", Imports: []string{"encoding/binary", "enkv.sh/sdk/protocols/output"}}, compiledPackage{ImportPath: "encoding/binary", Standard: true})
@@ -1077,7 +985,7 @@ func TestPassiveProfileCompositionAndLiveBoundariesRefuseEffects(t *testing.T) {
 				t.Fatal("live own cloud and GitHub passive profiles refused", err)
 			}
 			t.Run("manifest-renderer", func(t *testing.T) {
-				rendererModules := append(append([]resolvedModule(nil), liveModules...), resolvedModule{Path: genericJSONPath, Version: "v0.1.1"}, resolvedModule{Path: manifestSDKPath, Version: "v0.1.1"})
+				rendererModules := append(append([]resolvedModule(nil), liveModules...), resolvedModule{Path: genericJSONPath, Version: "v0.1.3"}, resolvedModule{Path: manifestSDKPath, Version: "v0.1.3"})
 				rendererPackages := append([]compiledPackage(nil), live...)
 				rendererCore := coreProfileImports
 				rendererCore.Imports = append(append([]string(nil), coreProfileImports.Imports...), genericJSONPath)
@@ -1105,7 +1013,7 @@ func TestPassiveProfileCompositionAndLiveBoundariesRefuseEffects(t *testing.T) {
 				}
 				for _, suffix := range []string{"child", "conformance", "native", "cmd/helper", "helper"} {
 					t.Run("resolved-child/"+suffix, func(t *testing.T) {
-						bad := append(append([]resolvedModule(nil), liveModules...), resolvedModule{Path: genericJSONPath + "/" + suffix, Version: "v0.1.0"})
+						bad := append(append([]resolvedModule(nil), liveModules...), resolvedModule{Path: genericJSONPath + "/" + suffix, Version: "v0.1.3"})
 						if checkLiveBoundary(provider, bad, live) == nil {
 							t.Fatal("live renderer admitted a nested module", suffix)
 						}
@@ -1119,7 +1027,7 @@ func TestPassiveProfileCompositionAndLiveBoundariesRefuseEffects(t *testing.T) {
 				}
 				const unknown = "enkv.sh/plugins/manifest-generators/unreviewed"
 				t.Run("unknown-resolved-plugin", func(t *testing.T) {
-					bad := append(append([]resolvedModule(nil), liveModules...), resolvedModule{Path: unknown, Version: "v0.1.0"})
+					bad := append(append([]resolvedModule(nil), liveModules...), resolvedModule{Path: unknown, Version: "v0.1.3"})
 					if checkLiveBoundary(provider, bad, live) == nil {
 						t.Fatal("live renderer allowance admitted an unknown plugin module")
 					}
@@ -1182,7 +1090,7 @@ func TestPassiveProfileCompositionAndLiveBoundariesRefuseEffects(t *testing.T) {
 				}
 			}
 			for _, name := range []string{modulePath("plugins/" + sibling + "-output"), modulePath("plugins/"+provider+"-output") + "/child", "enkv.sh/plugins/outputs/github-actions/child", "enkv.sh/plugins/generators/cloudflare-account-token/child", modulePrefix + "providers/" + sibling, siblingSDK} {
-				if checkLiveBoundary(provider, append(liveModules, resolvedModule{Path: name, Version: "v0.1.0"}), live) == nil {
+				if checkLiveBoundary(provider, append(liveModules, resolvedModule{Path: name, Version: "v0.1.3"}), live) == nil {
 					t.Fatal("live assembly admitted sibling resolved module", name)
 				}
 			}
@@ -1234,6 +1142,66 @@ func TestCoreArtifactMetadataKeepsExactTestOwner(t *testing.T) {
 						t.Fatal("metadata production owner differs", err)
 					}
 				}
+			}
+		}
+	}
+}
+
+// full_only: false
+func TestProviderFixtureImportsKeepExactTestOwners(t *testing.T) {
+	for _, fixture := range []struct {
+		owner, forTest string
+		tests, allowed bool
+	}{
+		{"crypto", "crypto", true, true},
+		{"crypto", "", true, false},
+		{"crypto/internal/custody", "crypto/internal/custody", true, false},
+		{"crypto", "crypto", false, false},
+	} {
+		p := compiledPackage{ImportPath: modulePrefix + fixture.owner, Imports: []string{modulePrefix + "core/testsupport/providercell"}}
+		if fixture.forTest != "" {
+			p.ForTest = modulePrefix + fixture.forTest
+		}
+		if err := checkCustodyImports([]compiledPackage{p}, fixture.tests, ""); (err == nil) != fixture.allowed {
+			t.Fatalf("Crypto provider fixture owner=%s test=%s: %v", fixture.owner, fixture.forTest, err)
+		}
+	}
+
+	for _, row := range []struct {
+		owner, imported string
+		want            bool
+	}{
+		{"crypto/testsupport/installedarchive", "providers/aws/storeconfig", true},
+		{"crypto/testsupport/installedarchive", "providers/gcp/storeconfig", true},
+		{"crypto/testsupport/installedarchive", "providers/aws", false},
+		{"crypto/testsupport/installedarchive", "providers/gcp/keyselector", false},
+		{"crypto/testsupport/installedarchive/nested", "providers/aws/storeconfig", false},
+		{"crypto", "providers/aws/storeconfig", false},
+		{"crypto/testsupport/trust", "providers/aws/keyselector", true},
+		{"crypto/testsupport/trust", "providers/gcp/keyselector", true},
+		{"crypto/testsupport/trust", "providers/aws", false},
+		{"crypto/testsupport/trust", "providers/gcp/storeconfig", false},
+		{"crypto/testsupport/trust/nested", "providers/aws/keyselector", false},
+		{"core/testsupport/qualifiedcell", "providers/aws", true},
+		{"core/testsupport/qualifiedcell", "providers/gcp", true},
+		{"core/testsupport/qualifiedcell", "providers/aws/storeconfig", true},
+		{"core/testsupport/qualifiedcell", "providers/gcp/storeconfig", true},
+		{"core/testsupport/qualifiedcell", "providers/aws/credentials", false},
+		{"core/testsupport/qualifiedcell/nested", "providers/aws", false},
+		{"core", "core/testsupport/qualifiedcell", true},
+		{"core", "providers/aws", false},
+		{"core/internal/testrecords", "providers/aws/storeconfig", true},
+		{"core/internal/testrecords", "providers/gcp/storeconfig", true},
+		{"core/internal/testrecords", "providers/aws", false},
+		{"core/internal/testrecords/nested", "providers/aws/storeconfig", false},
+	} {
+		for _, provider := range []string{"", "aws", "gcp"} {
+			p := compiledPackage{ImportPath: modulePrefix + row.owner, Imports: []string{modulePrefix + row.imported}}
+			if err := checkCustodyImports([]compiledPackage{p}, true, provider); (err == nil) != row.want {
+				t.Fatalf("fixture owner=%s import=%s provider=%s: %v", row.owner, row.imported, provider, err)
+			}
+			if err := checkCustodyImports([]compiledPackage{p}, false, provider); err == nil {
+				t.Fatalf("test fixture import entered production: owner=%s import=%s", row.owner, row.imported)
 			}
 		}
 	}

@@ -223,14 +223,27 @@ func ValidateInitKeyUseRows(q CryptoQualifyInitKeysRequest, rows []KeyUseRow) er
 	return nil
 }
 
-func PublicKeyQualificationUseCount(provider Family) uint32 {
-	if provider == AWS {
-		return 2
+func ValidateInitKeyUseRowsWithLimit(q CryptoQualifyInitKeysRequest, rows []KeyUseRow, publicLimit uint32) error {
+	if err := ValidateInitKeyUseRows(q, rows); err != nil {
+		return err
 	}
-	if provider == GCP {
-		return 3
+	type scope struct {
+		binding, digest, subject ID
+		kind, purpose            uint8
 	}
-	return 0
+	totals := make(map[scope]uint64)
+	for _, row := range rows {
+		key := scope{row.BindingID, row.PublicBindingDigest, row.SubjectID, row.SubjectKind, row.Purpose}
+		totals[key] += uint64(row.Count)
+		limit := uint32(1)
+		if row.Purpose == KeyUsePublicKeyRead {
+			limit = publicLimit
+		}
+		if limit == 0 || totals[key] > uint64(limit) {
+			return ErrCryptoMessage
+		}
+	}
+	return nil
 }
 
 func validateSuccessfulInitKeyUseRows(q CryptoQualifyInitKeysRequest, rows []KeyUseRow) error {
@@ -253,7 +266,12 @@ func validateSuccessfulInitKeyUseRows(q CryptoQualifyInitKeysRequest, rows []Key
 		if err != nil {
 			return err
 		}
-		count := PublicKeyQualificationUseCount(binding.Binding.Provider)
+		count := uint32(0)
+		for _, use := range rows {
+			if use.BindingID == binding.Binding.BindingID && use.PublicBindingDigest == digest && use.SubjectKind == binding.SubjectKind && use.SubjectID == binding.SubjectID && use.Purpose == KeyUsePublicKeyRead && use.Outcome == KeyUseCompleted {
+				count = use.Count
+			}
+		}
 		if count == 0 {
 			return ErrCryptoMessage
 		}

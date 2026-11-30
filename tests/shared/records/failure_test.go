@@ -651,6 +651,13 @@ func TestFailureSourceMappingUsesExactQualifiedPaths(t *testing.T) {
 		caller, source string
 		allowed        bool
 	}{
+		{"enkv.sh/core/internal/testmain/boundary_output.go", "extensions/qualification/runner/boundary_output.go", true},
+		{"enkv.sh/core/internal/testrecords/generated_sources.go", "extensions/qualification/records/generated_sources.go", true},
+		{"enkv.sh/core/internal/testrecords/other.go", "extensions/qualification/records/generated_sources.go", false},
+		{"enkv.sh/compositions/full/testsupport/nativeprocess/module_sources_generated_test.go", "extensions/qualification/nativeprocess/module_sources_generated_test.go", true},
+		{"enkv.sh/compositions/full/testsupport/nativeprocess/other_test.go", "extensions/qualification/nativeprocess/module_sources_generated_test.go", false},
+		{"enkv.sh/core/internal/testmain/other.go", "extensions/qualification/runner/boundary_output.go", false},
+		{"enkv.sh/core/contract/boundary_output.go", "extensions/qualification/runner/boundary_output.go", false},
 		{"enkv.sh/crypto@v0.0.0/zz_test_admission.go", "tests/crypto/admission.go", true},
 		{"enkv.sh/compositions/generatorhost@v0.0.0/zz_test_environment.go", "tests/generatorhost/environment.go", true},
 		{"enkv.sh/crypto@v0.0.0/zz_test_private_test.go", "tests/crypto/private_test.go", true},

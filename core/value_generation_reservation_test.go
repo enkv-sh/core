@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"math"
 	"reflect"
 	"slices"
@@ -22,7 +24,14 @@ import (
 // pass their original context to deriveGeneratedReservation.
 
 func generatedEmptyPredecessor(t testing.TB) *StateSession {
-	return generatedEmptyPredecessorForFamily(t, contract.AWS)
+	t.Helper()
+	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
+		if qualifiedcell.Checks(family).Valid() {
+			return generatedEmptyPredecessorForFamily(t, family)
+		}
+	}
+	t.Fatal("empty predecessor requires a compiled provider")
+	return nil
 }
 
 func generatedEmptyPredecessorForFamily(t testing.TB, family contract.Family) *StateSession {
@@ -32,7 +41,9 @@ func generatedEmptyPredecessorForFamily(t testing.TB, family contract.Family) *S
 	if family == contract.AWS {
 		binding.Provider, binding.ProtectionClass = contract.AWS, contract.HardwareProtection
 		binding.KeySelector = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000001"
-	} else if family != contract.GCP {
+	} else if family == contract.GCP {
+		binding.KeySelector = "projects/fixture-project/locations/us-central1/keyRings/fixture/cryptoKeys/fixture/cryptoKeyVersions/1"
+	} else {
 		t.Fatal("unsupported predecessor provider")
 	}
 	spki, err := hex.DecodeString("3059301306072a8648ce3d020106082a8648ce3d030107034200043b3b69c250bef28de6d54c056c3ead1a4b4b1fb7d3acf1e936376f0f50cd9e5d1f82d8916a8ae0dbd28615676d405aa6a528727def8fad991fdd53dd67153b4e")
@@ -55,13 +66,13 @@ func generatedEmptyPredecessorForFamily(t testing.TB, family contract.Family) *S
 	}
 	signing := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: 1, Provider: family, SigningProfile: 1, BindingID: id(70),
 		KeySelector: selector, SPKI: spki, Fingerprint: contract.Hash(spki),
-		Binding: contract.BindingSubject{Domain: id(1), Coordinate: id(72), Store: id(71), Trust: id(75), PublicKey: contract.Hash(spki), Interpretation: contract.InterpretationID(), ControlIncarnationID: id(74), Epoch: 1}}
+		Binding: contract.BindingSubject{Domain: id(1), Coordinate: id(72), Store: id(71), Trust: id(75), PublicKey: contract.Hash(spki), Interpretation: providercell.Contracts(family).InterpretationID(), ControlIncarnationID: id(74), Epoch: 1}}
 	s := &StateSession{admission: openAdmission{domain: id(1), recipient: id(11)},
 		body: []byte("authenticated predecessor HEAD"), token: contract.Token{Family: family, Value: token}, cache: make(map[format.Ref][]byte)}
 	s.root = format.Root{Domain: id(1), Snapshot: id(2), Transition: id(3), RecipientCount: 1, Generated: format.EmptyGeneratedClosure(), GCPlans: contract.EmptyGCOwnersDescriptor()}
 	s.root.CurrentAccess.Core.CurrentControl = contract.CurrentControl{CurrentControlFields: contract.CurrentControlFields{Schema: contract.CanonicalSchema, Profile: 2, DomainID: id(1), Provider: family,
-		StoreID: id(71), CoordinateID: id(72), NonBodyID: id(73), TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(),
-		CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: id(11), AccessIncarnationID: contract.DeriveAccessIncarnationID(id(1), id(74)), AccessGeneration: 1}, NormalSigning: signing}
+		StoreID: id(71), CoordinateID: id(72), NonBodyID: id(73), TrustInterpretationID: providercell.Contracts(family).TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(),
+		CryptoSupportID: providercell.Contracts(family).CryptoSupportID(), AuthorityRecipientID: id(11), AccessIncarnationID: contract.DeriveAccessIncarnationID(id(1), id(74)), AccessGeneration: 1}, NormalSigning: signing}
 	page := format.RecipientPage{Domain: id(1), Object: id(66), Slots: [format.RecipientSlots]*contract.RecipientRecord{{RecipientID: id(11), Status: contract.CurrentRecipient, CurrentBinding: &binding}}}
 	body, err := format.EncodeRecipientPage(page)
 	if err != nil {
@@ -134,7 +145,7 @@ func generatedEmptyPredecessorForFamily(t testing.TB, family contract.Family) *S
 		t.Fatal(err)
 	}
 	s.head.Core = format.HeadCore{Form: format.GenesisHead, Domain: id(1), Revision: id(14), Root: rootRef, Store: id(71), Trust: id(75),
-		Coordinate: id(72), NonBody: id(73), Interpretation: contract.InterpretationID(), Epoch: 1}
+		Coordinate: id(72), NonBody: id(73), Interpretation: providercell.Contracts(family).InterpretationID(), Epoch: 1}
 	c := s.root.CurrentAccess.Core
 	d := contract.GenesisDescriptorCore{InitID: id(90), DomainID: id(1), DescriptorArtifactID: id(91), ManifestArtifactID: id(92), Provider: c.Provider,
 		StoreID: c.StoreID, CoordinateID: c.CoordinateID, NonBodyID: c.NonBodyID, TrustID: signing.Binding.Trust, InterpretationID: signing.Binding.Interpretation,
@@ -144,7 +155,7 @@ func generatedEmptyPredecessorForFamily(t testing.TB, family contract.Family) *S
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.admission.store = contract.Descriptor{Family: c.Provider, Identity: c.StoreID, Coordinate: c.CoordinateID, NonBody: c.NonBodyID, Prefix: "fixture", HeadKey: "fixture/HEAD"}
+	s.admission.store = contract.Descriptor{Checks: qualifiedcell.Checks(c.Provider), Contracts: providercell.Contracts(c.Provider), Family: c.Provider, Identity: c.StoreID, Coordinate: c.CoordinateID, NonBody: c.NonBodyID, Prefix: "fixture", HeadKey: "fixture/HEAD"}
 	s.admission.trust, s.admission.controlIncarnation, s.admission.interpretation, s.admission.epoch, s.admission.publicKey = signing.Binding.Trust, signing.Binding.ControlIncarnationID, signing.Binding.Interpretation, 1, spki
 	if _, relationErr := s.validateRelationsMode(t.Context(), false); relationErr != nil {
 		t.Fatal("invalid empty predecessor fixture")
@@ -199,8 +210,8 @@ func TestGeneratedFixtureOutputConfigurationRead(t *testing.T) {
 
 // full_only: false
 func TestGeneratedSelectedFixtureConstructorsPreserveEmptyConfiguration(t *testing.T) {
-	// Schema 5, zero bindings and groups, routing length 5, schema 3, empty selectors.
-	want, err := hex.DecodeString("000500000000000000050003000000")
+	// Header 7, zero bindings, routing length 5 and an empty schema-3 routing row.
+	want, err := hex.DecodeString("000700000000000000050003000000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +379,7 @@ func generatedReservationInputForMembershipStateIntents(t testing.TB, s *StateSe
 		t.Fatal(err)
 	}
 	input.finished.Material = contract.OperationMaterialRecord{Core: contract.OperationMaterialCore{Schema: contract.CanonicalSchema, Profile: 2, DomainID: request.DomainID, OperationID: request.OperationID,
-		OperationMaterialID: parent.MaterialID, UsePlanDigest: parent.UsePlanDigest, CompatibilityID: request.CompatibilityID, CryptoSupportID: contract.CryptoSupportID(), SeedEpoch: 1}, SeedCheck: generatedVectorID(63)}
+		OperationMaterialID: parent.MaterialID, UsePlanDigest: parent.UsePlanDigest, CompatibilityID: request.CompatibilityID, CryptoSupportID: s.admission.store.Contracts.CryptoSupportID(), SeedEpoch: 1}, SeedCheck: generatedVectorID(63)}
 	context, err := contract.OperationMaterialContextDigest(input.finished.Material.Core)
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +407,7 @@ func generatedReservationInputForMembershipStateIntents(t testing.TB, s *StateSe
 	for _, source := range g.SourceUses {
 		input.finished.SourceProtections = append(input.finished.SourceProtections, contract.CryptoGeneratedSourceProtection{SourceID: source.SourceID,
 			OriginalSourceCoreDigest: source.SealedInputCoreDigest, OriginalEnvelopeDigest: source.EnvelopeDigest,
-			Transfer: contract.TransferEnvelope{Core: contract.TransferCore{Schema: 2, Profile: 2, CompatibilityID: request.CompatibilityID, CryptoSupportID: contract.CryptoSupportID(),
+			Transfer: contract.TransferEnvelope{Core: contract.TransferCore{Schema: 2, Profile: 2, CompatibilityID: request.CompatibilityID, CryptoSupportID: s.admission.store.Contracts.CryptoSupportID(),
 				DomainID: request.DomainID, OperationID: request.OperationID, OperationMaterialID: parent.MaterialID, UsePlanDigest: parent.UsePlanDigest,
 				EnvelopeID: contract.Hash(source.SourceID[:]), UseKind: 1, PacketKind: 5, PacketLength: 68, SourceID: source.SourceID, SealedInputCoreDigest: source.SealedInputCoreDigest}, Ciphertext: bytes.Repeat([]byte{71}, 84)}})
 	}
@@ -695,7 +706,7 @@ func TestGeneratedReservationBuildsExactSourceConsumers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		envelope.Core.CryptoSupportID = contract.CryptoSupportID()
+		envelope.Core.CryptoSupportID = providercell.Contracts(contract.AWS).CryptoSupportID()
 		entry.Payload, err = contract.EncodeSealedInputEnvelope(envelope)
 		if err != nil {
 			t.Fatal(err)

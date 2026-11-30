@@ -2,6 +2,7 @@ package compositionfull
 
 import (
 	"encoding/base64"
+	"encoding/json"
 
 	"enkv.sh/core"
 	"enkv.sh/core/contract"
@@ -92,6 +93,9 @@ func inspectionOutputTarget(q *queryObject, p contract.OutputTarget) {
 	q.field("consumer_locator", p.ConsumerLocator)
 	q.field("target_data_base64", base64.StdEncoding.EncodeToString(p.TargetData))
 	q.field("payload_encoding", p.PayloadEncoding)
+	q.field("write_settings", json.RawMessage(publicParameterJSON(p.WriteSettings)))
+	q.field("consumer_parameters", json.RawMessage(publicParameterJSON(p.ConsumerParameters)))
+	q.field("write_semantics_id", p.WriteSemanticsID)
 	q.field("locator_requires_creation", p.LocatorRequiresCreation)
 	q.field("capabilities", p.Capabilities)
 	q.object("create_value_bounds", func(o *queryObject) { inspectionPayloadBounds(o, p.CreateValueBounds) })
@@ -143,6 +147,8 @@ func inspectionCoordinate(q *queryObject, p contract.PublicationCoordinate) {
 	q.field("deletion_credential_route_contract_id", p.DeletionCredentialRouteContractID)
 	q.field("deletion_target_data_base64", base64.StdEncoding.EncodeToString(p.DeletionTargetData))
 	q.field("deletion_payload_encoding", p.DeletionPayloadEncoding)
+	q.id("deletion_target_digest", p.DeletionTargetDigest)
+	q.id("active_continuity_digest", p.ActiveContinuityDigest)
 	q.field("locator_requires_creation", p.LocatorRequiresCreation)
 	q.id("deletion_target_row_digest", p.DeletionTargetRowDigest)
 }
@@ -196,4 +202,11 @@ func inspectionPublicationProjection(q *queryObject, p contract.PublicationProje
 	q.id("policy_digest", p.PolicyDigest)
 	q.id("request_contract_digest", p.RequestContractDigest)
 	q.id("acting_recipient_id", p.ActingRecipientID)
+}
+
+func publicParameterJSON(body []byte) []byte {
+	if len(body) == 0 {
+		return []byte("{}")
+	}
+	return body
 }

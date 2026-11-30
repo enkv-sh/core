@@ -14,7 +14,12 @@ import (
 // full_only: false
 func TestHeadCreateRequestFreezesExactAdmission(t *testing.T) {
 	id := Hash([]byte("genesis-create"))
-	d := Descriptor{Family: GCP, Identity: id, Coordinate: id, NonBody: id, Prefix: "fixture", HeadKey: "fixture/HEAD"}
+	cell := testCellContracts()
+	checks, err := NewProviderChecks(cell, func(a, b KMSBinding) (KMSIdentityPair, error) { return KMSIdentityPair{}, ErrRecord }, func(s string) bool { return len(s) > 0 }, StoreCodec{ValidateLocation: func(StoreLocation) bool { return false }, MatchConfiguration: func(StoreLocation, StoreConfiguration) bool { return false }, DecodeConfiguration: func(StoreConfiguration) (StoreLocation, bool) { return StoreLocation{}, false }}, func(string, bool) bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Descriptor{Contracts: cell, Checks: checks, Family: cell.Code, Identity: id, Coordinate: id, NonBody: id, Prefix: "fixture", HeadKey: "fixture/HEAD"}
 	body := []byte("bounded proof-bearing HEAD")
 	want := bytes.Clone(body)
 	q, err := NewHeadCreateRequest(d, body)
@@ -152,6 +157,13 @@ func TestInitQualificationCorrelatedSuccessRequiresExactKeyUses(t *testing.T) {
 	if response.KeyUseRows = slices.Clone(valid); ValidateCryptoExchange(request, response) != nil {
 		t.Fatal("exact successful key-use facts were refused")
 	}
+	for _, count := range []uint32{1, 2, 3} {
+		response.KeyUseRows = slices.Clone(valid)
+		response.KeyUseRows[0].Count = count
+		if ValidateCryptoExchange(request, response) != nil || ValidateInitKeyUseRowsWithLimit(q, response.KeyUseRows, 3) != nil {
+			t.Fatal("complete bounded public qualification refused", count)
+		}
+	}
 	cases := map[string]func([]KeyUseRow) []KeyUseRow{
 		"empty":           func([]KeyUseRow) []KeyUseRow { return nil },
 		"missing-public":  func(rows []KeyUseRow) []KeyUseRow { return rows[1:] },
@@ -180,8 +192,8 @@ func TestInitQualificationCorrelatedSuccessRequiresExactKeyUses(t *testing.T) {
 			rows[0].Outcome = KeyUseUnknown
 			return rows
 		},
-		"public-undercount": func(rows []KeyUseRow) []KeyUseRow {
-			rows[0].Count = 2
+		"public-zero": func(rows []KeyUseRow) []KeyUseRow {
+			rows[0].Count = 0
 			return rows
 		},
 		"public-excess": func(rows []KeyUseRow) []KeyUseRow {
@@ -203,8 +215,8 @@ func TestInitQualificationCorrelatedSuccessRequiresExactKeyUses(t *testing.T) {
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			response.KeyUseRows = change(slices.Clone(valid))
-			if err := ValidateCryptoExchange(request, response); err == nil {
-				t.Fatal("incomplete or inexact successful key-use facts were accepted")
+			if err := ValidateCryptoExchange(request, response); err == nil && ValidateInitKeyUseRowsWithLimit(q, response.KeyUseRows, 3) == nil {
+				t.Fatal("incomplete or excessive successful key-use facts were accepted")
 			}
 		})
 	}
@@ -411,7 +423,7 @@ func TestGenesisKeepsRecoveryRoleSeparateFromOrdinaryRecipients(t *testing.T) {
 }
 
 // full_only: false
-func TestGenesisDescriptorRejectsAmbiguousGCPRecoveryParent(t *testing.T) {
+func TestGenesisDescriptorPreservesProviderOwnedRecoveryParentFacts(t *testing.T) {
 	d := genesisDescriptorFixture(t, true)
 	for i := range d.Recipients {
 		if d.Recipients[i].RecipientID == d.AuthorityRecipientID {
@@ -419,8 +431,13 @@ func TestGenesisDescriptorRejectsAmbiguousGCPRecoveryParent(t *testing.T) {
 		}
 	}
 	d.Recovery.KMS.KeySelector = gcpKMSSelector("123456789", "us-central1", "ring", "shared", "2")
-	if _, err := EncodeGenesisDescriptorCore(d); err == nil {
-		t.Fatal("ambiguous project ID/number recovery parent was admitted at genesis")
+	body, err := EncodeGenesisDescriptorCore(d)
+	if err != nil {
+		t.Fatal("structural codec interpreted provider identity", err)
+	}
+	got, err := DecodeGenesisDescriptorCore(body)
+	if err != nil || got.Recovery.KMS.KeySelector != d.Recovery.KMS.KeySelector {
+		t.Fatal("provider-owned selector fact was changed", err)
 	}
 }
 

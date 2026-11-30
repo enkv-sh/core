@@ -18,9 +18,10 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/core/testsupport/providercell"
 )
 
-//go:embed testdata/aws.json testdata/gcp.json
+//go:embed testdata/current-aws.json testdata/current-gcp.json
 var archives embed.FS
 
 type Object struct {
@@ -111,7 +112,7 @@ func decodeRecoveryFixtureBounded(reader io.Reader, jsonLimit, bodyLimit int64, 
 	var extra any
 	trailing := decoder.Decode(&extra)
 	a := &fixture.Archive
-	if err != nil || trailing != io.EOF || limited.N <= 0 || a.ArchiveVersion != 1 || a.Family != a.Location.Provider || !contract.StoreLocationValid(a.Location) || a.Domain.IsZero() || a.HeadDigest.IsZero() || a.Revision.IsZero() || a.ObjectCount != len(a.Objects) || a.ObjectCount < 1 || a.ObjectCount > 4096 || len(fixture.Values) > contract.CryptoMaxValueEntries || len(fixture.Oracles) > contract.CryptoMaxValueEntries || len(fixture.Values) != 0 && len(fixture.Oracles) != 0 {
+	if err != nil || trailing != io.EOF || limited.N <= 0 || a.ArchiveVersion != 1 || a.Family != a.Location.Provider || !archiveLocationValid(a.Location) || a.Domain.IsZero() || a.HeadDigest.IsZero() || a.Revision.IsZero() || a.ObjectCount != len(a.Objects) || a.ObjectCount < 1 || a.ObjectCount > 4096 || len(fixture.Values) > contract.CryptoMaxValueEntries || len(fixture.Oracles) > contract.CryptoMaxValueEntries || len(fixture.Values) != 0 && len(fixture.Oracles) != 0 {
 		return RecoveryFixture{}, refused
 	}
 	keys := make(map[string]bool, len(a.Objects))
@@ -179,7 +180,7 @@ func Load(t testing.TB, family string) Archive {
 	if family != "aws" && family != "gcp" {
 		t.Fatal("unknown installed archive")
 	}
-	body, err := archives.ReadFile("testdata/" + family + ".json")
+	body, err := archives.ReadFile("testdata/current-" + family + ".json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func Load(t testing.TB, family string) Archive {
 	if err := decoder.Decode(&a); err != nil {
 		t.Fatal("invalid installed archive", err)
 	}
-	if a.ArchiveVersion != 1 || !contract.StoreLocationValid(a.Location) ||
+	if a.ArchiveVersion != 1 || !archiveLocationValid(a.Location) ||
 		a.Family != a.Location.Provider || a.Domain.IsZero() || a.SignerID.IsZero() ||
 		a.CustodyID.IsZero() || a.AuthorityID.IsZero() || a.HeadDigest.IsZero() ||
 		len(a.Objects) != a.ObjectCount || a.ObjectCount != 13 {
@@ -237,4 +238,30 @@ func (a Archive) MustObject(t testing.TB, key string) Object {
 		t.Fatalf("missing installed archive object %q", key)
 	}
 	return item
+}
+
+func archiveLocationValid(location contract.StoreLocation) bool {
+	_, ok := CanonicalLocation(location)
+	return ok
+}
+
+// CanonicalLocation derives the fixed fixture's public Store facts from its
+// independently selected console input. It performs no provider requests.
+func CanonicalLocation(location contract.StoreLocation) (contract.StoreLocation, bool) {
+	var decode func(contract.StoreLocation) (contract.StoreLocation, bool)
+	switch location.Provider {
+	case contract.AWS:
+		decode = archiveAWSLocation
+	case contract.GCP:
+		decode = archiveGCPLocation
+	}
+	if decode == nil {
+		return contract.StoreLocation{}, false
+	}
+	canonical, ok := decode(location)
+	if !ok {
+		return contract.StoreLocation{}, false
+	}
+	canonical.Contracts = providercell.Contracts(location.Provider)
+	return canonical, true
 }

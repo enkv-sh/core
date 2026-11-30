@@ -1,7 +1,7 @@
 # Native manifest host
 
 This private module admits a trusted installed manifest executable through
-`manifest-wire-v2`. It accepts bounded author-declared format and settings
+`manifest-wire-v4`. It accepts bounded author-declared format and settings
 identities. It has no credential input, Store client or effect authority.
 
 `NewNative` checks exact executable bytes, measured family facts and dependency

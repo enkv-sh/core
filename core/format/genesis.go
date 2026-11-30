@@ -327,7 +327,7 @@ func EncodeHead(p Head) ([]byte, error) {
 		if err != nil {
 			return nil, ErrFormat
 		}
-		if !genesisHeadRelations(p, core, plan, request, closure) {
+		if g.Plan.ConditionalPlan.released || !genesisHeadRelations(p, core, plan, request, closure) {
 			return nil, ErrFormat
 		}
 		if g.Subject.RecoveryMode == 0 {
@@ -354,6 +354,7 @@ func EncodeHead(p Head) ([]byte, error) {
 }
 func DecodeHead(b []byte) (Head, error) {
 	r := begin(b, byte(HeadKind), contract.MaxHeadLength)
+
 	coreBytes := r.blob(contract.GrantHeadCoreMaxLength)
 	k1 := r.blob(contract.MaxSignature)
 	k3 := r.blob(contract.MaxSignature)
@@ -424,6 +425,7 @@ func DecodeHead(b []byte) (Head, error) {
 	if err != nil {
 		return Head{}, err
 	}
+
 	if !grantBodyMatches(p.Core, grants) {
 		return Head{}, ErrFormat
 	}
@@ -541,7 +543,7 @@ func DecodeHead(b []byte) (Head, error) {
 	if err != nil {
 		return Head{}, ErrFormat
 	}
-	if !genesisHeadRelations(p, coreBytes, plan, request, closure) {
+	if g.Plan.ConditionalPlan.released || !genesisHeadRelations(p, coreBytes, plan, request, closure) {
 		return Head{}, ErrFormat
 	}
 	if g.Subject.RecoveryMode == 0 {
@@ -556,7 +558,7 @@ func DecodeHead(b []byte) (Head, error) {
 }
 
 func genesisRequestIdentityMatches(q contract.GenesisRequestCore, p GenesisPlanCore) bool {
-	body, err := contract.EncodeGenesisIdentityPlanCore(contract.GenesisIdentityPlanCore{DomainID: p.Root.Domain,
+	body, err := contract.EncodeGenesisIdentityPlanCore(contract.GenesisIdentityPlanCore{DomainID: p.Root.Domain, OutputConfigurationSchema: p.Root.OutputConfiguration.Schema,
 		DescriptorDigest: p.DescriptorDigest, IdentityPlan: p.IdentityPlan, RecoveryMode: p.RecoveryMode,
 		K3ChallengeID: p.K3ChallengeID, Probes: p.Probes})
 	return err == nil && q.GenesisIdentityPlanDigest == contract.Hash(body)

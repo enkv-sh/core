@@ -245,12 +245,15 @@ func configurationPublicBasis(m *configuration.Model) (core.PublicBasis, contrac
 	for _, row := range m.Basis.Enrollment {
 		basis.Enrollment = append(basis.Enrollment, core.PublicEnrollment{RecipientID: row.ID, Status: row.Status, DisplayName: row.DisplayName})
 	}
-	storeID, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: m.Provider, ConstructionProfile: contract.StoreConstructionProfile,
-		DomainID: m.DomainID, Region: m.Store.Region, Bucket: m.Store.Bucket, PrefixBeforeHEAD: m.Store.PrefixBeforeHEAD, ExpectedOwner: m.Store.ExpectedOwner})
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
 	if err != nil {
 		return core.PublicBasis{}, contract.Descriptor{}, err
 	}
-	descriptor := contract.Descriptor{Family: m.Provider, Identity: storeID, Prefix: m.Store.PrefixBeforeHEAD, HeadKey: m.Store.PrefixBeforeHEAD + "/HEAD"}
+	storeID, err := contract.StoreConfigurationID(selectedStore)
+	if err != nil {
+		return core.PublicBasis{}, contract.Descriptor{}, err
+	}
+	descriptor := contract.Descriptor{Contracts: stateProviderContracts(m.Provider), Checks: stateProviderChecks(m.Provider), Family: m.Provider, Identity: storeID, Prefix: selectedStore.PrefixBeforeHEAD, HeadKey: selectedStore.PrefixBeforeHEAD + "/HEAD"}
 	if len(basis.Descriptor) != 0 {
 		value, err := contract.DecodeGenesisDescriptorCore(basis.Descriptor)
 		if err != nil || value.StoreID != storeID {
@@ -277,7 +280,7 @@ func configurationPublicBasis(m *configuration.Model) (core.PublicBasis, contrac
 }
 
 func validateInstalledConfiguration(ctx context.Context, input contract.PublicConfiguration) core.PublicConfigurationValidation {
-	return core.NewPublicConfigurationValidator(nil).Validate(ctx, input)
+	return core.NewPublicConfigurationValidator(publicProviderSelection, nil).Validate(ctx, input)
 }
 
 func configurationReaderConfig(m *configuration.Model) (ReaderConfig, error) {

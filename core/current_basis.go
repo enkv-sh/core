@@ -117,7 +117,7 @@ func (a openAdmission) currentControl() (contract.ControlCore, bool) {
 			return contract.ControlCore{}, false
 		}
 	}
-	if control.DomainID != a.domain || control.Provider != a.store.Family || control.StoreID != a.store.Identity || control.CoordinateID != a.store.Coordinate || control.NonBodyID != a.store.NonBody || control.AuthorityRecipientID != a.recipient || control.TrustInterpretationID != contract.TrustInterpretationID() || control.CompatibilityID != contract.CompatibilityID() || control.CryptoSupportID != contract.CryptoSupportID() || control.NormalSigning.Binding != binding(a) || !bytes.Equal(control.NormalSigning.SPKI, a.publicKey) {
+	if !a.store.AcceptsControl(control) || control.DomainID != a.domain || control.Provider != a.store.Family || control.StoreID != a.store.Identity || control.CoordinateID != a.store.Coordinate || control.NonBodyID != a.store.NonBody || control.AuthorityRecipientID != a.recipient || control.TrustInterpretationID != a.store.Contracts.TrustInterpretationID() || control.CompatibilityID != contract.CompatibilityID() || control.CryptoSupportID != a.store.Contracts.CryptoSupportID() || control.NormalSigning.Binding != binding(a) || !bytes.Equal(control.NormalSigning.SPKI, a.publicKey) {
 		return contract.ControlCore{}, false
 	}
 	_, err := contract.ControlCoreLength(control)

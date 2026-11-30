@@ -56,7 +56,9 @@ func bootstrap() error {
 	replacements := make(map[string]string)
 	for _, item := range []struct{ source, target string }{
 		{"tests/shared/runner", "testmain"},
+		{"../enkv-extensions/distribution/qualification/runner", "testmain"},
 		{"tests/shared/records", "testrecords"},
+		{"../enkv-extensions/distribution/qualification/records", "testrecords"},
 		{"tests/shared/catalog", "testcatalog"},
 	} {
 		files, err := os.ReadDir(filepath.Join(root, item.source))
@@ -68,6 +70,9 @@ func bootstrap() error {
 				continue
 			}
 			target := filepath.Join(root, "core/internal", item.target, file.Name())
+			if _, exists := replacements[target]; exists {
+				return fmt.Errorf("test tool sources have a duplicate filename")
+			}
 			if _, err := os.Lstat(target); !os.IsNotExist(err) {
 				return fmt.Errorf("test tool overlay cannot replace a Core file")
 			}

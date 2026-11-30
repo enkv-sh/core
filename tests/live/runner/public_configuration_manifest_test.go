@@ -23,7 +23,7 @@ import (
 	"enkv.sh/core/testsupport/nativeprocess"
 )
 
-const publicManifestFormatContract = "ENKV/CONSUMPTION-MANIFEST/v3"
+const publicManifestFormatContract = "ENKV/CONSUMPTION-MANIFEST/v5"
 const publicManifestConfigContract = "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1"
 const publicManifestPlain = "public output plain"
 
@@ -45,16 +45,33 @@ type publicManifestPolicy struct {
 }
 
 type publicManifestDestination struct {
-	Destination     string                `json:"destination_id"`
-	Binding         string                `json:"binding_incarnation_id"`
-	Incarnation     string                `json:"entry_incarnation_id"`
-	Service         string                `json:"service_contract_id"`
-	Locator         string                `json:"consumer_locator"`
-	TargetContract  string                `json:"target_contract_id"`
-	CanonicalTarget string                `json:"canonical_target"`
-	TargetData      string                `json:"target_data_base64"`
-	Encoding        string                `json:"payload_encoding"`
-	Policy          *publicManifestPolicy `json:"consumer_policy"`
+	Destination        string                `json:"destination_id"`
+	Binding            string                `json:"binding_incarnation_id"`
+	Incarnation        string                `json:"entry_incarnation_id"`
+	Service            string                `json:"service_contract_id"`
+	Locator            string                `json:"consumer_locator"`
+	TargetContract     string                `json:"target_contract_id"`
+	CanonicalTarget    string                `json:"canonical_target"`
+	TargetData         string                `json:"target_data_base64"`
+	Encoding           string                `json:"payload_encoding"`
+	ConsumerParameters json.RawMessage       `json:"consumer_parameters"`
+	Policy             *publicManifestPolicy `json:"consumer_policy"`
+}
+
+// Generic JSON renders absent parameters as an empty object. Stored target
+// and INI projections retain the empty byte sequence for absence.
+func (d publicManifestDestination) selectedParameters() []byte {
+	if bytes.Equal(d.ConsumerParameters, []byte("{}")) {
+		return nil
+	}
+	return d.ConsumerParameters
+}
+
+func (d publicManifestDestination) expectedWriteSettings() []byte {
+	if d.Destination == "aws-secrets-manager" {
+		return []byte(`{"value_type":"string"}`)
+	}
+	return nil
 }
 
 type publicManifestRenderer = records.PublicManifestRenderer
@@ -87,10 +104,11 @@ func publicManifestScopeMatches(scope publicManifestScope, want publicManifestAr
 // Expected public target bytes are derived from the plugin's documented field
 // order and primitive encodings, without its target or policy implementation.
 func publicManifestDestinationExpected(t testing.TB, input liveRunInput, domain, destination, binding, entry, name, locator string) publicManifestDestination {
-	d := publicManifestDestination{Destination: destination, Binding: binding, Incarnation: entry, Encoding: "base64"}
+	d := publicManifestDestination{Destination: destination, Binding: binding, Incarnation: entry, Encoding: "base64", ConsumerParameters: json.RawMessage("{}")}
 	var data []byte
 	switch destination {
 	case "aws-secrets-manager":
+		d.ConsumerParameters = json.RawMessage(`{"value_type":"string"}`)
 		d.Service, d.TargetContract = "ENKV/OUTPUT/AWS-SECRETS-MANAGER/v1", "ENKV/OUTPUT/AWS-SECRETS-MANAGER/TARGET/v1"
 		d.CanonicalTarget = "arn:aws:secretsmanager:" + input.Settings.Region + ":" + input.Settings.Account + ":secret:" + name
 		data = []byte(fmt.Sprintf(`{"account":%q,"region":%q,"name":%q}`, input.Settings.Account, input.Settings.Region, name))
@@ -300,7 +318,7 @@ func publicManifestPassiveSupport(t testing.TB, ctx context.Context, inv records
 			if entry.Plain {
 				encoding = contract.OutputEncodingRaw
 			}
-			want := contract.OutputTarget{EntryIncarnationID: target.EntryIncarnationID, ServiceContractID: d.Service, TargetContractID: d.TargetContract, CanonicalTarget: d.CanonicalTarget, ConsumerLocator: d.Locator, TargetData: data, PayloadEncoding: encoding, Capabilities: caps, CreateValueBounds: contract.OutputPayloadBounds{Maximum: 48000}, WriteValueBounds: contract.OutputPayloadBounds{Maximum: 48000}, Policy: policy}
+			want := contract.OutputTarget{EntryIncarnationID: target.EntryIncarnationID, ServiceContractID: d.Service, TargetContractID: d.TargetContract, CanonicalTarget: d.CanonicalTarget, ConsumerLocator: d.Locator, TargetData: data, PayloadEncoding: encoding, WriteSettings: d.expectedWriteSettings(), ConsumerParameters: d.selectedParameters(), Capabilities: caps, CreateValueBounds: contract.OutputPayloadBounds{Maximum: 48000}, WriteValueBounds: contract.OutputPayloadBounds{Maximum: 48000}, Policy: policy}
 			if dataErr != nil || err != nil || !reflect.DeepEqual(target, want) {
 				t.Fatal("manifest cleanup passive target meaning changed")
 			}
@@ -462,7 +480,7 @@ func publicManifestExpected(t testing.TB, ctx context.Context, inv records.Invoc
 				locator = birth.Evidence.ConsumerLocator
 			}
 			d := publicManifestDestinationExpected(t, input, facts.Observation.Domain, binding.DestinationID, id(binding.IncarnationID), facts.Entries[i].Incarnation, names[1], locator)
-			if target.ServiceContractID != d.Service || target.TargetContractID != d.TargetContract || target.CanonicalTarget != d.CanonicalTarget || base64.StdEncoding.EncodeToString(target.TargetData) != d.TargetData || target.PayloadEncoding != contract.OutputEncodingBase64 {
+			if target.ServiceContractID != d.Service || target.TargetContractID != d.TargetContract || target.CanonicalTarget != d.CanonicalTarget || base64.StdEncoding.EncodeToString(target.TargetData) != d.TargetData || target.PayloadEncoding != contract.OutputEncodingBase64 || target.WriteSemanticsID != "" || !bytes.Equal(target.WriteSettings, d.expectedWriteSettings()) || !bytes.Equal(target.ConsumerParameters, d.selectedParameters()) {
 				t.Fatal("manifest fixture selected target differs from literal expected meaning")
 			}
 			if d.Policy == nil {
@@ -1029,8 +1047,8 @@ func publicManifestFixtureFacts(t testing.TB) publicManifestFacts {
 func TestPublicManifestLiteralSelectionPartition(t *testing.T) {
 	f := publicManifestFixtureFacts(t)
 	plain := fmt.Sprintf(`{"name":"PLAIN","entry_incarnation_id":"%s","content":{"kind":"plain","value_base64":"cHVibGljIG91dHB1dCBwbGFpbg=="}}`, f.Entries[0].Incarnation)
-	cloud := fmt.Sprintf(`{"destination_id":"aws-secrets-manager","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"ENKV/OUTPUT/AWS-SECRETS-MANAGER/v1","consumer_locator":"arn:aws:secretsmanager:us-east-1:123456789012:secret:SECRET-AbCd12?stage=AWSCURRENT","target_contract_id":"ENKV/OUTPUT/AWS-SECRETS-MANAGER/TARGET/v1","canonical_target":"arn:aws:secretsmanager:us-east-1:123456789012:secret:SECRET","target_data_base64":"eyJhY2NvdW50IjoiMTIzNDU2Nzg5MDEyIiwicmVnaW9uIjoidXMtZWFzdC0xIiwibmFtZSI6IlNFQ1JFVCJ9","payload_encoding":"base64","consumer_policy":null}`, f.Entries[1].Destinations[0].Binding, f.Entries[1].Incarnation)
-	github := fmt.Sprintf(`{"destination_id":"github-environment","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"github-actions/service/v1","consumer_locator":"repos/owner/repo/environments/prod/secrets/SECRET","target_contract_id":"github-actions/target/v1","canonical_target":"repos/owner/repo/environments/prod/secrets/SECRET","target_data_base64":"eyJzY29wZSI6MywiY29vcmRpbmF0ZSI6InJlcG9zL293bmVyL3JlcG8vZW52aXJvbm1lbnRzL3Byb2Qvc2VjcmV0cy9TRUNSRVQifQ==","payload_encoding":"base64","consumer_policy":null},{"destination_id":"github-organization","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"github-actions/service/v1","consumer_locator":"orgs/organization/actions/secrets/SECRET","target_contract_id":"github-actions/target/v1","canonical_target":"orgs/organization/actions/secrets/SECRET","target_data_base64":"eyJzY29wZSI6MiwiY29vcmRpbmF0ZSI6Im9yZ3Mvb3JnYW5pemF0aW9uL2FjdGlvbnMvc2VjcmV0cy9TRUNSRVQifQ==","payload_encoding":"base64","consumer_policy":{"contract_id":"github-actions/org-visibility/v1","data_base64":"AAEDAAIAAAAAAAAAZQAAAAAAAADK","digest":"e3f9e43f2e876cea5bd2e8025d643408c4b31b886cb7952120878909ca36cbd8"}},{"destination_id":"github-repository","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"github-actions/service/v1","consumer_locator":"repos/owner/repo/actions/secrets/SECRET","target_contract_id":"github-actions/target/v1","canonical_target":"repos/owner/repo/actions/secrets/SECRET","target_data_base64":"eyJzY29wZSI6MSwiY29vcmRpbmF0ZSI6InJlcG9zL293bmVyL3JlcG8vYWN0aW9ucy9zZWNyZXRzL1NFQ1JFVCJ9","payload_encoding":"base64","consumer_policy":null}`, f.Entries[1].Destinations[1].Binding, f.Entries[1].Incarnation, f.Entries[1].Destinations[2].Binding, f.Entries[1].Incarnation, f.Entries[1].Destinations[3].Binding, f.Entries[1].Incarnation)
+	cloud := fmt.Sprintf(`{"destination_id":"aws-secrets-manager","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"ENKV/OUTPUT/AWS-SECRETS-MANAGER/v1","consumer_locator":"arn:aws:secretsmanager:us-east-1:123456789012:secret:SECRET-AbCd12?stage=AWSCURRENT","target_contract_id":"ENKV/OUTPUT/AWS-SECRETS-MANAGER/TARGET/v1","canonical_target":"arn:aws:secretsmanager:us-east-1:123456789012:secret:SECRET","target_data_base64":"eyJhY2NvdW50IjoiMTIzNDU2Nzg5MDEyIiwicmVnaW9uIjoidXMtZWFzdC0xIiwibmFtZSI6IlNFQ1JFVCJ9","payload_encoding":"base64","consumer_parameters":{"value_type":"string"},"consumer_policy":null}`, f.Entries[1].Destinations[0].Binding, f.Entries[1].Incarnation)
+	github := fmt.Sprintf(`{"destination_id":"github-environment","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"github-actions/service/v1","consumer_locator":"repos/owner/repo/environments/prod/secrets/SECRET","target_contract_id":"github-actions/target/v1","canonical_target":"repos/owner/repo/environments/prod/secrets/SECRET","target_data_base64":"eyJzY29wZSI6MywiY29vcmRpbmF0ZSI6InJlcG9zL293bmVyL3JlcG8vZW52aXJvbm1lbnRzL3Byb2Qvc2VjcmV0cy9TRUNSRVQifQ==","payload_encoding":"base64","consumer_parameters":{},"consumer_policy":null},{"destination_id":"github-organization","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"github-actions/service/v1","consumer_locator":"orgs/organization/actions/secrets/SECRET","target_contract_id":"github-actions/target/v1","canonical_target":"orgs/organization/actions/secrets/SECRET","target_data_base64":"eyJzY29wZSI6MiwiY29vcmRpbmF0ZSI6Im9yZ3Mvb3JnYW5pemF0aW9uL2FjdGlvbnMvc2VjcmV0cy9TRUNSRVQifQ==","payload_encoding":"base64","consumer_parameters":{},"consumer_policy":{"contract_id":"github-actions/org-visibility/v1","data_base64":"AAEDAAIAAAAAAAAAZQAAAAAAAADK","digest":"e3f9e43f2e876cea5bd2e8025d643408c4b31b886cb7952120878909ca36cbd8"}},{"destination_id":"github-repository","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"github-actions/service/v1","consumer_locator":"repos/owner/repo/actions/secrets/SECRET","target_contract_id":"github-actions/target/v1","canonical_target":"repos/owner/repo/actions/secrets/SECRET","target_data_base64":"eyJzY29wZSI6MSwiY29vcmRpbmF0ZSI6InJlcG9zL293bmVyL3JlcG8vYWN0aW9ucy9zZWNyZXRzL1NFQ1JFVCJ9","payload_encoding":"base64","consumer_parameters":{},"consumer_policy":null}`, f.Entries[1].Destinations[1].Binding, f.Entries[1].Incarnation, f.Entries[1].Destinations[2].Binding, f.Entries[1].Incarnation, f.Entries[1].Destinations[3].Binding, f.Entries[1].Incarnation)
 	secret := func(destinations string) string {
 		return fmt.Sprintf(`{"name":"SECRET","entry_incarnation_id":"%s","content":{"kind":"secret","destinations":[%s]}}`, f.Entries[1].Incarnation, destinations)
 	}
@@ -1051,7 +1069,7 @@ func TestPublicManifestLiteralSelectionPartition(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			_, got := publicManifestArtifactExpected(f, row.request)
-			want := fmt.Sprintf(`{"schema":"ENKV/CONSUMPTION-MANIFEST/v3","format_contract_id":"ENKV/CONSUMPTION-MANIFEST/v3","config_contract_id":"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1","observation":{"domain_id":"%s","head_revision_id":"%s","snapshot_id":"%s"},"target_recipient_id":"%s","selection":{"target_mode":"%s","entry_mode":"%s"},"service_filter":%s,"entries":[%s],"excluded_entries":[%s],"evidence_limit":"authorized-input-and-exact-bytes"}`, f.Observation.Domain, f.Observation.Revision, f.Observation.Snapshot, row.target, row.targetMode, row.entryMode, row.service, row.entries, row.excluded)
+			want := fmt.Sprintf(`{"schema":"ENKV/CONSUMPTION-MANIFEST/v5","format_contract_id":"ENKV/CONSUMPTION-MANIFEST/v5","config_contract_id":"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1","observation":{"domain_id":"%s","head_revision_id":"%s","snapshot_id":"%s"},"target_recipient_id":"%s","selection":{"target_mode":"%s","entry_mode":"%s"},"service_filter":%s,"entries":[%s],"excluded_entries":[%s],"evidence_limit":"authorized-input-and-exact-bytes"}`, f.Observation.Domain, f.Observation.Revision, f.Observation.Snapshot, row.target, row.targetMode, row.entryMode, row.service, row.entries, row.excluded)
 			if string(got) != want {
 				t.Fatal("public manifest oracle differs from the independently written literal partition")
 			}

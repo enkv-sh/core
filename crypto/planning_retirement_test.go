@@ -47,7 +47,7 @@ func TestPlanningRetirementFeasibilityRequiresExactEqualRead(t *testing.T) {
 				a.Options.Purpose = contract.PlanningEquality
 			}
 			ctx := planningContext(t)
-			owner, err := NewPlanningCustody(ctx, route, a)
+			owner, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 			if condition != "equal" && condition != "changed" {
 				if err == nil || owner != nil {
 					if owner != nil {

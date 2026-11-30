@@ -22,11 +22,11 @@ func publicationContractVectorID(t *testing.T, text string) ID {
 // full_only: false
 func TestPublicationContractDigests(t *testing.T) {
 	// Independent Python hashlib/struct literals: UTF8 blob32 identity,
-	// wire4 semantic request, then wire/result/evidence schema roles 4/1/3.
-	protocol := publicationContractVectorID(t, "c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf2")
+	// wire8 semantic request, then wire/result/evidence schema roles 8/1/3.
+	protocol := publicationContractVectorID(t, "a2cd040818ebc3731bf8d3d08f525ab94e8e7ad47780e5bdab98b6c41df7f827")
 	config := publicationContractVectorID(t, "73a7d313254227a07dcc88482fba1ca4080c8c3772a4df4d8245a588e8654812")
 	artifact := publicationContractVectorID(t, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
-	for _, vector := range []struct{ preimage, digest string }{{"454e4b562f4f55545055542f434f4e4649472d434f4e54524143542f7631000000000e707269766174652d636f6e666967", "73a7d313254227a07dcc88482fba1ca4080c8c3772a4df4d8245a588e8654812"}, {"454e4b562f4f55545055542f524551554553542d434f4e54524143542f763200c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf273a7d313254227a07dcc88482fba1ca4080c8c3772a4df4d8245a588e86548120000000f707269766174652d736572766963650000000e707269766174652d74617267657403", "da8e6d7a8a2bf95cd54b53f668bd61bd52dd2b60795f5b8a0ae59be664581d6d"}, {"454e4b562f4f55545055542f524553504f4e53452d434f4e54524143542f763200da8e6d7a8a2bf95cd54b53f668bd61bd52dd2b60795f5b8a0ae59be664581d6d000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000600010003", "ff1312f94467a5b6b997f73abecbae799d4e18c6ab81d76d1aa9133da9f5dfe8"}} {
+	for _, vector := range []struct{ preimage, digest string }{{"454e4b562f4f55545055542f434f4e4649472d434f4e54524143542f7631000000000e707269766174652d636f6e666967", "73a7d313254227a07dcc88482fba1ca4080c8c3772a4df4d8245a588e8654812"}, {"454e4b562f4f55545055542f524551554553542d434f4e54524143542f763200a2cd040818ebc3731bf8d3d08f525ab94e8e7ad47780e5bdab98b6c41df7f82773a7d313254227a07dcc88482fba1ca4080c8c3772a4df4d8245a588e86548120000000f707269766174652d736572766963650000000e707269766174652d74617267657403", "db7808e9f45f094150a66c75bbb9a85397f5e0179999a2de0adc803c7f56f888"}, {"454e4b562f4f55545055542f524553504f4e53452d434f4e54524143542f763200db7808e9f45f094150a66c75bbb9a85397f5e0179999a2de0adc803c7f56f888000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000800010003", "55a2fc679af9dae7f8b9fdbea3e79a59d33b2e44967d94bd7fb29e09b4f2484b"}} {
 		body, err := hex.DecodeString(vector.preimage)
 		if err != nil || ID(sha256.Sum256(body)) != publicationContractVectorID(t, vector.digest) {
 			t.Fatal("independent literal", err)
@@ -37,11 +37,11 @@ func TestPublicationContractDigests(t *testing.T) {
 		t.Fatal("configuration identity", err)
 	}
 	got, err := PublicationRequestContractDigest(protocol, config, "private-service", "private-target", PublicationWriteValue)
-	if err != nil || got != publicationContractVectorID(t, "da8e6d7a8a2bf95cd54b53f668bd61bd52dd2b60795f5b8a0ae59be664581d6d") {
+	if err != nil || got != publicationContractVectorID(t, "db7808e9f45f094150a66c75bbb9a85397f5e0179999a2de0adc803c7f56f888") {
 		t.Fatal("request contract", err)
 	}
 	response, err := PublicationResponseContractDigest(got, artifact)
-	if err != nil || response != publicationContractVectorID(t, "ff1312f94467a5b6b997f73abecbae799d4e18c6ab81d76d1aa9133da9f5dfe8") {
+	if err != nil || response != publicationContractVectorID(t, "55a2fc679af9dae7f8b9fdbea3e79a59d33b2e44967d94bd7fb29e09b4f2484b") {
 		t.Fatal("response contract", err)
 	}
 	seen := make(map[ID]bool)
@@ -72,7 +72,7 @@ func TestPublicationContractDigests(t *testing.T) {
 
 // full_only: false
 func TestPublicationContractDigestRefusesInvalidInputs(t *testing.T) {
-	protocol := publicationContractVectorID(t, "c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf2")
+	protocol := publicationContractVectorID(t, "a2cd040818ebc3731bf8d3d08f525ab94e8e7ad47780e5bdab98b6c41df7f827")
 	config := publicationTestID(1)
 	for _, bad := range []string{"", strings.Repeat("x", 257), string([]byte{255})} {
 		if _, err := OutputConfigContractDigest(bad); err == nil {
@@ -107,7 +107,7 @@ func TestPublicationContractDigestRefusesInvalidInputs(t *testing.T) {
 
 // full_only: false
 func TestPublicationContractAdmitsUnregisteredSemanticContracts(t *testing.T) {
-	protocol := publicationContractVectorID(t, "c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf2")
+	protocol := publicationContractVectorID(t, "a2cd040818ebc3731bf8d3d08f525ab94e8e7ad47780e5bdab98b6c41df7f827")
 	for _, identity := range []string{"private-local/v1", "αβ", strings.Repeat("x", 256)} {
 		config, err := OutputConfigContractDigest(identity)
 		if err != nil {

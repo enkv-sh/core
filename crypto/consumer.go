@@ -56,7 +56,7 @@ func (r *Runtime) admitConsumer(id, purpose, sinkID, routeID contract.ID, select
 	if r == nil || id.IsZero() || purpose.IsZero() || sinkID.IsZero() || routeID.IsZero() || sink == nil || !validDeadline(deadline) || sink.Identity() != sinkID {
 		return ErrAdmission
 	}
-	index, packetContext, ok := checkConsumerSelection(selection, r.family)
+	index, packetContext, ok := checkConsumerSelection(selection, r.family, r.contracts.CryptoSupportID())
 	if !ok {
 		return ErrAdmission
 	}
@@ -108,7 +108,10 @@ func (r *Runtime) admitCheckedConsumer(id, purpose, sinkID, routeID contract.ID,
 	return nil
 }
 
-func checkConsumerValueSelection(s contract.ConsumerSelection, family contract.Family) (int, contract.ID, bool) {
+func checkConsumerValueSelection(s contract.ConsumerSelection, family contract.Family, support contract.ID) (int, contract.ID, bool) {
+	return checkConsumerValueProfile(s, family, contract.CompatibilityID(), support)
+}
+func checkConsumerValueProfile(s contract.ConsumerSelection, family contract.Family, compatibility, support contract.ID) (int, contract.ID, bool) {
 	for _, id := range []contract.ID{s.DomainID, s.SnapshotID, s.HEADDigest, s.AccessRoot, s.EntryDigest, s.HEADRevision} {
 		if id.IsZero() {
 			return 0, contract.ID{}, false
@@ -130,8 +133,8 @@ func checkConsumerValueSelection(s contract.ConsumerSelection, family contract.F
 		return 0, contract.ID{}, false
 	}
 	c, m, p := s.Core, s.Entry, s.Payload
-	actual, err := contract.ValueCoreForEntry(s.DomainID, contract.CompatibilityID(), m)
-	if err != nil || c != actual || c.CompatibilityID != contract.CompatibilityID() || c.CryptoSupportID != contract.CryptoSupportID() {
+	actual, err := contract.ValueCoreForEntry(s.DomainID, compatibility, m)
+	if err != nil || c != actual || c.CompatibilityID != compatibility || support.IsZero() || c.CryptoSupportID != support {
 		return 0, contract.ID{}, false
 	}
 	parsed, err := contract.InspectCanonicalPayload(m.ValueBytes)
@@ -165,8 +168,8 @@ func checkConsumerValueSelection(s contract.ConsumerSelection, family contract.F
 	return index, packetContext, err == nil
 }
 
-func checkConsumerSelection(s contract.ConsumerSelection, family contract.Family) (int, contract.ID, bool) {
-	index, packet, ok := checkConsumerValueSelection(s, family)
+func checkConsumerSelection(s contract.ConsumerSelection, family contract.Family, support contract.ID) (int, contract.ID, bool) {
+	index, packet, ok := checkConsumerValueSelection(s, family, support)
 	if !ok {
 		return 0, contract.ID{}, false
 	}

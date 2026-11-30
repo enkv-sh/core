@@ -110,7 +110,7 @@ func (s *StateSession) prepareGeneratedPlan(ctx context.Context, permit *admitte
 	if plan.phase != nil {
 		source.PhaseID = mustGeneratedPhaseID(*plan.phase)
 	}
-	op := &cryptoOperation{observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, authority: s.admission.recipient,
+	op := &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, authority: s.admission.recipient,
 		context: plan.request.Context, deadline: permit.deadline, bindings: bindings}
 	p := &generatedPreparation{operation: op}
 	if plan.phase != nil {
@@ -141,7 +141,7 @@ func (s *StateSession) prepareGeneratedPlan(ctx context.Context, permit *admitte
 			}
 		}
 	}
-	p.operation.qualificationCounts = s.generatedQualificationCounts(bindings)
+	p.operation.qualificationCounts = s.generatedQualificationCounts(bindings, cryptoPublicReadLimit(permit.crypto, s.admission.store.Contracts.KMS))
 	reply, res := p.exchange(ctx, contract.CryptoCompare, body)
 	if res.Outcome != 0 {
 		return nil, res

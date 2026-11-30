@@ -32,9 +32,13 @@ func TestKeyUsesAggregateExactRowsWithoutMergingOutcomes(t *testing.T) {
 	if !slices.Equal(distinct.KeyUseRows, expected) {
 		t.Fatalf("distinct outcomes differ: got=%+v want=%+v", distinct.KeyUseRows, expected)
 	}
-	before := slices.Clone(distinct.KeyUseRows)
-	if appendKeyUses(&distinct, row, contract.KeyUseMaterialOpen, uses, 9) || !slices.Equal(distinct.KeyUseRows, before) {
-		t.Fatal("total-use refusal changed existing evidence")
+	refused := contract.CryptoResponse{Kind: contract.CryptoPrepare, KeyUseRows: slices.Clone(distinct.KeyUseRows)}
+	observed := slices.Clone(expected)
+	for i := range observed {
+		observed[i].Count *= 2
+	}
+	if appendKeyUses(&refused, row, contract.KeyUseMaterialOpen, uses, 9) || !slices.Equal(refused.KeyUseRows, observed) {
+		t.Fatal("total-use refusal lost actual use evidence")
 	}
 	if !appendKeyUses(&distinct, row, contract.KeyUseMaterialOpen, uses, 10) {
 		t.Fatal("same binding, purpose and outcomes did not merge")
@@ -71,7 +75,7 @@ func TestKeyUsesAggregateExactRowsWithoutMergingOutcomes(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply.KeyUseRows[0].Count = math.MaxUint32
-	before = slices.Clone(reply.KeyUseRows)
+	before := slices.Clone(reply.KeyUseRows)
 	if appendKeyUses(&reply, row, contract.KeyUseMaterialOpen, KeyUses{Completed: 1}, 1) {
 		t.Fatal("accepted use count overflow")
 	}

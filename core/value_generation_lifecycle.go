@@ -593,7 +593,7 @@ func (s *StateSession) prepareGeneratedLifecycle(ctx context.Context, permit *ad
 		source = verifiedSource
 		source.OperationID = permit.plan.identity.operation
 		source.PhaseID = reservation.candidate.head.Generator.PhaseID
-		p.operation = &cryptoOperation{observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, authority: s.admission.recipient,
+		p.operation = &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, authority: s.admission.recipient,
 			context: q.Context, deadline: permit.deadline, bindings: bindings, sourceCount: 1}
 		body, err := contract.EncodeCryptoGeneratedCompareRequest(q)
 		if err != nil {

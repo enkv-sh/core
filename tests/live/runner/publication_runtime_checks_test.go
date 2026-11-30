@@ -187,7 +187,7 @@ func TestLivePublicationMixedConfigurationUsesCanonicalDestinationOrder(t *testi
 				cloudBase, cloudLocator := "arn:aws:secretsmanager:us-east-1:123456789012:secret:", "?stage=AWSCURRENT"
 				// These complete literals follow the public service contracts and do not
 				// call the fixture destination or target constructors under test.
-				cloudSource := contract.OutputDestination{ConfigContractID: "ENKV/OUTPUT/AWS-SECRETS-MANAGER/CONFIG/v1", ServiceContractID: "ENKV/OUTPUT/AWS-SECRETS-MANAGER/v1", CanonicalSettings: []byte(`{"account":"123456789012","region":"us-east-1"}`), Capabilities: contract.OutputCapabilityCreateEmpty | contract.OutputCapabilityWriteValue | contract.OutputCapabilityDeleteOwned | contract.OutputCapabilityDeleteReservedSlot}
+				cloudSource := contract.OutputDestination{ConfigContractID: "ENKV/OUTPUT/AWS-SECRETS-MANAGER/CONFIG/v1", ServiceContractID: "ENKV/OUTPUT/AWS-SECRETS-MANAGER/v1", CanonicalSettings: []byte(`{"account":"123456789012","region":"us-east-1","value_type":"binary"}`), Capabilities: contract.OutputCapabilityCreateEmpty | contract.OutputCapabilityWriteValue | contract.OutputCapabilityDeleteOwned | contract.OutputCapabilityDeleteReservedSlot}
 				if cloud == "gcp-secret-manager" {
 					cloudBase, cloudLocator = "projects/123456789/secrets/", "/versions/latest"
 					cloudSource = contract.OutputDestination{ConfigContractID: "ENKV/OUTPUT/GCP-SECRET-MANAGER/CONFIG/v1", ServiceContractID: "ENKV/OUTPUT/GCP-SECRET-MANAGER/v1", CanonicalSettings: []byte(`{"project_number":"123456789"}`), Capabilities: contract.OutputCapabilityCreateEmpty | contract.OutputCapabilityWriteValue | contract.OutputCapabilityDeleteOwned | contract.OutputCapabilityDeleteReservedSlot}

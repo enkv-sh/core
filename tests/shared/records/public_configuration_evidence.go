@@ -209,7 +209,7 @@ func publicEvidenceFamily(provider string) contract.Family {
 func publicEvidenceIdentity(run, scenario, provider, recovery, prefix, binding string) bool {
 	return ValidRunID(run) && catalog.HasFixtureCapability(scenario, catalog.FixturePublicConfiguration) &&
 		publicEvidenceFamily(provider).Valid() && (recovery == "enabled" || recovery == "disabled") &&
-		contract.StorePrefixValid(publicEvidenceFamily(provider), prefix) &&
+		publicEvidencePrefix(provider, prefix) &&
 		strings.HasPrefix(prefix, "enkv-test/"+run+"/") && validHex(binding, 32)
 }
 func publicEvidenceToken(t PublicConfigurationToken, family contract.Family) bool {
@@ -682,4 +682,15 @@ func ReadPublicConfigurationEvidenceManifest(path string, expected PublicConfigu
 		return PublicConfigurationEvidenceManifest{}, err
 	}
 	return ReadPublicConfigurationEvidenceManifestBytes(body, expected)
+}
+
+func publicEvidencePrefix(provider, prefix string) bool {
+	switch provider {
+	case "aws":
+		return publicEvidenceAWSPrefix != nil && publicEvidenceAWSPrefix(prefix)
+	case "gcp":
+		return publicEvidenceGCPPrefix != nil && publicEvidenceGCPPrefix(prefix)
+	default:
+		return false
+	}
 }

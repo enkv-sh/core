@@ -416,8 +416,9 @@ func (s *StateSession) reserveFirstEndWorkPublication(ctx context.Context, sourc
 			return fmt.Errorf("check publication intent compaction: %w", err)
 		}
 	}
+	origins := s.publicationProofOrigins()
 	for _, group := range s.adminIndex.Groups {
-		if !administrativeTargetSelectable(s.root, s.adminIndex, group, coordinates) {
+		if !administrativeTargetSelectable(s.root, s.adminIndex, group, coordinates, origins) {
 			continue
 		}
 		if publicationExitFits && (group.OwnerKind == format.AdministrativePublicationCoordinate || group.OwnerKind == format.AdministrativePublicationMarker) {

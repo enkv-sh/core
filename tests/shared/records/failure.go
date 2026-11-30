@@ -238,6 +238,9 @@ func validFailureSource(source string) bool {
 	}
 	root, _, _ := strings.Cut(source, "/")
 	switch root {
+	case "extensions":
+		parts := strings.Split(source, "/")
+		return len(parts) == 4 && parts[1] == "qualification" && (parts[2] == "runner" || parts[2] == "records" || parts[2] == "nativeprocess")
 	case "core", "crypto", "tests", "providers", "compositions", "protocols", "telemetry":
 		return true
 	case "sdk":
@@ -647,6 +650,13 @@ func failureSourceMatchesOwner(caller, source string) bool {
 			continue
 		}
 		relative := strings.TrimPrefix(remainder, "/")
+		if row.Selector == "core" && strings.HasPrefix(relative, "internal/testmain/") &&
+			source == "extensions/qualification/runner/"+strings.TrimPrefix(relative, "internal/testmain/") {
+			return true
+		}
+		if row.Selector == "core" && strings.HasPrefix(relative, "internal/testrecords/") && source == "extensions/qualification/records/"+strings.TrimPrefix(relative, "internal/testrecords/") {
+			return true
+		}
 		if source == row.Selector+"/"+relative {
 			return true
 		}
@@ -657,7 +667,7 @@ func failureSourceMatchesOwner(caller, source string) bool {
 		if row.Selector == "crypto" && strings.HasPrefix(source, "tests/crypto/") && relative == "zz_test_"+strings.TrimPrefix(source, "tests/crypto/") {
 			return true
 		}
-		for _, overlay := range append(TestAdmissionOverlays(), LiveTestSupportOverlays()...) {
+		for _, overlay := range append(append(TestAdmissionOverlays(), LiveTestSupportOverlays()...), GeneratedTestSourceOverlays()...) {
 			if source == overlay.Source && row.Selector+"/"+relative == overlay.Target {
 				return true
 			}

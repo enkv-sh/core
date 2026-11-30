@@ -32,7 +32,7 @@ func NewInitializationCustody(r *Runtime, request contract.CryptoQualifyInitKeys
 func newInitializationCustody(r *Runtime, request contract.CryptoQualifyInitKeysRequest,
 	publicRoutes, privateRoutes map[contract.ID]contract.ID, deadline time.Time,
 	install func(contract.CryptoQualifyInitKeysRequest, contract.ID, map[contract.ID]contract.ID, map[contract.ID]contract.ID, time.Time) (*initAdmission, error)) (*InitializationCustody, error) {
-	a, err := install(request, contract.CryptoSupportID(), publicRoutes, privateRoutes, deadline)
+	a, err := install(request, r.contracts.CryptoSupportID(), publicRoutes, privateRoutes, deadline)
 	if err != nil {
 		return nil, err
 	}
@@ -46,6 +46,13 @@ func newInitializationCustody(r *Runtime, request contract.CryptoQualifyInitKeys
 		return nil, ErrAdmission
 	}
 	return &InitializationCustody{runtime: r, admission: a}, nil
+}
+
+func (c *InitializationCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.runtime == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.runtime.QualificationProfile()
 }
 
 func (c *InitializationCustody) InstanceID() contract.ID {

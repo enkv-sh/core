@@ -43,7 +43,7 @@ func TestReaderManifestUsesSelectedAWSBirthForConsumerRequest(t *testing.T) {
 		t.Fatal("cold selected birth", result)
 	}
 	engine, _, _ := readerEngineFixture(t, env, selected)
-	engine.validator = NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	engine.validator = NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	creates, cas := f.store.creates, f.store.cas

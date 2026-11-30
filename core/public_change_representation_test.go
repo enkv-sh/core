@@ -35,7 +35,7 @@ func TestPublicChangePlainValuesUseApplicationBytes(t *testing.T) {
 			after := ownPublicConfiguration(before)
 			after.Entries.Value[0].InputEncoding = publicPresent(fixture.afterEncoding)
 			after.Entries.Value[0].PlainValue = publicPresent([]byte(fixture.afterRetained))
-			v := NewPublicConfigurationValidator(nil)
+			v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 			got := comparePublicConfigurations(t.Context(), v.Validate(t.Context(), after), v.Validate(t.Context(), before))
 			subject := contract.DiagnosticSubject{Kind: contract.SubjectEntry, Name: "plain"}
 			var want []contract.ComparisonChange
@@ -73,7 +73,7 @@ func TestPublicChangePlainValuesUseApplicationBytes(t *testing.T) {
 					// representation dependency when other facts are incomplete.
 					before.Routing = publicPresent([]contract.PublicRoutingRule{{Key: contract.PublicRoutingKey{EntrySelector: contract.PublicDefaultRoute}, Destinations: publicPresent([]string{})}})
 					after := ownPublicConfiguration(before)
-					after.Store.Prefix = publicPresent("known-change")
+					publicFixtureStoreLocation(t, &after.Store, after.Store.Region.Value, after.Store.Bucket.Value, "known-change", after.Store.ExpectedOwner.Value)
 					after.Entries.Value[0].PlainValue = publicPresent([]byte("ABD"))
 					if encoding == contract.InputEncodingBase64 {
 						after.Entries.Value[0].PlainValue = publicPresent([]byte("QUJE"))
@@ -88,12 +88,12 @@ func TestPublicChangePlainValuesUseApplicationBytes(t *testing.T) {
 						target.InputEncoding = contract.PublicField[uint8]{State: contract.PublicUnavailable}
 						reason = contract.ReasonPublicFactUnavailable
 					}
-					v := NewPublicConfigurationValidator(nil)
+					v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 					got := comparePublicConfigurations(t.Context(), v.Validate(t.Context(), after), v.Validate(t.Context(), before))
 					subject := contract.DiagnosticSubject{Kind: contract.SubjectEntry, Name: "plain"}
 					failures := []contract.Diagnostic{{Subject: subject, Path: []contract.DiagnosticField{contract.FieldInputEncoding}, Outcome: contract.DiagnosticUnable, Reason: reason}}
 					failures = append(failures, contract.Diagnostic{Subject: subject, Path: []contract.DiagnosticField{contract.FieldPlainValue}, Outcome: contract.DiagnosticUnable, Reason: contract.ReasonInvalidInput})
-					changes := []contract.ComparisonChange{{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldPrefix}, Action: contract.ComparisonChanged, Before: presentChangeSide(contract.ComparisonText("team/prod")), After: presentChangeSide(contract.ComparisonText("known-change"))}}
+					changes := []contract.ComparisonChange{{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldStoreLocation}, Action: contract.ComparisonChanged, Before: presentChangeSide(contract.ComparisonBytes(publicFixtureLocationBytes("us-central1", "enkv-example-bucket", "team/prod"))), After: presentChangeSide(contract.ComparisonBytes(publicFixtureLocationBytes("us-central1", "enkv-example-bucket", "known-change")))}}
 					if got.Verdict != contract.ComparisonUnable || !got.DiagnosticsComplete || !reflect.DeepEqual(got.Diagnostics, failures) || !reflect.DeepEqual(got.Changes, changes) {
 						t.Fatalf("unavailable representation produced a dependent value or lost independent truth: %+v", got)
 					}

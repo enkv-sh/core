@@ -7,6 +7,7 @@ import (
 	"debug/buildinfo"
 	"encoding/json"
 	"encoding/pem"
+	"enkv.sh/core/testsupport/providercell"
 	"errors"
 	"fmt"
 	"net/http"
@@ -718,11 +719,11 @@ func installationAssertPrepared(t *testing.T, body []byte, builds map[string]ins
 		protocol               uint32
 	}{
 		{"generator", "cloudflare-account-token", "7ede2a15bbf86395c097322b651f2752f9adf1bdfa346f09683e20e670ff10c1", 5},
-		{"output", "aws-secrets-manager", "ENKV/OUTPUT/AWS-SECRETS-MANAGER/CONFIG/v1", 6},
-		{"output", "gcp-secret-manager", "ENKV/OUTPUT/GCP-SECRET-MANAGER/CONFIG/v1", 6},
-		{"output", "github-actions-environment", "github-actions/environment-config/v1", 6},
-		{"output", "github-actions-organization", "github-actions/organization-config/v1", 6},
-		{"output", "github-actions-repository", "github-actions/repository-config/v1", 6},
+		{"output", "aws-secrets-manager", "ENKV/OUTPUT/AWS-SECRETS-MANAGER/CONFIG/v1", 8},
+		{"output", "gcp-secret-manager", "ENKV/OUTPUT/GCP-SECRET-MANAGER/CONFIG/v1", 8},
+		{"output", "github-actions-environment", "github-actions/environment-config/v1", 8},
+		{"output", "github-actions-organization", "github-actions/organization-config/v1", 8},
+		{"output", "github-actions-repository", "github-actions/repository-config/v1", 8},
 	} {
 		build, ok := builds[declared.plugin]
 		if !ok {
@@ -837,8 +838,8 @@ func installationSource(t *testing.T, family string, outputs bool) string {
 		t.Fatal(err)
 	}
 	// The signed archive is unchanged. This newly encoded basis uses its public keys only.
-	d.InterpretationID, d.TrustInterpretationID = contract.InterpretationID(), contract.TrustInterpretationID()
-	d.CompatibilityID, d.CryptoSupportID = contract.CompatibilityID(), contract.CryptoSupportID()
+	d.InterpretationID, d.TrustInterpretationID = providercell.Contracts(d.Provider).InterpretationID(), providercell.Contracts(d.Provider).TrustInterpretationID()
+	d.CompatibilityID, d.CryptoSupportID = contract.CompatibilityID(), providercell.Contracts(d.Provider).CryptoSupportID()
 	d.NormalSigning.Binding.Interpretation = d.InterpretationID
 	if d.Recovery != nil {
 		recovery := *d.Recovery

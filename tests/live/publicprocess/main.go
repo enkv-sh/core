@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 	"flag"
 	"io"
@@ -101,7 +103,7 @@ func runPublicProcess(args []string, out io.Writer) int {
 	routeText := hex.EncodeToString(route[:])
 	selected := compositionfull.ReconstructionConfig{Family: model.Provider}
 	if model.Provider == contract.AWS {
-		normal, ok := contract.ParseAWSKeySelector(model.Authority.SigningSelector, true)
+		normal, ok := awskeyselector.Parse(model.Authority.SigningSelector, true)
 		if !ok {
 			return 2
 		}
@@ -110,14 +112,14 @@ func runPublicProcess(args []string, out io.Writer) int {
 			Normal:    &awsprovider.PublicSigningAnchorConfig{Role: contract.NormalSigningRole, Region: normal.Region, KeyARN: model.Authority.SigningSelector, CredentialRoute: route, Timeout: time.Minute, Transport: &http.Transport{TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second}},
 			KeyAccess: compositionaws.ReconstructionKeyAccessConfig{CredentialRoute: route, Timeout: time.Minute, Transport: &http.Transport{TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second}}}
 		if model.RecoveryEnabled {
-			recovery, ok := contract.ParseAWSKeySelector(model.Recovery.SigningSelector, true)
+			recovery, ok := awskeyselector.Parse(model.Recovery.SigningSelector, true)
 			if !ok {
 				return 2
 			}
 			selected.AWS.Recovery = &awsprovider.PublicSigningAnchorConfig{Role: contract.RecoverySigningRole, Region: recovery.Region, KeyARN: model.Recovery.SigningSelector, CredentialRoute: route, Timeout: time.Minute, Transport: &http.Transport{TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second}}
 		}
 	} else if model.Provider == contract.GCP {
-		normal, ok := contract.ParseGCPKeySelector(model.Authority.SigningSelector, true)
+		normal, ok := gcpkeyselector.Parse(model.Authority.SigningSelector, true)
 		if !ok {
 			return 2
 		}
@@ -126,7 +128,7 @@ func runPublicProcess(args []string, out io.Writer) int {
 			Normal:    &gcp.PublicSigningAnchorConfig{Role: contract.NormalSigningRole, Region: normal.Region, KeyVersion: model.Authority.SigningSelector, CredentialRoute: routeText},
 			KeyAccess: compositiongcp.ReconstructionKeyAccessConfig{CredentialRoute: route}}
 		if model.RecoveryEnabled {
-			recovery, ok := contract.ParseGCPKeySelector(model.Recovery.SigningSelector, true)
+			recovery, ok := gcpkeyselector.Parse(model.Recovery.SigningSelector, true)
 			if !ok {
 				return 2
 			}
@@ -153,7 +155,7 @@ func runPublicProcess(args []string, out io.Writer) int {
 	}
 	if *reconstructOutput != "" {
 		if err := emitReconstructedPair(ctx, pair, model, projection, *reconstructOutput); err != nil {
-			return publicPreparationRefused(out, preparationReconstructionOutput)
+			return publicPreparationRefused(out, publicPreparationFailureStage(err))
 		}
 	}
 	if *materialize {
@@ -266,6 +268,14 @@ const (
 	preparationSuccessorCommit
 	preparationSuccessorPredecessor
 	preparationReconstructionOutput
+	preparationReconstructionBasis
+	preparationReconstructionModel
+	preparationReconstructionCapture
+	preparationReconstructionPair
+	preparationReconstructionIndependence
+	preparationReconstructionStage
+	preparationReconstructionCommit
+	preparationReconstructionUnchanged
 )
 
 type publicPreparationFailure struct {

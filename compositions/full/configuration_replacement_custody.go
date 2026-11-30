@@ -52,7 +52,7 @@ func (operation *configurationReplacementOperation) admitSuccessionCustody(ctx c
 	if err != nil {
 		return nil, err
 	}
-	runtime, err := enkvcrypto.New(operation.family, []enkvcrypto.KeyAccess{sourceKey, successorKey})
+	runtime, err := enkvcrypto.New(stateProviderContracts(operation.family), []enkvcrypto.KeyAccess{sourceKey, successorKey})
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (operation *configurationReplacementOperation) admitRecipientCustody(ctx co
 	if err != nil {
 		return nil, err
 	}
-	runtime, err := enkvcrypto.New(operation.family, []enkvcrypto.KeyAccess{sourceKey})
+	runtime, err := enkvcrypto.New(stateProviderContracts(operation.family), []enkvcrypto.KeyAccess{sourceKey})
 	if err != nil {
 		return nil, err
 	}

@@ -419,7 +419,7 @@ func TestGeneratedWriterReconstructionRefusesMissingOrCorruptReferencedIntent(t 
 					delete(damaged.objects, key)
 				}
 				private := 0
-				engine, err := NewInstalledReconstruction(ReconstructionInstallation{Candidate: candidateProbeForSelected(t, env, s), Normal: &candidateQualifierProbe{}, Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
+				engine, err := NewInstalledReconstruction(ReconstructionInstallation{Candidate: candidateProbeForSelected(t, env, s), Normal: candidateQualifier(env), Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					return &constructedReadProbe{store: damaged, descriptor: damaged.Descriptor(), configuration: configuration}, Result{}
 				}, Verify: func(ctx context.Context, pins contract.ReconstructionVerificationPins, deadline time.Time) (ReconstructionVerifier, error) {
 					private++

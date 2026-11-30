@@ -170,7 +170,7 @@ func TestPublicConfigurationDetachedCapacityAndKnownOwners(t *testing.T) {
 	location := &contract.SourceLocation{SourceID: textOwner[100:105], Line: 1, Column: 1}
 	input.Entries.SourceLocation = location
 	knownSpareOwners := uint64(cap(byteOwner)+len(textOwner)+cap(plainOwner)+cap(keyOwner)) + uint64(cap(entryOwner))*uint64(unsafe.Sizeof(contract.PublicEntry{})) + uint64(cap(recipientOwner))*uint64(unsafe.Sizeof(contract.PublicRecipient{})) + uint64(cap(targetOwner))*uint64(unsafe.Sizeof(contract.PublicOutputTarget{})) + uint64(cap(bindingOwner))*uint64(unsafe.Sizeof(contract.PublicOutputBinding{})) + uint64(cap(routeOwner))*uint64(unsafe.Sizeof(contract.PublicRoutingRule{})) + uint64(cap(membershipOwner))*32 + uint64(cap(policyOwner)+cap(otherPolicyOwner)+cap(settingOwner)) + uint64(cap(destinationOwner)+cap(groupNameOwner))*16 + uint64(cap(groupOwner))*24
-	if unsafe.Sizeof(contract.PublicEntry{}) != 168 || knownSpareOwners != 10277 {
+	if unsafe.Sizeof(contract.PublicEntry{}) != 168 || knownSpareOwners != 10837 {
 		t.Fatalf("independently known spare owners=%d", knownSpareOwners)
 	}
 	publicFixtureInstallSources(validator, input.OutputBindings.Value...)
@@ -316,8 +316,14 @@ func publicCapacityOutputLengths(input contract.PublicConfiguration) (declaratio
 		// followed by the target u16 count.
 		declaration += 4 + len(binding.DestinationID) + 32 + 17 + len(destination.ConfigContractID) + len(destination.ServiceContractID) + len(destination.CanonicalSettings) + publicCapacityPolicyLength(destination.Policy) + 2
 		for _, target := range binding.Targets.Value {
-			// Incarnation32, five blob headers20, three tags3, bounds16, policy blob4.
-			declaration += 75 + len(target.ServiceContractID.Value) + len(target.TargetContractID.Value) + len(target.CanonicalTarget.Value) + len(target.ConsumerLocator.Value) + len(target.TargetData.Value) + publicCapacityPolicyLength(target.ConsumerPolicy.Value)
+			// Incarnation32, five blob headers20, encoding/type/capabilities tags3, bounds16, policy blob4.
+			variable := len(target.TargetData.Value)
+			for _, n := range []int{len(target.WriteSettings.Value), len(target.ConsumerParameters.Value), len(target.WriteSemanticsID.Value)} {
+				if n != 0 {
+					variable += 4 + n
+				}
+			}
+			declaration += 75 + len(target.ServiceContractID.Value) + len(target.TargetContractID.Value) + len(target.CanonicalTarget.Value) + len(target.ConsumerLocator.Value) + variable + publicCapacityPolicyLength(target.ConsumerPolicy.Value)
 		}
 	}
 	for _, group := range input.Groups.Value {
@@ -350,7 +356,7 @@ func publicCapacityDesiredFixture(t *testing.T) contract.PublicConfiguration {
 	baseRecipient := input.Recipients.Value[0]
 	selector := baseRecipient.Encryption.Selector.Value
 	selector = strings.Replace(selector, "central", strings.Repeat("a", 1024-len(selector)+len("central")), 1)
-	if len(selector) != 1024 || !contract.PublicKeySelectorValid(contract.GCP, selector, false) {
+	if len(selector) != 1024 || !testPublicKeySelectorValid(contract.GCP, selector, false) {
 		t.Fatal("maximum fixture selector must retain the admitted region grammar")
 	}
 	baseRecipient.Encryption.Selector = publicPresent(selector)
@@ -485,7 +491,7 @@ func publicCapacityDesiredFixture(t *testing.T) contract.PublicConfiguration {
 	locations := publicCapacitySourceLocations(reflect.ValueOf(&input))
 	// Per-field source locations include entry encodings and destinations, while
 	// generated secret entries omit the inapplicable plain-value location.
-	if locations != 32+512*6+256*7+64*2+1024*11+513+128*7-128 {
+	if locations != 35+512*6+256*7+64*2+1024*14+513+128*7-128 {
 		t.Fatalf("source-location owners=%d", locations)
 	}
 	return input
@@ -497,12 +503,12 @@ func TestPublicConfigurationMaximumDesiredCapacity(t *testing.T) {
 		name      string
 		got, want uintptr
 	}{
-		{"configuration", unsafe.Sizeof(contract.PublicConfiguration{}), 656},
+		{"configuration", unsafe.Sizeof(contract.PublicConfiguration{}), 776},
 		{"entry", unsafe.Sizeof(contract.PublicEntry{}), 168},
 		{"generated settings", unsafe.Sizeof(contract.PublicGeneratedSettings{}), 208},
 		{"recipient", unsafe.Sizeof(contract.PublicRecipient{}), 232},
 		{"output binding", unsafe.Sizeof(contract.PublicOutputBinding{}), 176},
-		{"output target", unsafe.Sizeof(contract.PublicOutputTarget{}), 336},
+		{"output target", unsafe.Sizeof(contract.PublicOutputTarget{}), 448},
 		{"routing rule", unsafe.Sizeof(contract.PublicRoutingRule{}), 64},
 		{"signing settings", unsafe.Sizeof(contract.PublicSigningSettings{}), 168},
 		{"encryption settings", unsafe.Sizeof(contract.PublicEncryptionSettings{}), 168},
@@ -512,13 +518,13 @@ func TestPublicConfigurationMaximumDesiredCapacity(t *testing.T) {
 			t.Fatalf("%s layout=%d want=%d", layout.name, layout.got, layout.want)
 		}
 	}
-	const typed = 656 + 512*168 + 128*208 + 256*232 + 64*176 + 1024*336 + 513*64 + 336 +
+	const typed = 776 + 512*168 + 128*208 + 256*232 + 64*176 + 1024*448 + 513*64 + 336 +
 		4096*32 + 512*24 + 512*16 + 513*8*16
 	const registry = 6 + 256*(41+256+(32+32+8+1+2+1+4+422+32+1024))
 	const semantic = 8<<20 + 48<<20 + registry + 36<<20 + 512*4096 + (1024+513)*232 + 512*224 + 64<<10
-	const validSources = 32 + 512*6 + 128*7 + 256*7 + 64*2 + 1024*11 + 513 - 128
+	const validSources = 35 + 512*6 + 128*7 + 256*7 + 64*2 + 1024*14 + 513 - 128
 	const sourceBacking = validSources * (32 + 64)
-	if typed != 778400 || registry != 474886 || semantic != 99577838 || sourceBacking != 1686624 {
+	if typed != 893208 || registry != 474886 || semantic != 99577838 || sourceBacking != 1981824 {
 		t.Fatal("independent public configuration accounts changed", typed, registry, semantic, sourceBacking)
 	}
 	if typed > contract.MaxPublicTypedConfigurationBytes || semantic > contract.MaxPublicConfigurationBytes || sourceBacking > contract.MaxPublicSourceLocationBytes {

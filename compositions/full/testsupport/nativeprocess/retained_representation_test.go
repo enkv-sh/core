@@ -396,7 +396,7 @@ func TestPublicNativeRetainedRepresentationUsesSelectedDelivery(t *testing.T) {
 			t.Fatal("reconstruction changed the declared output dependency count")
 		}
 		dependency := recovery.Dependencies.Requirements[0]
-		if dependency.Role != "output" || dependency.Contract != model.Outputs[0].Binding.Destination.ConfigContractID || dependency.ProtocolVersion != 6 || dependency.Plugin != nil || dependency.Artifact != nil || dependency.Status != "missing" || dependency.Reason != "selection-required" {
+		if dependency.Role != "output" || dependency.Contract != model.Outputs[0].Binding.Destination.ConfigContractID || dependency.ProtocolVersion != 8 || dependency.Plugin != nil || dependency.Artifact != nil || dependency.Status != "missing" || dependency.Reason != "selection-required" {
 			t.Fatal("reconstruction invented an output implementation selection")
 		}
 	}()

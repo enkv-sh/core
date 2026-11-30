@@ -1,7 +1,6 @@
 package core
 
 import (
-	"bytes"
 	"context"
 	"slices"
 	"sync"
@@ -48,7 +47,7 @@ func TestInstalledGeneratedCleanupOwnsCompleteFactsBeforeSelectionReturns(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"cleanup-boundary-original"`}}
+	store.put(key, packet)
 	store.creates, store.cas, trust.signs = 0, 0, 0
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -108,7 +107,7 @@ func TestInstalledGeneratedCleanupFinalQualificationKeepsInstallationLease(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"cleanup-lease-original"`}}
+	store.put(key, packet)
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()

@@ -1408,18 +1408,55 @@ func TestPublicationFreshCreateRefusesChangedFrozenRelation(t *testing.T) {
 	first := publicationEnginePlan(t, f, input, p).execute(t.Context(), p.callbacks(), publicationEngineCurrent(f))
 	before := publicationEngineReopen(t, f)
 	id := first.output.Entries[0].CoordinateID
+	attempt := first.output.Entries[0].Actions[0]
+	frozen := before.coordinates[id]
+	if attempt.Disposition != contract.PublicationOutcomeQualifiedNoEffect || before.markers[attempt.AttemptID].State != contract.PublicationQualifiedNoEffectState || frozen.OwnerState != contract.PublicationOwnerNone || frozen.DeletionTargetRowDigest.IsZero() || len(p.owners) != 1 || p.owners[0].sent != 1 {
+		t.Fatal("first create did not retain qualified-no-effect relation")
+	}
 	entries := f.session.currentEntryInputs()
+	compare := func(target outputApplyTarget) *Comparison {
+		output := &outputApplyInput{bindings: []outputApplyBinding{{destinationID: "publication", targets: []outputApplyTarget{target}}}, routes: []outputApplyRoute{{defaultRoute: true, destinations: []string{"publication"}}}}
+		installOutputFixtureSource(t, f.session, output)
+		c, result := f.session.compareEntryInputs(entries)
+		if c == nil {
+			t.Fatal("normal declaration comparison", result)
+		}
+		recipients := make([]contract.ID, 0, len(f.session.registry()))
+		for _, row := range f.session.registry() {
+			if row.Status == contract.CurrentRecipient {
+				recipients = append(recipients, row.RecipientID)
+			}
+		}
+		normalized, err := normalizeOutputApply(t.Context(), c.desiredEntries, recipients, f.session.admission.recipient, output, f.session.admission.outputInterpreter)
+		if err != nil {
+			t.Fatal("normal output declaration", err)
+		}
+		changed, result := f.session.outputApplyChangesSelected(t.Context(), c, normalized)
+		if result.Outcome != 0 {
+			t.Fatal("normal output comparison", result)
+		}
+		c.outputIntent, c.outputChanged = normalized, changed
+		return c
+	}
 	target := publicationEngineTarget(entries[0].Name, "publication")
-
+	if _, err := f.session.generatedSupportTransition(t.Context(), compare(target), nil); err != nil {
+		t.Fatal("unchanged original relation was not admitted", err)
+	}
+	owners, checks := len(p.owners), p.checks
+	creates, cas, signs := f.store.creates, f.store.cas, f.trust.signs
+	selectedHEAD := bytes.Clone(f.session.body)
+	configuration := f.session.root.OutputConfiguration
 	target.target.ConsumerLocator = "changed-consumer"
-	selectOutputConfiguration(t, f, entries, &outputApplyInput{bindings: []outputApplyBinding{{destinationID: "publication", targets: []outputApplyTarget{target}}}, routes: []outputApplyRoute{{defaultRoute: true, destinations: []string{"publication"}}}})
-	owners := len(p.owners)
-	revision := f.session.head.Core.Revision
-	got := publicationEnginePlan(t, f, input, p).execute(t.Context(), p.callbacks(), publicationEngineCurrent(f))
-	row := got.output.Entries[0].Actions[0]
+	changed := compare(target)
+	if !changed.outputChanged {
+		t.Fatal("changed resource locator did not change declaration")
+	}
+	if witness, err := f.session.generatedSupportTransition(t.Context(), changed, nil); witness != nil || !errors.Is(err, contract.ErrRecord) {
+		t.Fatal("normal admission accepted changed frozen relation", err)
+	}
 	after := publicationEngineReopen(t, f)
-	if row.Disposition != contract.PublicationNotSent || !row.AttemptID.IsZero() || len(p.owners) != owners || f.session.head.Core.Revision != revision || !reflect.DeepEqual(after.coordinates[id], before.coordinates[id]) {
-		t.Fatal("fresh create replaced frozen relation", got.state, row.Disposition)
+	if len(p.owners) != owners || p.checks != checks || p.owners[0].sent != 1 || f.store.creates != creates || f.store.cas != cas || f.trust.signs != signs || !bytes.Equal(f.session.body, selectedHEAD) || f.session.root.OutputConfiguration != configuration || !reflect.DeepEqual(after.coordinates, before.coordinates) || !reflect.DeepEqual(after.markers, before.markers) {
+		t.Fatal("refused fresh create changed frozen relation or caused a second effect")
 	}
 }
 

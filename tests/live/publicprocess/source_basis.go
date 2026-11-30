@@ -8,6 +8,8 @@ import (
 	"enkv.sh/core"
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	awsprovider "enkv.sh/providers/aws"
+	gcpprovider "enkv.sh/providers/gcp"
 )
 
 var errPublicSourceBasis = errors.New("public source basis refused")
@@ -19,6 +21,12 @@ func publicSourceBasis(model *configuration.Model) (core.PublicBasis, contract.D
 		basis.Enrollment[i] = core.PublicEnrollment{RecipientID: row.ID, Status: row.Status, DisplayName: row.DisplayName}
 	}
 	descriptor := contract.Descriptor{Family: model.Provider, Prefix: model.Store.PrefixBeforeHEAD, HeadKey: model.Store.PrefixBeforeHEAD + "/HEAD"}
+	switch model.Provider {
+	case contract.AWS:
+		descriptor.Contracts, descriptor.Checks = awsprovider.Contracts(), awsprovider.Checks()
+	case contract.GCP:
+		descriptor.Contracts, descriptor.Checks = gcpprovider.Contracts(), gcpprovider.Checks()
+	}
 	if len(basis.Descriptor) != 0 {
 		genesis, err := contract.DecodeGenesisDescriptorCore(basis.Descriptor)
 		if err != nil {
@@ -38,8 +46,11 @@ func publicSourceBasis(model *configuration.Model) (core.PublicBasis, contract.D
 		}
 		descriptor.Identity, descriptor.Coordinate, descriptor.NonBody = control.StoreID, control.CoordinateID, control.NonBodyID
 	}
-	storeID, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: model.Provider, ConstructionProfile: contract.StoreConstructionProfile,
-		DomainID: model.DomainID, Region: model.Store.Region, Bucket: model.Store.Bucket, PrefixBeforeHEAD: model.Store.PrefixBeforeHEAD, ExpectedOwner: model.Store.ExpectedOwner})
+	selectedStore, err := configuration.StoreConfigurationForModel(model)
+	if err != nil {
+		return basis, descriptor, contract.ControlCore{}, err
+	}
+	storeID, err := contract.StoreConfigurationID(selectedStore)
 	if err != nil || storeID != descriptor.Identity {
 		return basis, descriptor, contract.ControlCore{}, errors.Join(errPublicSourceBasis, err)
 	}

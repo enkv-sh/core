@@ -18,7 +18,7 @@ func planningUnitInput(name string) contract.PlanningInput {
 func TestPlanningRequiresCompleteSuppliedInputs(t *testing.T) {
 	public := publicConfigurationFixture(t)
 	public.Entries = publicPresent([]contract.PublicEntry{publicFixtureEntry(public, "a"), publicFixtureEntry(public, "b")})
-	v := NewPublicConfigurationValidator(nil)
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	validated := v.Validate(context.Background(), public)
 	if !validated.Valid || !validated.Complete {
 		t.Fatal("public fixture incomplete", validated.Diagnostics)

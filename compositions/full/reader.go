@@ -29,7 +29,7 @@ func readerConfigWithValidator(c ReaderConfig) (ReaderConfig, error) {
 	}
 	validator := c.checkedRoutes
 	if validator == nil {
-		validator = core.NewPublicConfigurationValidator(c.InterpretOutput)
+		validator = core.NewPublicConfigurationValidator(publicProviderSelection, c.InterpretOutput)
 	}
 	return providerReaderConfigWithValidator(c, validator, c.PrepareManifestRenderer), nil
 }

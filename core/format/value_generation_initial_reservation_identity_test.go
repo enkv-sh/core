@@ -11,7 +11,10 @@ import (
 
 func initialReservationFixture(t testing.TB) GeneratorInitialReservationPlan {
 	t.Helper()
-	r := rootFixture(t)
+	return initialReservationWithRoot(t, rootFixture(t))
+}
+func initialReservationWithRoot(t testing.TB, r Root) GeneratorInitialReservationPlan {
+	t.Helper()
 	outputRef := r.RequiredSupport[0]
 	r.ValueEntryPages, r.Names = [contract.MaxValueEntryPages]*Ref{}, nil
 	r.ValueEntryCount, r.RawBytes, r.MembershipCount = 0, 0, 0
@@ -158,7 +161,7 @@ func refreshInitialReservationFixture(t testing.TB, p *GeneratorInitialReservati
 	for _, ref := range r.RequiredSupport {
 		position := slices.IndexFunc(p.SupportPages, func(page RequiredSupportPage) bool { return page.Index == ref.Index })
 		if position < 0 {
-			image, err := contract.EncodeOutputConfiguration(contract.OutputConfiguration{Schema: contract.OutputConfigurationSchema, DomainID: r.Domain})
+			image, err := contract.EncodeOutputConfiguration(contract.OutputConfiguration{Schema: r.OutputConfiguration.Schema, DomainID: r.Domain})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -170,7 +173,7 @@ func refreshInitialReservationFixture(t testing.TB, p *GeneratorInitialReservati
 			if err != nil {
 				t.Fatal(err)
 			}
-			id, err := contract.OutputConfigurationSliceID(r.Domain, r.OutputConfiguration.ConfigurationDigest, 0)
+			id, err := contract.OutputConfigurationSliceIDForSchema(r.OutputConfiguration.Schema, r.Domain, r.OutputConfiguration.ConfigurationDigest, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -554,7 +557,7 @@ func TestGeneratorInitialReservationIdentityIncludesCreateDuty(t *testing.T) {
 
 // full_only: false
 func TestGeneratorInitialIdentityIndependentHashes(t *testing.T) {
-	p := initialReservationFixture(t)
+	p := initialReservationWithRoot(t, rootFixtureAtSchema(t, 5))
 	got, err := DeriveGeneratorInitialIdentity(p)
 	if err != nil {
 		t.Fatal(err)
@@ -568,22 +571,22 @@ func TestGeneratorInitialIdentityIndependentHashes(t *testing.T) {
 	// deriving canonical schema 11. The plan retains schema 2 and its 120-byte
 	// zero canonical-selection anchor. Phase=716; initial support contains no
 	// checkpoint image. RootPlan=2302,
-	// HeadPlan=424, ConditionalPlan=158 bytes. The initial plan is
-	// u16(1)||B(root)||B(head)||B(condition), 2898 bytes; its vector adds 8.
+	// HeadPlan=424, ConditionalPlan=151 bytes. The initial plan is
+	// u16(1)||B(root)||B(head)||B(condition), 2891 bytes; its vector adds 8.
 	// The request is D("request",B(requestCore)||graph||use||materialDigest||
 	// initialAccessDescriptor||intendedEntryPlansDescriptor||B(initialPlan)).
 	// The independent calculation also hashes the filled root and HEAD bytes.
-	if got.Plan.Length != 2906 || got.Plan.Count != 1 || got.InitialAccess.Length != 599 || got.InitialAccess.Count != 1 {
+	if got.Plan.Length != 2899 || got.Plan.Count != 1 || got.InitialAccess.Length != 599 || got.InitialAccess.Count != 1 {
 		t.Fatal("initial projection lengths differ")
 	}
 	for name, check := range map[string]struct {
 		got  ID
 		want string
 	}{
-		"plan":     {got.Plan.Digest, "e5876a932c1746f093397e646ab48402ef3d36a85bca560930403ee3e04c50dd"},
+		"plan":     {got.Plan.Digest, "f50ad5359ea64aceaa99afb3ab513db7ef4b7f933f3e1f5cab1992512ab4e75a"},
 		"access":   {got.InitialAccess.Digest, "0fe9fa5a873b11482cfa96f1ac8b941f1be43e49ead934d0604b9a7efc42299c"},
 		"material": {got.MaterialDigest, "1d8c3bb0351aac1872508fb55828e7749ac7f4906078c48d912c1bc535ae6458"},
-		"request":  {got.RequestIdentityDigest, "75b7ceaf3d0957c8687c9f618c479da27c28a5a2964f5849c5d6263b7ac742b9"},
+		"request":  {got.RequestIdentityDigest, "3a7f099ea2440bb1b5e54d07b8281ca01325ef68c3b66ded0ab771c86a39e4f6"},
 	} {
 		if check.got != successionLiteralID(t, check.want) {
 			t.Errorf("independent %s digest differs", name)
@@ -593,8 +596,8 @@ func TestGeneratorInitialIdentityIndependentHashes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filled.Head.Root.Digest != successionLiteralID(t, "04b0d14ba84fb32d939ec8d783df43ca36ced000ddea254825c07a3ef300146d") ||
-		filled.Conditional.HeadCore != successionLiteralID(t, "f2fbc78e340aba3c72bfc3ddbf42a8f8ed6f565576bcfbe93bf6e83fb2ecf1f1") {
+	if filled.Head.Root.Digest != successionLiteralID(t, "b0a87f8a35d0e6e9e31466c344977ea974e14928771f5cfdabc243791b70fdd1") ||
+		filled.Conditional.HeadCore != successionLiteralID(t, "1e175ad2aa948fc025256f4bd94b8525542ecdb847a0ad6e093b3ceb68d3070f") {
 		t.Fatal("filled dependent reference differs")
 	}
 }

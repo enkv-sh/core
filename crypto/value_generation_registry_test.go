@@ -52,7 +52,7 @@ func generatedInstalledRegistryFixture(t *testing.T) (generatedRuntimeFixture, c
 		t.Fatal(err)
 	}
 	input.Session.CurrentRecipientRefs = []contract.Ref{ref}
-	qualifier := &applyRecipientQualifier{binding: binding, result: KeyResult{Status: KeyOK, Uses: KeyUses{Completed: contract.PublicKeyQualificationUseCount(binding.Provider)}}}
+	qualifier := &applyRecipientQualifier{binding: binding, result: KeyResult{Status: KeyOK, Uses: KeyUses{Completed: testQualificationProfile(binding.Provider).PublicReadLimit}}}
 	construction := GeneratedCustodyConstruction{RouteID: f.base.route.CredentialRoute(), FileIdentity: consumerID("source file"), Public: map[contract.ID]PublicKeyQualifier{id: qualifier}}
 	refreshGeneratedRegistryFixture(t, &f, &input)
 	return f, input, construction, qualifier

@@ -29,7 +29,7 @@ func (r *Runtime) admitSuccessionAccessOwned(q contract.CryptoAccessReplaceReque
 		return nil, ErrAdmission
 	}
 	descriptor, err := contract.SuccessionRequestDescriptor(request)
-	if err != nil || descriptor != q.Context.IntentDescriptor || request.DomainID != q.Context.DomainID || request.CompatibilityID != q.Context.CompatibilityID || request.CompatibilityID != contract.CompatibilityID() || request.CryptoSupportID != contract.CryptoSupportID() || request.AdmissionID != q.Context.AdmissionID || request.PredecessorFullHEADDigest != q.Context.PredecessorHEADDigest || request.BeforeAccessRoot != q.Context.CurrentAccessRoot {
+	if err != nil || descriptor != q.Context.IntentDescriptor || request.DomainID != q.Context.DomainID || request.CompatibilityID != q.Context.CompatibilityID || request.CompatibilityID != contract.CompatibilityID() || request.CryptoSupportID != r.contracts.CryptoSupportID() || request.AdmissionID != q.Context.AdmissionID || request.PredecessorFullHEADDigest != q.Context.PredecessorHEADDigest || request.BeforeAccessRoot != q.Context.CurrentAccessRoot {
 		return nil, ErrAdmission
 	}
 	condition, err := contract.MatchHeadCondition(request.Token)
@@ -158,7 +158,7 @@ func (r *Runtime) admitSuccessionAccessOwned(q contract.CryptoAccessReplaceReque
 	if err != nil {
 		return nil, ErrAdmission
 	}
-	a := &accessAdmission{request: owned, requestDigest: contract.Hash(body), requestLength: len(body), sourceIndex: uint16(sourceIndex), beforeIndex: uint16(beforeIndex), authority: admittedBefore.AuthorityRecipientID, routeID: sourceRoute, stage: contract.CryptoAccessReplace, plan: plan, projection: projection, identity: contract.DigestLength{Digest: identity.Digest, Length: identity.Length}, succession: &successionAccess{probe: probe, publicRoute: publicRoute, privateRoute: privateRoute}}
+	a := &accessAdmission{cryptoSupport: r.contracts.CryptoSupportID(), request: owned, requestDigest: contract.Hash(body), requestLength: len(body), sourceIndex: uint16(sourceIndex), beforeIndex: uint16(beforeIndex), authority: admittedBefore.AuthorityRecipientID, routeID: sourceRoute, stage: contract.CryptoAccessReplace, plan: plan, projection: projection, identity: contract.DigestLength{Digest: identity.Digest, Length: identity.Length}, succession: &successionAccess{probe: probe, publicRoute: publicRoute, privateRoute: privateRoute}}
 	if !a.admitCoverage(rows) {
 		return nil, ErrAdmission
 	}
@@ -168,11 +168,11 @@ func (r *Runtime) admitSuccessionAccessOwned(q contract.CryptoAccessReplaceReque
 	return a, nil
 }
 
-func probeSuccessorKEK(ctx context.Context, probe contract.SuccessorKEKProbeCore, row contract.BindingTableRow, route KeyAccess) (contract.CryptoResultCode, KeyUses) {
+func probeSuccessorKEK(ctx context.Context, support contract.ID, probe contract.SuccessorKEKProbeCore, row contract.BindingTableRow, route KeyAccess) (contract.CryptoResultCode, KeyUses) {
 	material, err := contract.SuccessorKEKProbeMaterialContextDigest(probe)
 	if err != nil {
 		return contract.CryptoInvalidInput, KeyUses{}
 	}
-	core := contract.WrapCore{Schema: contract.CanonicalSchema, Profile: 2, DomainID: probe.Context.DomainID, CompatibilityID: probe.Context.CompatibilityID, CryptoSupportID: contract.CryptoSupportID(), MaterialKind: contract.ProofMaterialKind, MaterialID: probe.ProbeID, MaterialContextDigest: material, SubjectKind: row.SubjectKind, SubjectID: row.SubjectID, BindingID: row.Binding.BindingID, BindingSerial: row.Binding.BindingSerial, PublicBindingDigest: probe.SuccessorBindingDigest, Provider: row.Binding.Provider, WrapProfile: 2, PacketKind: 4, PacketLength: contract.SingleKeyMaterialPacketLength}
+	core := contract.WrapCore{Schema: contract.CanonicalSchema, Profile: 2, DomainID: probe.Context.DomainID, CompatibilityID: probe.Context.CompatibilityID, CryptoSupportID: support, MaterialKind: contract.ProofMaterialKind, MaterialID: probe.ProbeID, MaterialContextDigest: material, SubjectKind: row.SubjectKind, SubjectID: row.SubjectID, BindingID: row.Binding.BindingID, BindingSerial: row.Binding.BindingSerial, PublicBindingDigest: probe.SuccessorBindingDigest, Provider: row.Binding.Provider, WrapProfile: 2, PacketKind: 4, PacketLength: contract.SingleKeyMaterialPacketLength}
 	return probeKEK(ctx, core, row.Binding, route)
 }

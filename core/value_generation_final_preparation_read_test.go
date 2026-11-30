@@ -98,7 +98,7 @@ func TestGeneratedFinalPreparationClaimKeepsSelectedReadResult(t *testing.T) {
 				case "digest mismatch":
 					body := bytes.Clone(backing.objects[key])
 					body[len(body)-1] ^= 1
-					return contract.ReadResult{Status: contract.ReadOK, Body: body}, true
+					return contract.ReadResult{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(backing.descriptor.Family)}, true
 				default:
 					t.Fatal("unknown declaration fault")
 					return contract.ReadResult{}, true

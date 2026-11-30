@@ -19,20 +19,25 @@ type fixturePublicReadSource struct {
 }
 
 func (s fixturePublicReadSource) CandidateLocation() contract.StoreLocation {
-	c := s.configuration
-	return contract.StoreLocation{Provider: c.Provider, Region: c.Region, Bucket: c.Bucket, PrefixBeforeHEAD: c.PrefixBeforeHEAD, ExpectedOwner: c.ExpectedOwner}
+	location, ok := s.descriptor.Checks.DecodeStoreConfiguration(s.configuration)
+	if !ok {
+		return contract.StoreLocation{}
+	}
+	return location
 }
 func (s fixturePublicReadSource) ReadHEAD(ctx context.Context) contract.ReadResult {
 	return s.source.Read(ctx, s.descriptor.HeadKey, contract.MaxHeadLength)
 }
 func (s fixturePublicReadSource) ReadHEADGuarded(ctx context.Context, owner string) contract.ReadResult {
-	if owner != s.configuration.ExpectedOwner {
+	location := s.CandidateLocation()
+	if !location.OwnerGuardRequired || owner == "" || owner != location.Owner {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonConstruction}
 	}
 	return s.ReadHEAD(ctx)
 }
 func (s fixturePublicReadSource) ReadConfiguration(ctx context.Context, domain, store contract.ID) contract.ReadResult {
-	key, err := contract.StoreConfigurationKeyForID(s.configuration.Provider, s.configuration.PrefixBeforeHEAD, domain, store)
+	descriptor := s.Descriptor()
+	key, err := contract.StoreConfigurationKeyForID(descriptor.Family, descriptor.Prefix, domain, store)
 	if err != nil {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonConstruction}
 	}
@@ -68,7 +73,7 @@ func fixtureInstalledPublicReader(t testing.TB, env fixtureEnvironment, selected
 			basis.Enrollment[index] = PublicEnrollment{RecipientID: row.id, Status: row.status, DisplayName: row.name}
 		}
 	}
-	validator := NewPublicConfigurationValidator(interpret)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, interpret)
 	engine, err := NewInstalledReader(ReaderInstallation{Candidate: source, ExpectedDomain: env.Domain, ExpectedStore: source.descriptor, PublicBasis: basis, Validator: validator, PrepareManifestRenderer: func(context.Context, contract.ManifestRendererSelection) (manifest.Renderer, manifest.Failure) {
 		return genericjson.Render, ""
 	},

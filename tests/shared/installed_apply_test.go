@@ -45,7 +45,7 @@ func TestInstalledSuppliedApplyPreservesInitializationReceiptSupport(t *testing.
 		t.Fatal("initial receipt support missing", err)
 	}
 	input := []ApplyEntryInput{{Name: "alpha", Recipients: []contract.ID{control.AuthorityRecipientID}, ValueSource: contract.Supplied, InputEncoding: contract.InputEncodingRaw, OutputEncoding: contract.OutputEncodingRaw, ConfidentialityClass: contract.Plain, InputBytes: []byte("plain")}}
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	configuration := installedApplyTestConfiguration(t, ctx, selected, input, currentApplyRecipients(selected.registry()), validator)
 	var privateCalls int
 	apply, err := NewInstalledApply(ApplyInstallation{ExpectedDomain: env.Domain, ExpectedStore: env.Store.Descriptor(), PublicBasis: *ready.PublicBasis,
@@ -116,6 +116,13 @@ type installedApplyObservedCrypto struct {
 	observe func(contract.CryptoKind)
 }
 
+func (c installedApplyObservedCrypto) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := c.Crypto.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
+}
+
 func (c installedApplyObservedCrypto) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
 	if c.observe != nil {
 		c.observe(q.Kind)
@@ -129,7 +136,7 @@ func (f installedApplyTestFixture) engine(t testing.TB, selected *StateSession, 
 
 func (f installedApplyTestFixture) engineWithRecipients(t testing.TB, selected *StateSession, input []ApplyEntryInput, desired []contract.ApplyRecipientInput, observe func(contract.CryptoKind)) *InstalledApply {
 	t.Helper()
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	return f.engineWithValidator(t, selected, input, desired, validator, observe)
 }
 
@@ -325,7 +332,7 @@ func TestInstalledApplyRefusesUnusedEnrolledRecipientOmissionBeforePrivateOrWrit
 	creates, cas, signs := store.creates, store.cas, f.env.Trust.(*fixtureTrust).signs
 	_, privateBefore := f.keys.Calls()
 	var custodyCalls int
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	configuration := installedApplyTestConfiguration(t, ctx, f.selected, input, currentApplyRecipients(omitted), validator)
 	engine, err := NewInstalledApply(ApplyInstallation{ExpectedDomain: f.env.Domain, ExpectedStore: f.env.Store.Descriptor(), PublicBasis: f.basis, ExpectedControl: control, DesiredRecipients: currentApplyRecipients(omitted), PublicConfiguration: configuration, ConfigurationValidator: validator,
 		Store: f.env.Store, Trust: f.env.Trust, CompositionID: f.composition, FileIdentity: fixtureID(f.env.Domain, "source-file"), CloseInstalled: func() {},

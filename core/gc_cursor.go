@@ -15,7 +15,7 @@ const (
 )
 
 func gcCursorScopeValid(domain contract.ID, store contract.Descriptor) bool {
-	return !domain.IsZero() && store.Valid() && contract.StorePrefixValid(store.Family, store.Prefix)
+	return !domain.IsZero() && store.Valid()
 }
 
 type gcCursorFields struct {

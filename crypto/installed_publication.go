@@ -18,15 +18,15 @@ import (
 // facts for one passive action check. Deadline bounds that check; none of these
 // fields supplies payload, credentials or independent effect authority.
 type PublicationActionCheckInput struct {
-	DestinationID, ConfigContractID string
-	DomainID                        contract.ID
-	Action                          uint8
-	Target                          contract.OutputTarget
-	Coordinate                      contract.PublicationCoordinate
-	Birth, UncertainCreate          *contract.PublicationMarker
-	ExclusiveNamespaceDigest        contract.ID
-	PayloadLength                   uint32
-	Deadline                        time.Time
+	DestinationID, ConfigContractID            string
+	DomainID                                   contract.ID
+	Action                                     uint8
+	Target                                     contract.OutputTarget
+	Coordinate                                 contract.PublicationCoordinate
+	Birth, UncertainCreate, ContinuityOriginal *contract.PublicationMarker
+	ExclusiveNamespaceDigest                   contract.ID
+	PayloadLength                              uint32
+	Deadline                                   time.Time
 }
 
 // CheckPublicationAction checks exact public ownership and target facts without
@@ -35,7 +35,7 @@ func CheckPublicationAction(ctx context.Context, path string, installed *outputh
 	if installed == nil {
 		return protocol.ActionCheckResult{}, ErrAdmission
 	}
-	request, policy, err := publicationActionCheckRequest(in.DomainID, in.Action, in.Target, in.Coordinate, in.Birth, in.UncertainCreate, in.ExclusiveNamespaceDigest, in.PayloadLength, in.Deadline, installed.Artifact())
+	request, policy, err := publicationActionCheckRequest(in.DomainID, in.DestinationID, in.Action, in.Target, in.Coordinate, in.Birth, in.UncertainCreate, in.ContinuityOriginal, in.ExclusiveNamespaceDigest, in.PayloadLength, in.Deadline, installed.Artifact())
 	if err != nil {
 		return protocol.ActionCheckResult{}, err
 	}
@@ -89,11 +89,11 @@ func publicationPolicy(target contract.OutputTarget, action uint8) protocol.Poli
 func publicationWireTarget(target contract.OutputTarget) protocol.Target {
 	return protocol.Target{ServiceContractID: target.ServiceContractID, TargetContractID: target.TargetContractID,
 		CanonicalTarget: target.CanonicalTarget, ConsumerLocator: target.ConsumerLocator, TargetData: target.TargetData,
-		PayloadEncoding: target.PayloadEncoding, LocatorRequiresCreation: target.LocatorRequiresCreation, Capabilities: protocol.ActionCapabilities(target.Capabilities),
+		PayloadEncoding: target.PayloadEncoding, WriteSettings: target.WriteSettings, ConsumerParameters: target.ConsumerParameters, WriteSemanticsID: target.WriteSemanticsID, LocatorRequiresCreation: target.LocatorRequiresCreation, Capabilities: protocol.ActionCapabilities(target.Capabilities),
 		CreateValueBounds: protocol.PayloadBounds{Minimum: target.CreateValueBounds.Minimum, Maximum: target.CreateValueBounds.Maximum},
 		WriteValueBounds:  protocol.PayloadBounds{Minimum: target.WriteValueBounds.Minimum, Maximum: target.WriteValueBounds.Maximum}}
 }
-func publicationActionCheckRequest(domain contract.ID, action uint8, target contract.OutputTarget, coordinate contract.PublicationCoordinate, birth, uncertainCreate *contract.PublicationMarker, exclusiveNamespaceDigest contract.ID, payloadLength uint32, deadline time.Time, installed outputhost.Artifact) (protocol.ActionCheckRequest, protocol.Policy, error) {
+func publicationActionCheckRequest(domain contract.ID, destination string, action uint8, target contract.OutputTarget, coordinate contract.PublicationCoordinate, birth, uncertainCreate, continuityOriginal *contract.PublicationMarker, exclusiveNamespaceDigest contract.ID, payloadLength uint32, deadline time.Time, installed outputhost.Artifact) (protocol.ActionCheckRequest, protocol.Policy, error) {
 	refuse := func() (protocol.ActionCheckRequest, protocol.Policy, error) {
 		return protocol.ActionCheckRequest{}, protocol.Policy{}, ErrAdmission
 	}
@@ -103,7 +103,7 @@ func publicationActionCheckRequest(domain contract.ID, action uint8, target cont
 	if limit := time.Now().Add(50 * time.Second); deadline.After(limit) {
 		deadline = limit
 	}
-	if action >= contract.PublicationDeleteOwned && (target.Policy.ContractID != "" || len(target.Policy.Data) != 0) {
+	if action >= contract.PublicationDeleteOwned && (target.Policy.ContractID != "" || len(target.Policy.Data) != 0 || len(target.WriteSettings) != 0 || len(target.ConsumerParameters) != 0 || target.WriteSemanticsID != "") {
 		return refuse()
 	}
 	policy := publicationPolicy(target, action)
@@ -129,7 +129,7 @@ func publicationActionCheckRequest(domain contract.ID, action uint8, target cont
 		}
 		q.OwnershipMode, q.UncertainCreateAttemptID, q.ExclusiveNamespaceDigest = protocol.OwnershipUncertain, protocol.ID(uncertainCreate.AttemptID), protocol.ID(exclusiveNamespaceDigest)
 	default:
-		if err := publicationBirthMatches(domain, target, coordinate, birth, action == contract.PublicationDeleteOwned); err != nil {
+		if err := publicationBirthMatches(domain, destination, target, coordinate, birth, continuityOriginal, action == contract.PublicationDeleteOwned); err != nil {
 			return refuse()
 		}
 		owned, err := contract.PublicationOwnedInstanceDigest(domain, birth.CoordinateID, birth.Projection.BindingIncarnationID, birth.Projection.EntryIncarnationID, birth.Projection.TargetRowDigest, birth.AttemptID, birth.Evidence.SafeResourceID)
@@ -144,7 +144,7 @@ func publicationActionCheckRequest(domain contract.ID, action uint8, target cont
 	return q, policy, nil
 }
 
-func publicationBirthMatches(domain contract.ID, target contract.OutputTarget, coordinate contract.PublicationCoordinate, birth *contract.PublicationMarker, retainedDeletion bool) error {
+func publicationBirthMatches(domain contract.ID, destination string, target contract.OutputTarget, coordinate contract.PublicationCoordinate, birth, continuityOriginal *contract.PublicationMarker, retainedDeletion bool) error {
 	id, err := contract.PublicationCoordinateID(domain, target.ServiceContractID, target.CanonicalTarget)
 	if err != nil || birth == nil || coordinate.DomainID != domain || coordinate.CoordinateID != id || coordinate.ServiceContractID != target.ServiceContractID || coordinate.CanonicalTarget != target.CanonicalTarget || !retainedDeletion && (coordinate.OwnerState != contract.PublicationOwnerQualified || coordinate.OwnedBirthAttemptID != birth.AttemptID) || birth.DomainID != domain || birth.CoordinateID != id || birth.State != contract.PublicationAcknowledged || birth.Evidence.Class != contract.PublicationRequestAcknowledged || birth.Evidence.Entry != contract.PublicationMayHaveEnteredEntry || (birth.Projection.Action != contract.PublicationCreateEmpty && birth.Projection.Action != contract.PublicationCreateWithValue) {
 		return ErrAdmission
@@ -155,7 +155,10 @@ func publicationBirthMatches(domain contract.ID, target contract.OutputTarget, c
 	if _, err := contract.EncodePublicationCoordinate(coordinate); err != nil {
 		return err
 	}
-	if birth.BirthServiceContractID != target.ServiceContractID || birth.BirthTargetContractID != target.TargetContractID {
+	if !contract.PublicationRetainedCreationMatches(coordinate, *birth) {
+		return ErrAdmission
+	}
+	if birth.BirthServiceContractID != target.ServiceContractID || !contract.PublicationOriginalTargetMatches(coordinate, target) && (continuityOriginal == nil || !contract.PublicationContinuityOriginalMatches(coordinate, target, destination, *continuityOriginal)) {
 		return ErrAdmission
 	}
 	if !target.LocatorRequiresCreation && birth.Evidence.ConsumerLocator != target.ConsumerLocator || coordinate.OwnedBirthAttemptID == birth.AttemptID && birth.Evidence.ConsumerLocator != coordinate.DeletionConsumerLocator {
@@ -172,7 +175,7 @@ func publicationBirthMatches(domain contract.ID, target contract.OutputTarget, c
 }
 
 func publicationCreateRetainedTargetMatches(domain contract.ID, target contract.OutputTarget, coordinate contract.PublicationCoordinate, marker *contract.PublicationMarker) bool {
-	if marker == nil || marker.DomainID != domain || marker.CoordinateID != coordinate.CoordinateID || marker.Projection.BindingIncarnationID != coordinate.LastBindingIncarnationID || marker.Projection.EntryIncarnationID != coordinate.LastEntryIncarnationID || marker.Projection.TargetRowDigest != coordinate.DeletionTargetRowDigest || marker.BirthServiceContractID != target.ServiceContractID || marker.BirthTargetContractID != target.TargetContractID {
+	if marker == nil || marker.DomainID != domain || marker.CoordinateID != coordinate.CoordinateID || marker.Projection.BindingIncarnationID != coordinate.LastBindingIncarnationID || marker.Projection.EntryIncarnationID != coordinate.LastEntryIncarnationID || !contract.PublicationRetainedCreationMatches(coordinate, *marker) {
 		return false
 	}
 	return coordinate.DomainID == domain && coordinate.ServiceContractID == target.ServiceContractID && coordinate.CanonicalTarget == target.CanonicalTarget && coordinate.DeletionTargetContractID == target.TargetContractID && bytes.Equal(coordinate.DeletionTargetData, target.TargetData) && coordinate.LocatorRequiresCreation == target.LocatorRequiresCreation && (target.LocatorRequiresCreation && target.ConsumerLocator == "" || coordinate.DeletionConsumerLocator == target.ConsumerLocator) && coordinate.DeletionPayloadEncoding == target.PayloadEncoding
@@ -194,14 +197,14 @@ func publicationUncertainCreateMatches(domain contract.ID, target contract.Outpu
 // PublicationCustodyInput fixes one exact selected action and installed host.
 // It contains no payload and grants no marker or send permission.
 type PublicationCustodyInput struct {
-	Projection                      contract.PublicationProjection
-	DestinationID, ConfigContractID string
-	Target                          contract.OutputTarget
-	Coordinate                      contract.PublicationCoordinate
-	Birth, UncertainCreate          *contract.PublicationMarker
-	Native                          *outputhost.Native
-	Minimum, Maximum                uint32
-	Deadline                        time.Time
+	Projection                                 contract.PublicationProjection
+	DestinationID, ConfigContractID            string
+	Target                                     contract.OutputTarget
+	Coordinate                                 contract.PublicationCoordinate
+	Birth, UncertainCreate, ContinuityOriginal *contract.PublicationMarker
+	Native                                     *outputhost.Native
+	Minimum, Maximum                           uint32
+	Deadline                                   time.Time
 }
 
 // PublicationCustody owns one private runtime fork and joined native action.
@@ -255,7 +258,7 @@ func NewPublicationCustody(ctx context.Context, runtime *Runtime, in Publication
 	if err != nil || request != p.RequestContractDigest || p.Action >= contract.PublicationDeleteOwned && in.ConfigContractID != in.Coordinate.DeletionConfigContractID {
 		return nil, ErrAdmission
 	}
-	if _, _, err := publicationActionCheckRequest(p.DomainID, p.Action, target, in.Coordinate, in.Birth, in.UncertainCreate, p.ExclusiveNamespaceDigest, in.Minimum, in.Deadline, a); err != nil {
+	if _, _, err := publicationActionCheckRequest(p.DomainID, in.DestinationID, p.Action, target, in.Coordinate, in.Birth, in.UncertainCreate, in.ContinuityOriginal, p.ExclusiveNamespaceDigest, in.Minimum, in.Deadline, a); err != nil {
 		return nil, err
 	}
 	target, err = clonePublicationTarget(target)
@@ -274,6 +277,9 @@ func NewPublicationCustody(ctx context.Context, runtime *Runtime, in Publication
 		destination: strings.Clone(in.DestinationID), configContractID: strings.Clone(in.ConfigContractID), deadline: in.Deadline, dispatchCall: in.Native.Dispatch}
 	if in.Birth != nil {
 		sink.birth = *in.Birth
+	}
+	if in.ContinuityOriginal != nil {
+		sink.continuityOriginal = *in.ContinuityOriginal
 	}
 	if in.UncertainCreate != nil {
 		sink.uncertainCreate = *in.UncertainCreate
@@ -303,12 +309,22 @@ func clonePublicationTarget(target contract.OutputTarget) (contract.OutputTarget
 	target.CanonicalTarget = strings.Clone(target.CanonicalTarget)
 	target.ConsumerLocator = strings.Clone(target.ConsumerLocator)
 	target.TargetData = bytes.Clone(target.TargetData)
+	target.WriteSettings = bytes.Clone(target.WriteSettings)
+	target.ConsumerParameters = bytes.Clone(target.ConsumerParameters)
+	target.WriteSemanticsID = strings.Clone(target.WriteSemanticsID)
 	target.Policy.ContractID = strings.Clone(target.Policy.ContractID)
 	target.Policy.Data = bytes.Clone(target.Policy.Data)
 	return target, nil
 }
 
 // InstanceID returns the owned runtime identity, or zero for a nil owner.
+func (c *PublicationCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.runtime == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.runtime.QualificationProfile()
+}
+
 func (o *PublicationCustody) InstanceID() contract.ID {
 	if o == nil {
 		return contract.ID{}

@@ -188,8 +188,9 @@ func TestPublicV4OutputAdmissionPacksExactDeclarationAtJointCapacity(t *testing.
 		t.Fatal("canonical/coordinate support not charged by actual v4 admission", err)
 	}
 	target := large.bindings[0].targets[0].target
-	// A fresh coordinate has 648 fixed bytes, two populated strings and a 37-byte support record header.
-	newCoordinateWidth := uint64(648 + len(target.ServiceContractID) + len(target.CanonicalTarget) + 37)
+	// Coordinate/v7 has 649 fixed bytes including its empty optional-ID mask,
+	// two populated strings and a 37-byte support record header.
+	newCoordinateWidth := uint64(649 + len(target.ServiceContractID) + len(target.CanonicalTarget) + 37)
 	if shape.outputSupport.coordinates.MaxFramedBytes != newCoordinateWidth || shape.outputSupport.coordinates.MaxPages != 1 {
 		t.Fatal("admission did not reserve the exact fresh coordinate", shape.outputSupport.coordinates)
 	}

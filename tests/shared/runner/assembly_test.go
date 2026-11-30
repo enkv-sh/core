@@ -335,7 +335,7 @@ func TestAssemblyFileHashObservesChangedBytes(t *testing.T) {
 
 // full_only: false
 func TestHermeticAssemblyAdmitsSDKStartupButRefusesCloudModules(t *testing.T) {
-	modules := []resolvedModule{{Path: modulePrefix + "core"}, {Path: modulePrefix + "telemetry", Version: "v0.1.0"}, {Path: "enkv.sh/sdk/artifact", Version: "v0.1.0"}, {Path: "go.opentelemetry.io/otel/sdk", Version: "v1.36.0"}, {Path: "enkv.sh/sdk/protocols/manifest-generator", Version: "v0.1.0"}}
+	modules := []resolvedModule{{Path: modulePrefix + "core"}, {Path: modulePrefix + "telemetry", Version: "v0.1.3"}, {Path: "enkv.sh/sdk/artifact", Version: "v0.1.3"}, {Path: "go.opentelemetry.io/otel/sdk", Version: "v1.36.0"}, {Path: "enkv.sh/sdk/protocols/manifest-generator", Version: "v0.1.3"}}
 	packages := []compiledPackage{{ImportPath: modulePrefix + "core"}, {ImportPath: modulePrefix + "telemetry"}, {ImportPath: modulePrefix + "core.test"}, {ImportPath: modulePrefix + "core [" + modulePrefix + "core.test]"}, {ImportPath: "enkv.sh/sdk/artifact"}, {ImportPath: "go.opentelemetry.io/otel/sdk/metric"}}
 	if err := checkHermeticBoundary(modules, packages); err != nil {
 		t.Fatal(err)
@@ -343,11 +343,11 @@ func TestHermeticAssemblyAdmitsSDKStartupButRefusesCloudModules(t *testing.T) {
 	for _, owner := range []string{"compositions/configuration", "compositions/manifesthost"} {
 		t.Run("runner-module/"+owner, func(t *testing.T) {
 			path := modulePrefix + owner
-			expanded := append(slices.Clone(modules), resolvedModule{Path: path, Version: "v0.1.0"})
+			expanded := append(slices.Clone(modules), resolvedModule{Path: path, Version: "v0.1.3"})
 			if err := checkHermeticBoundary(expanded, packages); err != nil {
 				t.Fatal("runner preparation module refused", err)
 			}
-			if checkHermeticBoundary(append(slices.Clone(modules), resolvedModule{Path: path + "/internal", Version: "v0.1.0"}), packages) == nil {
+			if checkHermeticBoundary(append(slices.Clone(modules), resolvedModule{Path: path + "/internal", Version: "v0.1.3"}), packages) == nil {
 				t.Fatal("runner preparation submodule admitted")
 			}
 			for _, compiled := range []string{path, path + "/internal"} {
@@ -359,20 +359,20 @@ func TestHermeticAssemblyAdmitsSDKStartupButRefusesCloudModules(t *testing.T) {
 	}
 	for _, renderer := range []string{genericJSONPath, openTofuJSONPath} {
 		t.Run(renderer, func(t *testing.T) {
-			rendererModules := append(slices.Clone(modules), resolvedModule{Path: manifestSDKPath, Version: "v0.1.0"}, resolvedModule{Path: renderer, Version: "v0.1.0"})
+			rendererModules := append(slices.Clone(modules), resolvedModule{Path: manifestSDKPath, Version: "v0.1.3"}, resolvedModule{Path: renderer, Version: "v0.1.3"})
 			rendererPackages := append(slices.Clone(packages),
 				compiledPackage{ImportPath: manifestSDKPath},
 				compiledPackage{ImportPath: "enkv.sh/sdk/artifact/credentialroute"},
 				compiledPackage{ImportPath: "enkv.sh/sdk/protocols/manifest-generator", Imports: []string{manifestSDKPath}},
 				compiledPackage{ImportPath: manifestSDKPath + "/jsonwriter", Imports: []string{manifestSDKPath}},
-				compiledPackage{ImportPath: renderer, Imports: []string{manifestSDKPath, manifestSDKPath + "/jsonwriter", "enkv.sh/sdk/artifact", "enkv.sh/sdk/protocols/manifest-generator"}})
+				compiledPackage{ImportPath: renderer, Imports: []string{manifestSDKPath, manifestSDKPath + "/jsonwriter"}})
 			rendererPackages[3].ForTest = modulePrefix + "core"
 			rendererPackages[3].Imports = []string{renderer}
 			if err := checkHermeticBoundary(rendererModules, rendererPackages); err != nil {
 				t.Fatal("reviewed renderer fixture refused", err)
 			}
 			for _, provider := range []string{"aws", "gcp"} {
-				liveModules := append(slices.Clone(rendererModules), resolvedModule{Path: modulePrefix + "providers/" + provider, Version: "v0.1.0"})
+				liveModules := append(slices.Clone(rendererModules), resolvedModule{Path: modulePrefix + "providers/" + provider, Version: "v0.1.3"})
 				livePackages := append(slices.Clone(rendererPackages), compiledPackage{ImportPath: modulePrefix + "providers/" + provider})
 				if err := checkLiveBoundary(provider, liveModules, livePackages); err != nil {
 					t.Fatal("reviewed live renderer fixture refused", provider, err)
@@ -393,7 +393,7 @@ func TestHermeticAssemblyAdmitsSDKStartupButRefusesCloudModules(t *testing.T) {
 						t.Fatal("unreviewed manifest closure admitted")
 					}
 					for _, provider := range []string{"aws", "gcp"} {
-						liveModules := append(slices.Clone(rendererModules), resolvedModule{Path: modulePrefix + "providers/" + provider, Version: "v0.1.0"})
+						liveModules := append(slices.Clone(rendererModules), resolvedModule{Path: modulePrefix + "providers/" + provider, Version: "v0.1.3"})
 						livePackages := append(slices.Clone(changed), compiledPackage{ImportPath: modulePrefix + "providers/" + provider})
 						if checkLiveBoundary(provider, liveModules, livePackages) == nil {
 							t.Fatal("unreviewed live manifest closure admitted", provider)
@@ -414,7 +414,7 @@ func TestHermeticAssemblyAdmitsSDKStartupButRefusesCloudModules(t *testing.T) {
 			t.Fatal("manifest wire closure differs from its exact public owner", path, err)
 		}
 	}
-	if checkHermeticBoundary(append(slices.Clone(modules), resolvedModule{Path: "enkv.sh/sdk/protocols/manifest-generator/private", Version: "v0.1.0"}), packages) == nil {
+	if checkHermeticBoundary(append(slices.Clone(modules), resolvedModule{Path: "enkv.sh/sdk/protocols/manifest-generator/private", Version: "v0.1.3"}), packages) == nil {
 		t.Fatal("unregistered manifest wire submodule admitted")
 	}
 	for _, version := range []string{"", "v0.0.1"} {
@@ -445,6 +445,10 @@ func TestProductTestsSelectOnlyTestSideTelemetryModfiles(t *testing.T) {
 		{"providers/gcp", "providers/gcp/telemetry_test.mod"},
 	} {
 		flags := moduleTestFlags(root, tc.module, "/synthetic-overlay.json")
+		lintFlags := lintModuleFlags(root, tc.module)
+		if !slices.Contains(lintFlags, "-modfile="+filepath.Join(root, tc.suffix)) {
+			t.Fatalf("lint module %s did not select its test-only dependency graph: %v", tc.module, lintFlags)
+		}
 		if !slices.Contains(flags, "-modfile="+filepath.Join(root, tc.suffix)) {
 			t.Fatalf("test module %s did not select its test-only dependency graph: %v", tc.module, flags)
 		}

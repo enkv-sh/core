@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	stdcontext "context"
+	"enkv.sh/core/testsupport/providercell"
 	"fmt"
 	"maps"
 	"reflect"
@@ -16,7 +17,7 @@ import (
 func generatedCanonicalSource(t testing.TB) (contract.GeneratorDeclarationEntry, contract.RetainedCanonicalRecord) {
 	t.Helper()
 	id := generatedVectorID
-	payload, err := contract.EncodeCanonicalPayload(contract.CanonicalPayload{Profile: 2, CryptoSupportID: contract.CryptoSupportID(),
+	payload, err := contract.EncodeCanonicalPayload(contract.CanonicalPayload{Profile: 2, CryptoSupportID: providercell.Contracts(contract.AWS).CryptoSupportID(),
 		DataKeyID: id(86), DataKeyEpoch: 1, CommitmentKeyID: id(87), CommitmentKeyEpoch: 1, PackageCheck: id(88),
 		ContentLength: 4, Ciphertext: bytes.Repeat([]byte{89}, 20), InputEncoding: contract.InputEncodingRaw, RetainedLength: 4})
 	if err != nil {

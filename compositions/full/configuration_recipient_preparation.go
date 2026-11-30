@@ -89,7 +89,7 @@ func prepareConfigurationSelectedRecipient(ctx context.Context, path string, for
 			}
 			selector = declaration.EncryptionSelector
 		}
-		if !contract.PublicKeySelectorValid(model.Provider, selector, false) {
+		if !PublicKeySelectorValid(model.Provider, selector, false) {
 			return ErrLocalEdit
 		}
 		basis, store, err := configurationPublicBasis(model)

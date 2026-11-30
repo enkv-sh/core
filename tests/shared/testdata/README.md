@@ -491,3 +491,21 @@ number. The ordinary Go vector assertions are unchanged.
 The one-off transformation script SHA-256 is
 `4857ce6da5d99125f876f733f77428d703c4dfa45968800732415bd6498b3999`.
 Only the resulting literals and ordinary tests are maintained.
+
+## Revision 13 conditional plan vectors
+
+The Work 108 format tests pin two current conditional plans to independent
+big-endian byte strings. The matched case uses an opaque two-byte token with a
+zero byte and a non-UTF-8 byte. Current signed plans omit the HTTP method.
+Source-revision tests retain the public schema-11 byte strings, including the
+method. The schema-5 output in the fixed succession and generator examples is
+an explicit input, independent of the default output schema.
+
+The recalculation started with the prior component bytes and reproduced all
+13 existing expected SHA-256 values. It then advanced the conditional
+header to 13 and removed the seven-byte length-prefixed AWS method. Python's
+standard library framed and hashed the enclosing lifecycle, succession and
+generator records. For a filled generator it also recalculated the parent
+page, the logical and physical administrative index, the root and the HEAD.
+The existing pins cover the inherited fixture leaves. Independent worktree
+evidence is under `tests/work-evidences/108/current/`.

@@ -60,11 +60,15 @@ func newPublicSelectedStore(ctx context.Context, candidate gcp.CandidateReadConf
 	if ctx == nil || ctx.Err() != nil {
 		return nil, core.Result{Outcome: core.EvidenceUnavailable, Reason: core.ReadUnavailable}
 	}
-	store, err := gcp.NewStore(ctx, gcp.StoreConfig{Client: candidate.Client,
-		Domain: selected.DomainID, Region: selected.Region,
-		Endpoint: "https://storage." + selected.Region + ".rep.googleapis.com/storage/v1/",
-		Bucket:   selected.Bucket, Prefix: selected.PrefixBeforeHEAD,
-		CredentialRoute: candidate.CredentialRoute})
+	location, ok := gcp.Checks().DecodeStoreConfiguration(selected)
+	if !ok {
+		return nil, core.Result{Outcome: core.AdmissionRefused, Reason: core.AdmissionInvalid}
+	}
+	store, err := gcp.NewStoreFromConfiguration(ctx, gcp.StoreConfig{Client: candidate.Client,
+		Domain: selected.DomainID, Region: location.Region,
+		Endpoint: "https://storage." + location.Region + ".rep.googleapis.com/storage/v1/",
+		Bucket:   location.Bucket, Prefix: location.PrefixBeforeHEAD,
+		CredentialRoute: candidate.CredentialRoute}, selected)
 	if err != nil {
 		return nil, core.Result{Outcome: core.AdmissionRefused, Reason: core.AdmissionInvalid}
 	}
@@ -152,7 +156,7 @@ func newReconstructionVerifier(ctx context.Context, installed ReconstructionKeyA
 	if err != nil {
 		return nil, err
 	}
-	runtime, err := privatecrypto.New(contract.GCP, []privatecrypto.KeyAccess{route})
+	runtime, err := privatecrypto.New(gcp.Contracts(), []privatecrypto.KeyAccess{route})
 	if err != nil {
 		return nil, err
 	}

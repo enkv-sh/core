@@ -21,11 +21,11 @@ func TestPublicChangeFactsPartitionIndependentFailures(t *testing.T) {
 	after := ownPublicConfiguration(before)
 	after.Entries.Value[0].PlainValue = publicPresent([]byte{0, 10, 66})
 	after.Recipients.Value[1].DisplayName = publicPresent("")
-	after.Store.Region = contract.PublicField[string]{State: contract.PublicUnavailable}
-	v := NewPublicConfigurationValidator(nil)
+	after.Store.Location = contract.PublicField[[]byte]{State: contract.PublicUnavailable}
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	desired, actual := v.Validate(t.Context(), after), v.Validate(t.Context(), before)
 	got := comparePublicConfigurations(t.Context(), desired, actual)
-	wantFailures := []contract.Diagnostic{{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldRegion}, Outcome: contract.DiagnosticUnable, Reason: contract.ReasonPublicFactUnavailable}}
+	wantFailures := []contract.Diagnostic{{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldStoreLocation}, Outcome: contract.DiagnosticUnable, Reason: contract.ReasonPublicFactUnavailable}}
 	wantChanges := []contract.ComparisonChange{
 		{Subject: contract.DiagnosticSubject{Kind: contract.SubjectEntry, Name: "a/\n雪"}, Path: []contract.DiagnosticField{contract.FieldPlainValue}, Action: contract.ComparisonChanged,
 			Before: presentChangeSide(contract.ComparisonBytes{0, 10, 65}), After: presentChangeSide(contract.ComparisonBytes{0, 10, 66})},
@@ -120,7 +120,7 @@ func TestPublicChangeFactsCompleteDifferenceHasNoFailureDiagnostics(t *testing.T
 				Before: presentChangeSide(contract.ComparisonIDSet{{ID: contract.ID{2}, Change: contract.ComparisonMemberUnchanged}, {ID: contract.ID{3}, Change: contract.ComparisonMemberRemoved}}),
 				After:  presentChangeSide(contract.ComparisonIDSet{{ID: contract.ID{2}, Change: contract.ComparisonMemberUnchanged}, {ID: contract.ID{4}, Change: contract.ComparisonMemberAdded}})},
 		}
-		v := NewPublicConfigurationValidator(nil)
+		v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 		desired, actual := v.Validate(t.Context(), after), v.Validate(t.Context(), before)
 		got := comparePublicConfigurations(t.Context(), desired, actual)
 		assertPublicChangePayload(t, got, want)
@@ -186,7 +186,7 @@ func plainChangeConfiguration(t *testing.T) contract.PublicConfiguration {
 
 func assertCompletePublicChanges(t *testing.T, after, before contract.PublicConfiguration, want []contract.ComparisonChange) {
 	t.Helper()
-	v := NewPublicConfigurationValidator(nil)
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	desired, actual := v.Validate(context.Background(), after), v.Validate(context.Background(), before)
 	got := comparePublicConfigurations(context.Background(), desired, actual)
 	assertPublicChangePayload(t, got, want)

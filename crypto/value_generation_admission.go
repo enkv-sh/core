@@ -15,7 +15,7 @@ func generatedAdmissionBody(r *Runtime, q contract.CryptoGeneratedCompareRequest
 		(q.Purpose < contract.CryptoGeneratedReservationPurpose || q.Purpose > contract.CryptoGeneratedOriginalVerificationPurpose) ||
 		!generatedBindingsValid(input.Control, input.Bindings) || input.Control.Provider != r.family ||
 		input.Control.DomainID != q.Context.DomainID || input.Control.CompatibilityID != q.Context.CompatibilityID ||
-		input.Control.CryptoSupportID != contract.CryptoSupportID() {
+		input.Control.CryptoSupportID != r.contracts.CryptoSupportID() {
 		return nil, ErrAdmission
 	}
 	body, err := contract.EncodeCryptoGeneratedCompareRequest(q)
@@ -29,7 +29,7 @@ func (r *Runtime) newGeneratedAdmission(q contract.CryptoGeneratedCompareRequest
 	graph contract.GeneratorPlanBundle, purpose generatedPurposeState, body []byte, deadline time.Time) (*generatedAdmission, error) {
 	if !purpose.valid(q.Purpose) || !generatedBindingsValid(input.Control, input.Bindings) ||
 		input.Control.Provider != r.family || input.Control.DomainID != q.Context.DomainID ||
-		input.Control.CompatibilityID != q.Context.CompatibilityID || input.Control.CryptoSupportID != contract.CryptoSupportID() {
+		input.Control.CompatibilityID != q.Context.CompatibilityID || input.Control.CryptoSupportID != r.contracts.CryptoSupportID() {
 		return nil, ErrAdmission
 	}
 	if _, err := contract.PublicStateDescriptor(input.BeforePublic); err != nil || input.BeforePublic.Domain != q.Context.DomainID ||
@@ -69,6 +69,16 @@ func (r *Runtime) newGeneratedAdmission(q contract.CryptoGeneratedCompareRequest
 		bindingDigests[i], err = contract.PublicBindingDigest(binding.Binding)
 		if err != nil {
 			return nil, ErrAdmission
+		}
+	}
+	if input.Registry != nil {
+		input.Registry.profiles = make(map[contract.ID]contract.KeyQualificationProfile, len(input.Registry.public))
+		for id, route := range input.Registry.public {
+			profile := route.QualificationProfile()
+			if !profile.Valid() || profile.ContractID != r.contracts.KMS {
+				return nil, ErrAdmission
+			}
+			input.Registry.profiles[id] = profile
 		}
 	}
 	a := &generatedAdmission{request: q, requestDigest: contract.Hash(body), requestLength: len(body), control: control,

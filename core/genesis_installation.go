@@ -68,7 +68,7 @@ func NewInstalledInitializer(allocation *InitializationAllocation, i Initializat
 		return nil, err
 	}
 	d, err := contract.DecodeGenesisDescriptorCore(body)
-	if err != nil || !initializationStoreMatches(d, i.Store) || i.Normal.Identity() != d.TrustID || i.Normal.Family() != d.Provider ||
+	if err != nil || !initializationStoreMatches(d, i.Store, true) || i.Normal.Identity() != d.TrustID || i.Normal.Family() != d.Provider ||
 		(d.Recovery == nil) != (i.Recovery == nil) || i.Recovery != nil && (i.Recovery.Family() != d.Provider || i.Recovery.Identity() != d.Recovery.Signing.Binding.Trust) {
 		return nil, contract.ErrRecord
 	}
@@ -88,7 +88,7 @@ func NewInstalledInitializationObserver(i InitializationObservationInstallation)
 		return nil, contract.ErrRecord
 	}
 	d, err := contract.DecodeGenesisDescriptorCore(i.Descriptor)
-	if err != nil || !initializationStoreMatches(d, i.Store) {
+	if err != nil || !initializationStoreMatches(d, i.Store, false) {
 		return nil, contract.ErrRecord
 	}
 	if _, err := contract.DecodeGenesisBootstrapManifestCore(i.Manifest); err != nil {
@@ -98,7 +98,9 @@ func NewInstalledInitializationObserver(i InitializationObservationInstallation)
 		store: i.Store, composition: i.CompositionID, closeInstalled: i.CloseInstalled}, nil
 }
 
-func initializationStoreMatches(d contract.GenesisDescriptorCore, store contract.Store) bool {
+// A writer can create only the current helper under its selected semantic
+// contract. Read-only observer admission retains the released helper reader.
+func initializationStoreMatches(d contract.GenesisDescriptorCore, store contract.Store, currentWriter bool) bool {
 	if store == nil {
 		return false
 	}
@@ -107,13 +109,33 @@ func initializationStoreMatches(d contract.GenesisDescriptorCore, store contract
 		descriptor.Coordinate != d.CoordinateID || descriptor.NonBody != d.NonBodyID {
 		return false
 	}
+	if !genesisProviderBindingsMatch(d, descriptor) {
+		return false
+	}
 	source, ok := store.(contract.StoreConfigurationSource)
 	if !ok {
 		return false
 	}
 	configuration := source.StoreConfiguration()
+	if currentWriter && (configuration.ConstructionProfile != contract.StoreConstructionProfile || configuration.StoreContractID != descriptor.Contracts.Store) {
+		return false
+	}
 	body, err := contract.EncodeStoreConfiguration(configuration)
-	return err == nil && configuration.DomainID == d.DomainID && configuration.Provider == d.Provider && contract.Hash(body) == d.StoreID
+	return err == nil && descriptor.AcceptsStoreConfiguration(configuration) && configuration.DomainID == d.DomainID && configuration.Provider == d.Provider && contract.Hash(body) == d.StoreID
+}
+
+// Validate all selectors before any signing, public qualification or private probe.
+func genesisProviderBindingsMatch(d contract.GenesisDescriptorCore, selected contract.Descriptor) bool {
+	var authority *contract.KMSBinding
+	for _, row := range d.Recipients {
+		if row.CurrentBinding == nil || row.CurrentBinding.Provider != selected.Family || !selected.Checks.AcceptsKeySelector(row.CurrentBinding.KeySelector, false) {
+			return false
+		}
+		if row.RecipientID == d.AuthorityRecipientID {
+			authority = row.CurrentBinding
+		}
+	}
+	return authority != nil && selected.AcceptsControl(contract.ControlCore{CurrentControl: d.CurrentControl(), AuthorityKMSBinding: *authority})
 }
 
 func (e *InstalledInitializer) Initialize(ctx context.Context) PublicInitializationResult {
@@ -142,7 +164,7 @@ func (e *InstalledInitializer) Initialize(ctx context.Context) PublicInitializat
 	defer func() { e.mu.Lock(); e.activeDone = nil; close(done); e.mu.Unlock() }()
 	ctx = telemetry.CallContext(ctx, call)
 	out.OperationID = e.descriptor.InitID
-	a := openAdmission{domain: e.descriptor.DomainID, trust: e.descriptor.TrustID, interpretation: contract.InterpretationID(),
+	a := openAdmission{domain: e.descriptor.DomainID, trust: e.descriptor.TrustID, interpretation: e.store.Descriptor().Contracts.InterpretationID(),
 		recipient: e.descriptor.AuthorityRecipientID, composition: e.composition, store: e.store.Descriptor(), epoch: 1,
 		controlIncarnation: e.descriptor.NormalSigning.Binding.ControlIncarnationID, publicKey: e.descriptor.NormalSigning.SPKI,
 		descriptor: e.descriptorBytes, expires: deadline}

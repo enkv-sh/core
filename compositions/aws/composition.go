@@ -23,8 +23,9 @@ type Config struct {
 
 func CompatibilityManifest() contract.CompatibilityManifest {
 	return contract.CompatibilityManifest{
-		Identity: contract.Hash([]byte("enkv/composition/aws/v1")), Core: contract.CoreVersion, Engine: contract.EngineVersion, Format: contract.FormatVersion, ComponentContract: contract.ComponentContractVersion, Crypto: contract.CryptoVersion, CryptoProfile: contract.CryptoProfile,
-		Components:    []contract.ComponentImplementation{{Family: contract.AWS, Kind: contract.StoreComponentKind, Class: awsprovider.StoreClass, Module: "enkv.sh/providers/aws", Version: "v0.0.0"}, {Family: contract.AWS, Kind: contract.TrustComponentKind, Class: awsprovider.TrustClass, Module: "enkv.sh/providers/aws", Version: "v0.0.0"}},
+		Contracts: awsprovider.Contracts(),
+		Identity:  contract.Hash([]byte("enkv/composition/aws/v1")), Core: contract.CoreVersion, Engine: contract.EngineVersion, Format: contract.FormatVersion, ComponentContract: contract.ComponentContractVersion, Crypto: contract.CryptoVersion, CryptoProfile: contract.CryptoProfile,
+		Components:    []contract.ComponentImplementation{{Family: contract.AWS, Kind: contract.StoreComponentKind, Class: awsprovider.StoreClass, Module: "enkv.sh/providers/aws", Version: awsprovider.Version}, {Family: contract.AWS, Kind: contract.TrustComponentKind, Class: awsprovider.TrustClass, Module: "enkv.sh/providers/aws", Version: awsprovider.Version}},
 		Verifiers:     []contract.VerifierParser{{Family: contract.AWS, Class: awsprovider.VerifierClass, Parse: awsprovider.ParseVerifier}},
 		Constructions: []contract.ConstructionClass{{Family: contract.AWS, Kind: contract.StoreComponentKind, Class: awsprovider.StoreClass}, {Family: contract.AWS, Kind: contract.TrustComponentKind, Class: awsprovider.TrustClass}},
 	}
@@ -45,10 +46,7 @@ func New(c Config) (contract.Cell, error) {
 	if err != nil {
 		return contract.Cell{}, err
 	}
-	sid, tid := s.Descriptor().Identity, t.Identity()
-	body := append([]byte("ENKV/CELL/AWS/v1\x00"), sid[:]...)
-	body = append(body, tid[:]...)
-	return contract.Cell{Store: s, Trust: t, Crypto: crypto, Identity: contract.Hash(body)}, nil
+	return contract.NewCell(awsprovider.Contracts(), s, t, crypto)
 }
 
 // NewAuthority constructs only the Store and normal Trust routes used by an

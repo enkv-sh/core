@@ -165,6 +165,13 @@ func (f *Fixture) NewPublicationOwner(ctx context.Context, projection contract.P
 	return &PublicationOwner{owner: owner, routes: routes}, nil
 }
 
+func (o *PublicationOwner) QualificationProfile() contract.KeyQualificationProfile {
+	if o == nil || o.owner == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return o.owner.QualificationProfile()
+}
+
 func (o *PublicationOwner) InstanceID() contract.ID {
 	if o == nil || o.owner == nil {
 		return contract.ID{}

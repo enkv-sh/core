@@ -25,7 +25,7 @@ type publicationActionCheckInput struct {
 	Action                          uint8
 	Target                          contract.OutputTarget
 	Coordinate                      contract.PublicationCoordinate
-	Birth                           *contract.PublicationMarker
+	Birth, ContinuityOriginal       *contract.PublicationMarker
 	UncertainCreate                 *contract.PublicationMarker
 	ExclusiveNamespaceDigest        contract.ID
 	PayloadLength                   uint32
@@ -44,7 +44,7 @@ type publicationOwnerInput struct {
 	DestinationID, ConfigContractID string
 	Target                          contract.OutputTarget
 	Coordinate                      contract.PublicationCoordinate
-	Birth                           *contract.PublicationMarker
+	Birth, ContinuityOriginal       *contract.PublicationMarker
 	UncertainCreate                 *contract.PublicationMarker
 	ActionCheck                     publicationActionCheckFacts
 	Deadline                        time.Time

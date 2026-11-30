@@ -223,7 +223,7 @@ func replacementTargetSelection(args []string, flags *flag.FlagSet) (string, boo
 }
 
 func replacementSelector(value string, signing bool) bool {
-	return contract.PublicKeySelectorValid(contract.AWS, value, signing) || contract.PublicKeySelectorValid(contract.GCP, value, signing)
+	return compositionfull.AnyPublicKeySelectorValid(value, signing)
 }
 
 func writeKeyReplacement(ctx context.Context, out io.Writer, structured bool, result compositionfull.ReplacementCommandResult) error {

@@ -55,14 +55,26 @@ func PublicationCoordinateID(domain ID, service, target string) (ID, error) {
 // its complete canonical row with domain, destination and binding. It does not
 // authenticate the plugin's interpretation of that target.
 func PublicationTargetRowDigest(domain ID, destination string, binding ID, target OutputTarget) (ID, error) {
-	if domain.IsZero() || !outputIdentifierValid(destination) || binding.IsZero() || !outputTargetCoreValid(target) {
+	return PublicationTargetRowDigestForSchema(OutputConfigurationSchema, domain, destination, binding, target)
+}
+
+// PublicationTargetRowDigestForSchema verifies a complete row under its exact
+// source grammar. Historical birth commitments never acquire a current label.
+func PublicationTargetRowDigestForSchema(schema uint16, domain ID, destination string, binding ID, target OutputTarget) (ID, error) {
+	if !outputConfigurationSchemaSupported(schema) || domain.IsZero() || !outputIdentifierValid(destination) || binding.IsZero() || !outputTargetCoreValid(target) {
 		return ID{}, ErrRecord
 	}
-	body, err := encodeOutputTargetRow(target)
-	if err != nil {
+	row := newOutputWriter(true, 128)
+	row.schema = schema
+	if err := writeOutputTargetRowTo(target, &row); err != nil {
 		return ID{}, err
 	}
-	w := cryptoHashWriter("ENKV/OUTPUT/TARGET-ROW/v3\x00")
+	body := row.b
+	label := "ENKV/OUTPUT/TARGET-ROW/v5\x00"
+	if schema == 5 {
+		label = "ENKV/OUTPUT/TARGET-ROW/v3\x00"
+	}
+	w := cryptoHashWriter(label)
 	w.id(domain)
 	w.blob([]byte(destination))
 	w.id(binding)
@@ -76,7 +88,11 @@ func PublicationValueBasisDigest(domain ID, destination string, binding ID, targ
 		InputLengths(value.InputEncoding, value.ContentLength, value.RetainedLength) != nil || value.ConfidentialityClass != Plain && value.ConfidentialityClass != Secret {
 		return ID{}, ErrRecord
 	}
-	w := cryptoHashWriter("ENKV/PUBLICATION/VALUE-BASIS/v4\x00")
+	label := "ENKV/PUBLICATION/VALUE-BASIS/v4\x00"
+	if len(target.WriteSettings) != 0 {
+		label = "ENKV/PUBLICATION/VALUE-BASIS/v6\x00"
+	}
+	w := cryptoHashWriter(label)
 	w.id(domain)
 	w.blob([]byte(destination))
 	w.id(binding)
@@ -87,10 +103,17 @@ func PublicationValueBasisDigest(domain ID, destination string, binding ID, targ
 	w.u32(value.RetainedLength)
 	w.u8(value.ConfidentialityClass)
 	w.id(value.SemanticCommitment)
-	for _, field := range []string{target.ServiceContractID, target.CanonicalTarget, target.TargetContractID} {
+	writeSemantics := target.WriteSemanticsID
+	if writeSemantics == "" {
+		writeSemantics = target.TargetContractID
+	}
+	for _, field := range []string{target.ServiceContractID, target.CanonicalTarget, writeSemantics} {
 		w.blob([]byte(field))
 	}
 	w.u8(target.PayloadEncoding)
+	if len(target.WriteSettings) != 0 {
+		w.blob(target.WriteSettings)
+	}
 	return w.result(0).Digest, nil
 }
 

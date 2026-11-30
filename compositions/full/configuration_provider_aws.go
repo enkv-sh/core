@@ -4,6 +4,7 @@ package compositionfull
 
 import (
 	"context"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"net/http"
 	"time"
 
@@ -87,30 +88,39 @@ func newAWSGeneratedReader(ctx context.Context, c ReaderConfig, defaults bool) (
 	return compositionaws.NewGeneratedReader(installed)
 }
 
-func configurationAWSReaderConfig(m *configuration.Model, basis core.PublicBasis, descriptor contract.Descriptor, route contract.ID) ReaderConfig {
+func configurationAWSReaderConfig(m *configuration.Model, basis core.PublicBasis, descriptor contract.Descriptor, route contract.ID) (ReaderConfig, error) {
+	location, err := configuration.StoreLocationForModel(m)
+	if err != nil {
+		return ReaderConfig{}, err
+	}
+
 	return ReaderConfig{Family: contract.AWS, AWS: &compositionaws.ReaderConfig{ExpectedDomain: m.DomainID, ExpectedStore: descriptor, PublicBasis: basis,
-		Candidate: awsprovider.CandidateReadConfig{Region: m.Store.Region, Bucket: m.Store.Bucket, Prefix: m.Store.PrefixBeforeHEAD, ExpectedBucketOwner: m.Store.ExpectedOwner,
-			CredentialRoute: route, Timeout: time.Minute, Transport: &http.Transport{TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second}}}}
+		Candidate: awsprovider.CandidateReadConfig{Region: location.Region, Bucket: location.Bucket, Prefix: location.PrefixBeforeHEAD, ExpectedBucketOwner: location.ExpectedOwner,
+			CredentialRoute: route, Timeout: time.Minute, Transport: &http.Transport{TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second}}}}, nil
 }
 
 func configurationAWSApplyConfig(m *configuration.Model, control contract.ControlCore, route contract.ID) (Config, error) {
-	signing, ok := contract.ParseAWSKeySelector(control.NormalSigning.KeySelector, true)
+	signing, ok := awskeyselector.Parse(control.NormalSigning.KeySelector, true)
 	if !ok {
 		return Config{}, ErrCell
 	}
-	kek, ok := contract.ParseAWSKeySelector(control.AuthorityKMSBinding.KeySelector, false)
+	kek, ok := awskeyselector.Parse(control.AuthorityKMSBinding.KeySelector, false)
 	if !ok {
 		return Config{}, ErrCell
 	}
 	transport := &http.Transport{TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{Family: contract.AWS, AWS: &compositionaws.Config{StoreClass: awsprovider.StoreClass, TrustClass: awsprovider.TrustClass, VerifierClass: awsprovider.VerifierClass,
-		Store:     awsprovider.StoreConfig{Region: m.Store.Region, Bucket: m.Store.Bucket, ExpectedBucketOwner: m.Store.ExpectedOwner, Prefix: m.Store.PrefixBeforeHEAD, Domain: m.DomainID, CredentialRoute: route, Transport: transport, Timeout: time.Minute},
+		Store:     awsprovider.StoreConfig{SourceConfiguration: &selectedStore, Region: selectedStore.Region, Bucket: selectedStore.Bucket, ExpectedBucketOwner: selectedStore.ExpectedOwner, Prefix: selectedStore.PrefixBeforeHEAD, Domain: m.DomainID, CredentialRoute: route, Transport: transport, Timeout: time.Minute},
 		Trust:     awsprovider.TrustConfig{Role: contract.NormalSigningRole, Region: signing.Region, KeyARN: control.NormalSigning.KeySelector, PublicKeyDER: control.NormalSigning.SPKI, CredentialRoute: route, Transport: transport, Timeout: time.Minute},
 		KeyAccess: []awsprovider.KeyAccessConfig{{Region: kek.Region, Account: kek.Account, CredentialRoute: route, Transport: transport, Timeout: time.Minute}}}}, nil
 }
 
 func configurationAWSApplyQualifier(_ context.Context, config Config, binding contract.KMSBinding, route contract.ID) (enkvcrypto.PublicKeyQualifier, error) {
-	key, ok := contract.ParseAWSKeySelector(binding.KeySelector, false)
+	key, ok := awskeyselector.Parse(binding.KeySelector, false)
 	if !ok {
 		return nil, ErrCell
 	}
@@ -119,7 +129,7 @@ func configurationAWSApplyQualifier(_ context.Context, config Config, binding co
 }
 
 func configurationAWSPlanningConfig(reader ReaderConfig, binding contract.KMSBinding, route contract.ID) (PlanningConfig, error) {
-	key, ok := contract.ParseAWSKeySelector(binding.KeySelector, false)
+	key, ok := awskeyselector.Parse(binding.KeySelector, false)
 	if !ok {
 		return PlanningConfig{}, ErrCell
 	}
@@ -136,7 +146,7 @@ func prepareAWSReconstructionConfig(r PrepareRecoveryRequest, domain contract.ID
 	c := &compositionaws.ReconstructionConfig{Candidate: awsprovider.CandidateReadConfig{Region: r.Region, Bucket: r.Bucket, Prefix: *r.Prefix, ExpectedBucketOwner: owner, CredentialRoute: route, Transport: transport, Timeout: time.Minute}, KeyAccess: compositionaws.ReconstructionKeyAccessConfig{CredentialRoute: route, Transport: transport, Timeout: time.Minute}, ExpectedDomain: domain, ExpectedKEK: kek}
 	for i, key := range []*string{r.NormalSigningKey, r.RecoverySigningKey} {
 		if key != nil {
-			parsed, _ := contract.ParseAWSKeySelector(*key, true)
+			parsed, _ := awskeyselector.Parse(*key, true)
 			anchor := &awsprovider.PublicSigningAnchorConfig{Role: contract.NormalSigningRole, Region: parsed.Region, KeyARN: *key, CredentialRoute: route, Transport: transport, Timeout: time.Minute}
 			if i == 0 {
 				c.Normal = anchor

@@ -9,7 +9,7 @@ import (
 
 // full_only: false
 func TestPublicNoResourceGeneratorOwnsAbsentResourceFields(t *testing.T) {
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	input := publicConfigurationFixture(t)
 	entry := publicFixtureEntry(input, "local")
 	entry.Source = publicPresent(contract.Generated)

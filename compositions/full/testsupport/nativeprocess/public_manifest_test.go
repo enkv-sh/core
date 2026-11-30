@@ -113,13 +113,20 @@ func nativeManifestDelivered(t *testing.T, child workflowChild, destination, exp
 	t.Helper()
 	result := nativeManifestResult(t, child)
 	p, d := result.Issuance.Payload, result.Delivery
-	if child.code != 0 || result.Issuance.State != "success" || result.Issuance.Failure != "" || p == nil || p.Schema != "ManifestPayload/v3" || p.Format != "ENKV/CONSUMPTION-MANIFEST/v3" || p.Config != "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1" || string(p.Settings) != "{}" || p.Evidence != "authorized-input-and-exact-bytes" || d.Target == nil || *d.Target != destination || d.Artifact == nil || d.Replacement != "replaced" || d.Candidate != "verified" || d.Installed != "verified" || d.Completion != "complete" || d.Cleanup != "renamed" || d.Residue != nil || !bytes.Equal(d.Failure, []byte("null")) {
+	if child.code != 0 || result.Issuance.State != "success" || result.Issuance.Failure != "" || p == nil || p.Schema != "ManifestPayload/v3" || p.Format != "ENKV/CONSUMPTION-MANIFEST/v5" || p.Config != "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1" || string(p.Settings) != "{}" || p.Evidence != "authorized-input-and-exact-bytes" || d.Target == nil || *d.Target != destination || d.Artifact == nil || d.Replacement != "replaced" || d.Candidate != "verified" || d.Installed != "verified" || d.Completion != "complete" || d.Cleanup != "renamed" || d.Residue != nil || !bytes.Equal(d.Failure, []byte("null")) {
 		t.Fatal("manifest did not retain complete issuance and native completion")
 	}
 	body, err := os.ReadFile(destination)
 	info, statErr := os.Lstat(destination)
-	if err != nil || statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || string(body) != expected {
-		t.Fatal("manifest did not install exact independent JSON bytes and mode")
+	if err != nil || statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+		t.Fatal("manifest did not install its private regular file", err, statErr)
+	}
+	if string(body) != expected {
+		first := 0
+		for first < len(body) && first < len(expected) && body[first] == expected[first] {
+			first++
+		}
+		t.Fatalf("manifest differs from independent JSON at byte %d: got=%q want=%q", first, body[max(0, first-48):min(len(body), first+96)], expected[max(0, first-48):min(len(expected), first+96)])
 	}
 	digest := sha256.Sum256([]byte(expected))
 	if p.Length != uint64(len(expected)) || p.Digest != hex.EncodeToString(digest[:]) || d.Artifact.Format != p.Format || d.Artifact.Length != p.Length || d.Artifact.Digest != p.Digest {
@@ -146,7 +153,7 @@ func nativeManifestDelivered(t *testing.T, child workflowChild, destination, exp
 		}
 	}
 	var scope map[string]json.RawMessage
-	if json.Unmarshal(result.Issuance.Scope, &scope) != nil || len(scope) != 6 || !bytes.Equal(scope["renderer"], p.RendererFacts) || string(scope["format_contract_id"]) != `"ENKV/CONSUMPTION-MANIFEST/v3"` || string(scope["config_contract_id"]) != `"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1"` || string(scope["settings"]) != `"e30="` || !bytes.Equal(scope["selection"], p.Selection) || !bytes.Equal(scope["service_filter"], p.Service) {
+	if json.Unmarshal(result.Issuance.Scope, &scope) != nil || len(scope) != 6 || !bytes.Equal(scope["renderer"], p.RendererFacts) || string(scope["format_contract_id"]) != `"ENKV/CONSUMPTION-MANIFEST/v5"` || string(scope["config_contract_id"]) != `"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1"` || string(scope["settings"]) != `"e30="` || !bytes.Equal(scope["selection"], p.Selection) || !bytes.Equal(scope["service_filter"], p.Service) {
 		t.Fatal("manifest lost its validated request scope")
 	}
 
@@ -250,8 +257,9 @@ func nativeManifestExpected(t *testing.T, f nativeMaterializationFixture, bindin
 	if service != "" {
 		filter = quote(service)
 	}
-	result := fmt.Sprintf(`{"schema":"ENKV/CONSUMPTION-MANIFEST/v3","format_contract_id":"ENKV/CONSUMPTION-MANIFEST/v3","config_contract_id":"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1","observation":{"domain_id":"%s","head_revision_id":"%s","snapshot_id":"%s"},"target_recipient_id":"%s","selection":{"target_mode":"%s","entry_mode":"%s"},"service_filter":%s,"entries":[`, id(f.root.Domain), id(f.head.Core.Revision), id(f.root.Snapshot), target, targetMode, entryMode, filter)
+	result := fmt.Sprintf(`{"schema":"ENKV/CONSUMPTION-MANIFEST/v5","format_contract_id":"ENKV/CONSUMPTION-MANIFEST/v5","config_contract_id":"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1","observation":{"domain_id":"%s","head_revision_id":"%s","snapshot_id":"%s"},"target_recipient_id":"%s","selection":{"target_mode":"%s","entry_mode":"%s"},"service_filter":%s,"entries":[`, id(f.root.Domain), id(f.head.Core.Revision), id(f.root.Snapshot), target, targetMode, entryMode, filter)
 	var included, excluded []string
+	parameterLiterals := make(map[string]string)
 	names = slices.Clone(names)
 	slices.Sort(names)
 	for _, name := range names {
@@ -281,7 +289,12 @@ func nativeManifestExpected(t *testing.T, f nativeMaterializationFixture, bindin
 				digest := sha256.Sum256(body)
 				policy = fmt.Sprintf(`{"contract_id":"github-actions/org-visibility/v1","data_base64":"%s","digest":"%x"}`, base64.StdEncoding.EncodeToString(data), digest)
 			}
-			destinations = append(destinations, fmt.Sprintf(`{"destination_id":"%s","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"%s","consumer_locator":"%s","target_contract_id":"%s","canonical_target":"%s","target_data_base64":"%s","payload_encoding":"%s","consumer_policy":%s}`, destination.id, id(bindings[destination.id]), id(f.entries[name].Incarnation), destination.service, destination.locator, destination.targetContract, destination.target, base64.StdEncoding.EncodeToString([]byte(destination.data)), encoding, policy))
+			parameters := "{}"
+			if destination.id == "aws" {
+				parameters = `{"value_type":"string"}`
+			}
+			parameterLiterals[quote(parameters)] = parameters
+			destinations = append(destinations, fmt.Sprintf(`{"destination_id":"%s","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"%s","consumer_locator":"%s","target_contract_id":"%s","canonical_target":"%s","target_data_base64":"%s","payload_encoding":"%s","consumer_parameters":%s,"consumer_policy":%s}`, destination.id, id(bindings[destination.id]), id(f.entries[name].Incarnation), destination.service, destination.locator, destination.targetContract, destination.target, base64.StdEncoding.EncodeToString([]byte(destination.data)), encoding, quote(parameters), policy))
 		}
 		if len(destinations) != 0 {
 			included = append(included, entry+`,"content":{"kind":"secret","destinations":[`+strings.Join(destinations, ",")+`]}}`)
@@ -300,7 +313,13 @@ func nativeManifestExpected(t *testing.T, f nativeMaterializationFixture, bindin
 		t.Fatal("independent expected manifest is invalid", err)
 	}
 	formatted.WriteByte('\n')
-	return formatted.String()
+	// Parameter objects cross the boundary as canonical bytes. Protect them
+	// from the formatter, then restore them without parsing or rewriting.
+	expected := formatted.String()
+	for encoded, canonical := range parameterLiterals {
+		expected = strings.ReplaceAll(expected, `"consumer_parameters": `+encoded, `"consumer_parameters": `+canonical)
+	}
+	return expected
 }
 
 // full_only: true

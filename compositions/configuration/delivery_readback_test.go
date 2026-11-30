@@ -36,7 +36,7 @@ func interruptedReadback(t *testing.T, unknown *UnknownEdit) *PairDelivery {
 func TestCompletedPairRetainsSnapshotCleanupFailure(t *testing.T) {
 	for _, kind := range []string{"reconstruction", "successor", "maintenance"} {
 		t.Run(kind, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "configuration")
+			path := canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "configuration"))
 			var editor *EditSession
 			var operations *editIO
 			var owner io.Closer
@@ -106,7 +106,7 @@ func assertNativeDelivery(t *testing.T, delivery *PairDelivery, path, generated 
 	}
 	editablePath, generatedPath := delivery.Paths()
 	if editablePath != path || generatedPath != generated || !delivery.CleanupFailed() {
-		t.Error("native delivery lost its exact paths or cleanup failure")
+		t.Errorf("native delivery facts: editable=%q want=%q generated=%q want=%q cleanup_failed=%t", editablePath, path, generatedPath, generated, delivery.CleanupFailed())
 	}
 	editable, err := os.ReadFile(path)
 	if err != nil {
@@ -121,7 +121,7 @@ func assertNativeDelivery(t *testing.T, delivery *PairDelivery, path, generated 
 		t.Error("native readback differs from independently hashed visible pair", err)
 	}
 	if source, eligible := delivery.RecoverySource(); eligible != pending || eligible && source != path {
-		t.Error("native readback has incorrect recovery eligibility")
+		t.Errorf("native readback recovery: got=%t want=%t source=%q", eligible, pending, source)
 	}
 }
 
@@ -243,7 +243,7 @@ func TestSuccessorRetainsNativeReadbackWithoutQualifiedDelivery(t *testing.T) {
 		for _, phase := range []string{"staging-cleaned", "markers-cleared"} {
 			t.Run(fmt.Sprintf("format-%d/%s", encoding, phase), func(t *testing.T) {
 				source, model, request, material := successorFileFixture(t, encoding)
-				path := filepath.Join(t.TempDir(), "successor")
+				path := canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "successor"))
 				output, err := PrepareSuccessorOutput(t.Context(), source, path, request)
 				if err != nil {
 					t.Fatal(err)

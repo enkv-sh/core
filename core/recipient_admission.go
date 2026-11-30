@@ -174,11 +174,11 @@ func ownApplyRecipients(inputs []contract.ApplyRecipientInput) ([]contract.Apply
 	}
 	return owned, nil
 }
-func (c *Comparison) qualificationCounts() map[contract.ID]uint32 {
+func (c *Comparison) qualificationCounts(limit uint32) map[contract.ID]uint32 {
 	counts := make(map[contract.ID]uint32)
 	for _, row := range c.recipients {
 		if c.session.recipientRecord(row.Recipient.RecipientID) == nil {
-			counts[row.Recipient.CurrentBinding.BindingID] = contract.PublicKeyQualificationUseCount(row.Recipient.CurrentBinding.Provider)
+			counts[row.Recipient.CurrentBinding.BindingID] = limit
 		}
 	}
 	return counts

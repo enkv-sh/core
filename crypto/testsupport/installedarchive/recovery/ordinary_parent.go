@@ -21,9 +21,9 @@ import (
 func RunOrdinaryLiveParentInvocation(t *testing.T, family contract.Family, helper string) {
 	t.Helper()
 	_, resources, _ := ChooseResources(t, family)
-	provider, domain, authority := "aws", "2798e91fd82fb9d967c6e53473b215b89acefd2424d676badd3142080e14acb9", "arn:aws:kms:us-west-2:210987654321:key/e8f68876-3b1e-9ce0-176c-baff4815e541"
+	provider, domain, authority := "aws", "fbb43a71a36d8a1736a4a3e6c39813db39271f1580ee83abc24b1e61633153d8", "arn:aws:kms:us-west-2:210987654321:key/e8f68876-3b1e-9ce0-176c-baff4815e541"
 	if family == contract.GCP {
-		provider, domain, authority = "gcp", "6cd57eb53fc8ec9ade80eee27644062665fb17a8e0da1b7a2a349a72a368bfa0", "projects/authority-project/locations/europe-west1/keyRings/fixture/cryptoKeys/key-dc01e70e2c2447b500e46fdb0b18f5e4/cryptoKeyVersions/1"
+		provider, domain, authority = "gcp", "e1276ccfad94312ffd6d37eccc08816da0cae8b9bf607e71cf40c7b6c0a4c990", "projects/authority-project/locations/europe-west1/keyRings/fixture/cryptoKeys/key-dc01e70e2c2447b500e46fdb0b18f5e4/cryptoKeyVersions/1"
 	}
 	encoded, err := hex.DecodeString(domain)
 	if err != nil {
@@ -33,6 +33,11 @@ func RunOrdinaryLiveParentInvocation(t *testing.T, family contract.Family, helpe
 	resources.Location = contract.StoreLocation{Provider: family, Region: "us-east-1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "fixture", ExpectedOwner: "123456789012"}
 	if family == contract.GCP {
 		resources.Location.Region, resources.Location.ExpectedOwner = "australia-southeast1", ""
+	}
+	var ok bool
+	resources.Location, ok = installedarchive.CanonicalLocation(resources.Location)
+	if !ok {
+		t.Fatal("independent ordinary Store codec refused")
 	}
 	archive := installedarchive.Load(t, provider)
 	if archive.Domain != resources.Domain || archive.Location != resources.Location || archive.SignerSelector != resources.Normal.Selector || !bytes.Equal(archive.SignerPublicKey, resources.Normal.PublicKey) || archive.AuthorityBinding.KeySelector != authority || !bytes.Equal(archive.AuthorityBinding.SPKI, resources.AuthorityPublicKeys[0]) {

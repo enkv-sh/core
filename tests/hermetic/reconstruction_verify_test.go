@@ -68,7 +68,7 @@ func TestCompleteReconstructionVerifiesEverySecretBeforeFinalHEAD(t *testing.T) 
 	ctx, cancel := context.WithTimeout(setup, time.Minute)
 	defer cancel()
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, f.session), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("private test public anchor", result)
 	}
@@ -239,7 +239,7 @@ func TestCompleteReconstructionChecksFinalHEADWithNoSecrets(t *testing.T) {
 	f := newEnvironmentFixture(t, ctx, run.env, []int{1}, false)
 	store := env.Store.(*memoryStore)
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, f.session), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("plain-only public anchor", result)
 	}
@@ -300,7 +300,7 @@ func TestCompleteReconstructionUsesPrivateVerifyDiscard(t *testing.T) {
 	})
 	store, signed := signedNonemptyOutputSelection(t, env, f.session)
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, signed), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("actual private public anchor", result)
 	}
@@ -371,7 +371,7 @@ func TestReconstructionLaterBadSecretReturnsNoProjection(t *testing.T) {
 			defer cancel()
 			var source *constructedReadProbe
 			headReads := 0
-			engine, err := NewInstalledReconstruction(ReconstructionInstallation{Candidate: candidateProbeForSelected(t, env, selected), Normal: &candidateQualifierProbe{},
+			engine, err := NewInstalledReconstruction(ReconstructionInstallation{Candidate: candidateProbeForSelected(t, env, selected), Normal: candidateQualifier(env),
 				Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					source = &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration, change: func(_ context.Context, read contract.ReadResult) contract.ReadResult { headReads++; return read }}
 					return source, Result{}
@@ -390,6 +390,9 @@ func TestReconstructionLaterBadSecretReturnsNoProjection(t *testing.T) {
 			if projection != nil {
 				projection.Close()
 				t.Fatal("later bad private value exposed complete projection")
+			}
+			if source == nil {
+				t.Fatal("later private failure never constructed a reader", result)
 			}
 			if result != (Result{Outcome: IntegrityFailure, Reason: InvalidProof}) || afterPrivate-beforePrivate != 2 || afterPublic != beforePublic || headReads != 1 || source.closes != 1 || store.creates != creates || store.cas != cas {
 				t.Fatal("later real private failure reached completion or retained reader", result, afterPrivate-beforePrivate, headReads, source.closes)

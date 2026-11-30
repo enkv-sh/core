@@ -254,7 +254,7 @@ func (v *PublicValidator) runPublic(ctx context.Context, checkID protocol.ID, ki
 			err = errors.Join(err, closeErr)
 		}
 	}()
-	cmd, err := startNativeChild(ctx, executable, stage.path, "output-public-v3", []*os.File{null, null, null, controlR.File, resultW.File})
+	cmd, err := startNativeChild(ctx, executable, stage.path, "output-public-v4", []*os.File{null, null, null, controlR.File, resultW.File})
 	if err != nil {
 		return nil, errors.Join(ErrProcess, err)
 	}
@@ -342,5 +342,39 @@ func (v *PublicValidator) runPublic(ctx context.Context, checkID protocol.ID, ki
 	}
 	joined = true
 	finishOutputJoin(joinCall, nil, nil, false)
+	return result, nil
+}
+
+// QualifyResourceContinuity checks both exact resource records through the
+// captured implementation without credentials, payload or provider access.
+func (v *PublicValidator) QualifyResourceContinuity(ctx context.Context, request protocol.ResourceContinuityRequest) (response protocol.ResourceContinuityResult, resultErr error) {
+	call := telemetry.Start(ctx, telemetry.ProviderOutputHost, telemetry.OpOutputHostPublicCheck)
+	defer func() { finishOutputCall(call, resultErr, nil) }()
+	ctx = telemetry.CallContext(ctx, call)
+	if v == nil || !v.config.Installation.valid() {
+		return response, ErrAdmission
+	}
+	if !request.DescriptorID.IsZero() && request.DescriptorID != v.config.Installation.artifact.DescriptorID {
+		return response, ErrAdmission
+	}
+	request.DescriptorID = v.config.Installation.artifact.DescriptorID
+	body, err := protocol.EncodeResourceContinuityRequest(request)
+	if err != nil {
+		return response, err
+	}
+	id, resultBody, err := v.exchange(ctx, request.DeadlineUnixMillis, protocol.KindResourceContinuityRequest, protocol.KindResourceContinuityResult, body, nil, protocol.MaximumResourceContinuityResultBytes)
+	if err != nil {
+		return response, err
+	}
+	result, err := protocol.DecodeResourceContinuityResult(resultBody)
+	if err == nil {
+		err = protocol.ValidateResourceContinuityResponse(id, request, result)
+	}
+	if err != nil {
+		return response, errors.Join(ErrProcess, err)
+	}
+	if !result.Accepted {
+		return response, ErrPassiveRefused
+	}
 	return result, nil
 }

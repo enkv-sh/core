@@ -16,6 +16,7 @@ import (
 	"enkv.sh/compositions/outputhost"
 	"enkv.sh/core/contract"
 	"enkv.sh/crypto/testsupport/custody"
+	outputprotocol "enkv.sh/sdk/protocols/output"
 )
 
 // The test runner binds exact local fixture members into the test executable.
@@ -327,7 +328,7 @@ func publicationEngineFixture(t *testing.T, existing ...*fixture) (*fixture, pub
 	return f, input, private
 }
 func newPublicationControlledPrivate() *publicationControlledPrivate {
-	return &publicationControlledPrivate{facts: publicationActionFacts{ProtocolID: contract.Hash([]byte("ENKV/OUTPUT-WIRE/v6\x00")), DescriptorID: publicationRelationID(91), ArtifactContractID: publicationRelationID(92), ExecutorID: publicationRelationID(93), CredentialRouteID: publicationRelationID(94), CredentialRouteContractID: "fixture/route/v1"}, evidence: contract.PublicationRequestAcknowledged}
+	return &publicationControlledPrivate{facts: publicationActionFacts{ProtocolID: contract.ID(outputprotocol.ProtocolID()), DescriptorID: publicationRelationID(91), ArtifactContractID: publicationRelationID(92), ExecutorID: publicationRelationID(93), CredentialRouteID: publicationRelationID(94), CredentialRouteContractID: "fixture/route/v1"}, evidence: contract.PublicationRequestAcknowledged}
 }
 
 func publicationEngineTarget(name, slot string) outputApplyTarget {

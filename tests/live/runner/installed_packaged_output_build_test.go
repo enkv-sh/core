@@ -95,9 +95,9 @@ func packagedOutputBuilds(t *testing.T, ctx context.Context, origin string) map[
 	// Pin the three public owners exactly, as the detached public
 	// build fixture does; use alone does not satisfy those versioned reads.
 	for _, module := range []struct{ name, version string }{
-		{"sdk/artifact", "v0.1.1"},
-		{"sdk/output", "v0.1.1"},
-		{"sdk/protocols/output", "v0.1.0"},
+		{"sdk/artifact", "v0.1.3"},
+		{"sdk/output", "v0.1.3"},
+		{"sdk/protocols/output", "v0.1.3"},
 	} {
 		workspaceBody += "replace enkv.sh/" + module.name + " " + module.version + " => " + strconv.Quote(filepath.Join(public, filepath.FromSlash(module.name))) + "\n"
 	}

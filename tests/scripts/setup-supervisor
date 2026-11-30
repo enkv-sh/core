@@ -147,7 +147,13 @@ chmod 400 "$inputs/$map_path.source" 9>&-
 while IFS=$'\t' read -r original compiler_path; do
  case "$original" in ''|/*|.*|*/../*|../*|*/./*|*\\*|*' '*|*$'\r'*) printf 'source map path refused\n' >&2; exit 1 ;; esac
  current="$repo_root"
- IFS=/ read -r -a components <<< "$original"
+ physical="$original"
+ # One finite source owner supplies generated module-inventory data.
+ if [ "$original" = extensions/qualification/runner/module_sources_generated.go ]; then
+  current="${repo_root%/*}"
+  physical=enkv-extensions/distribution/qualification/runner/module_sources_generated.go
+ fi
+ IFS=/ read -r -a components <<< "$physical"
  for component in "${components[@]}"; do
   current="$current/$component"
   if [ -L "$current" ]; then printf 'source input symlink refused\n' >&2; exit 1; fi

@@ -85,8 +85,11 @@ func (s *gcInterleavingStore) deleteExact(key string, token contract.Token) cont
 type gcInterleavingCandidate struct{ store contract.Store }
 
 func (c gcInterleavingCandidate) CandidateLocation() contract.StoreLocation {
-	configuration := fixtureStoreConfiguration(c.store)
-	return contract.StoreLocation{Provider: configuration.Provider, Bucket: configuration.Bucket, PrefixBeforeHEAD: configuration.PrefixBeforeHEAD, Region: configuration.Region, ExpectedOwner: configuration.ExpectedOwner}
+	location, ok := c.store.Descriptor().Checks.DecodeStoreConfiguration(fixtureStoreConfiguration(c.store))
+	if !ok {
+		return contract.StoreLocation{}
+	}
+	return location
 }
 
 func (c gcInterleavingCandidate) ReadHEAD(ctx context.Context) contract.ReadResult {
@@ -94,8 +97,8 @@ func (c gcInterleavingCandidate) ReadHEAD(ctx context.Context) contract.ReadResu
 }
 
 func (c gcInterleavingCandidate) ReadHEADGuarded(ctx context.Context, owner string) contract.ReadResult {
-	configuration := fixtureStoreConfiguration(c.store)
-	if configuration.Provider != contract.AWS || owner == "" || owner != configuration.ExpectedOwner {
+	location := c.CandidateLocation()
+	if !location.OwnerGuardRequired || owner == "" || owner != location.Owner {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonConstruction}
 	}
 	return c.ReadHEAD(ctx)
@@ -143,7 +146,7 @@ func gcInterleavingReadInput(t testing.TB, selected *StateSession, store contrac
 	ownedKeys := slices.Clone(keys)
 	return CapacityReadInstallation{Candidate: gcInterleavingCandidate{store: store},
 		Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicCapacityReader, Result) {
-			if configuration != fixtureStoreConfiguration(store) {
+			if !store.Descriptor().AcceptsStoreConfiguration(configuration) {
 				return nil, refused(ConstructionMismatch)
 			}
 			return &gcInterleavingRead{store: store, keys: ownedKeys}, Result{}

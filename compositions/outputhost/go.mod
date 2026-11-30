@@ -3,10 +3,10 @@ module enkv.sh/compositions/outputhost
 go 1.27.0
 
 require (
-	enkv.sh/compositions/internal/nativeprocess v0.1.0
-	enkv.sh/sdk/artifact v0.1.1
-	enkv.sh/sdk/protocols/output v0.1.0
-	enkv.sh/telemetry v0.1.1
+	enkv.sh/compositions/internal/nativeprocess v0.1.3
+	enkv.sh/sdk/artifact v0.1.3
+	enkv.sh/sdk/protocols/output v0.1.3
+	enkv.sh/telemetry v0.1.3
 	golang.org/x/sys v0.33.0
 )
 

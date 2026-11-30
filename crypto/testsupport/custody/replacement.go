@@ -423,7 +423,7 @@ func NewCurrentConsumer(t testing.TB, identity, authority, recovery contract.ID,
 // are copied from the fixture whose selected work needs replacement.
 func NewCurrentReplacement(t testing.TB, identity contract.ID, control contract.ControlCore, current []contract.BindingTableRow, selected contract.BindingTableRow) (*Fixture, error) {
 	t.Helper()
-	if _, err := contract.EncodeControlCore(control); err != nil || control.CompatibilityID != contract.CompatibilityID() || control.CryptoSupportID != contract.CryptoSupportID() {
+	if _, err := contract.EncodeControlCore(control); err != nil || control.CompatibilityID != contract.CompatibilityID() || control.CryptoSupportID != ProviderContracts(control.Provider).CryptoSupportID() {
 		return nil, privatecrypto.ErrAdmission
 	}
 	if _, err := contract.EncodeBindingTable(current); err != nil {
@@ -528,7 +528,7 @@ func newCurrentRoute(t testing.TB, identity, authority, recovery contract.ID, cu
 	}
 	route := fixtureID(identity, "current-consumer-route", selected.Binding.BindingID)
 	f.routes[selected.Binding.BindingID] = route
-	f.runtime, err = privatecrypto.New(f.family, []privatecrypto.KeyAccess{&keyRoute{owner: f, subject: selected.SubjectID, id: route}})
+	f.runtime, err = privatecrypto.New(ProviderContracts(f.family), []privatecrypto.KeyAccess{&keyRoute{owner: f, subject: selected.SubjectID, id: route}})
 	if err != nil {
 		return nil, err
 	}

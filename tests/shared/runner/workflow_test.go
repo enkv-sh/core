@@ -2002,13 +2002,19 @@ func TestWorkflowCommandLoadsTelemetryOnlyForSelectedRuns(t *testing.T) {
 	if err := records.ReadJSON(bootstrap, &mapping); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(filepath.Join(root, "tests/shared/runner"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") {
-			mapping.Replace[filepath.Join(root, "core/internal/testmain", entry.Name())] = filepath.Join(root, "tests/shared/runner", entry.Name())
+	for _, owner := range []string{"tests/shared/runner", qualificationRunnerSource} {
+		directory, err := sourcePath(root, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") {
+				mapping.Replace[filepath.Join(root, "core/internal/testmain", entry.Name())] = filepath.Join(directory, entry.Name())
+			}
 		}
 	}
 	if err := records.WriteJSON(bootstrap, mapping, 0600); err != nil {

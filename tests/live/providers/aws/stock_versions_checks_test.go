@@ -214,3 +214,32 @@ func TestStockAWSHistoryPreflightRejectsRetainedPrefix(t *testing.T) {
 		})
 	}
 }
+
+// full_only: false
+func TestStockAWSVersionTokenRefusalPrecedesCredentials(t *testing.T) {
+	for _, operation := range []string{"read", "purge"} {
+		for _, token := range []struct{ name, value string }{{"space", `"space tag"`}, {"tab", "\"tab\t\""}} {
+			t.Run(operation+"/"+token.name, func(t *testing.T) {
+				settings, public := awsLiveTestSettings(t)
+				requests := 0
+				transport := awsLiveTestTransport(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					requests++
+					w.WriteHeader(http.StatusInternalServerError)
+				}))
+				credentials := &awsLiveTestCredentials{}
+				setup := newAWSSetup(settings, "run", contract.Hash([]byte("domain")), public, credentials, transport)
+				item := stockS3Version{stockS3VersionID: stockS3VersionID{key: setup.head, version: "current-version"},
+					token: contract.Token{Family: contract.AWS, Value: token.value}, length: 4, latest: true}
+				var err error
+				if operation == "read" {
+					_, err = stockS3ReadVersion(t.Context(), setup, item)
+				} else {
+					_, err = stockS3PurgeVersions(t.Context(), setup, "run", []stockS3Version{item})
+				}
+				if err == nil || credentials.calls.Load() != 0 || requests != 0 {
+					t.Fatalf("unqualified service token entered %s: error=%t credentials=%d requests=%d", operation, err != nil, credentials.calls.Load(), requests)
+				}
+			})
+		}
+	}
+}

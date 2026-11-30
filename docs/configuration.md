@@ -75,10 +75,42 @@ A supplied secret's editable declaration contains no plaintext:
       kind: supplied
 ```
 
-`enkv set --name API_TOKEN` reads stdin and writes its protected input record to
-the companion. A new declaration is incomplete until that step succeeds.
-Do not put `value`, `bytes` or an invented encrypted record into a secret's
-editable source. See [Your first secret](first-secret.md).
+### Enter a confidential value
+
+Run `enkv set --name API_TOKEN` from a terminal. If the terminal does not
+answer the paste-mode query, the command asks you to paste the four public
+letters `ENKV`. Paste them and press Return. If you paste the wrong text,
+the command asks again. If the terminal sends text without paste markers,
+the command directs you to use a file or pipe.
+
+At `Secret value`, type the value and press Enter. Enter it again at
+`Confirm secret value`. A fixed mask shows
+when an entry contains data. Enter submits the entry and adds no newline. If
+the entries differ, the command asks for both again.
+
+To enter multiple lines, paste the complete text, including any required blank
+lines or final newline. Press Enter after the paste. Repeat at the second prompt.
+Ctrl+C cancels input collection. You can then edit the same configuration again.
+
+On macOS, Ghostty 1.4.0 reported paste mode directly. Terminal.app 2.15
+(470.2) requires the public paste check.
+
+For a file or a pipe, supply the exact bytes once. For example:
+
+```sh
+enkv set --name API_TOKEN < protected-token.bin
+cat protected-token.bin | enkv set --name API_TOKEN
+```
+
+The stream can be empty or contain binary data or final newlines. With
+`--base64`, supply strict, standard padded Base64 without whitespace. A file
+or pipe uses no confirmation prompt. A telemetry configuration must use an
+independent input source.
+
+A successful edit writes the protected input record to the companion. A new
+declaration is incomplete until this succeeds. Do not put `value`, `bytes`
+or an invented encrypted record into a secret's editable source.
+See [Your first secret](first-secret.md).
 
 ## Edit without losing data
 

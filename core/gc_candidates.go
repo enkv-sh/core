@@ -103,13 +103,17 @@ func gcObjectBytesValid(domain contract.ID, store contract.Descriptor, object co
 		return err == nil && inbox == object.ObjectID
 	case contract.StoreConfigurationObject:
 		configuration, err := contract.DecodeStoreConfiguration(body)
-		return err == nil && configuration.DomainID == domain && configuration.Provider == store.Family && configuration.PrefixBeforeHEAD == store.Prefix && contract.Hash(body) == object.ObjectID
+		if err != nil || configuration.DomainID != domain || configuration.Provider != store.Family || contract.Hash(body) != object.ObjectID || !store.Checks.Matches(store.Contracts) {
+			return false
+		}
+		location, ok := store.Checks.DecodeStoreConfiguration(configuration)
+		return ok && location.PrefixBeforeHEAD == store.Prefix
 	}
 	return false
 }
 
 func gcTargetFromRead(domain contract.ID, store contract.Descriptor, object contract.StoreObjectIdentity, read contract.ReadResult) (contract.GCTarget, bool) {
-	if read.Status != contract.ReadOK || read.Reason != contract.ReasonNone || !read.Token.Valid() || read.Token.Family != store.Family ||
+	if read.Status != contract.ReadOK || read.Reason != contract.ReasonNone || !store.AcceptsToken(read.Token) ||
 		!gcObjectBytesValid(domain, store, object, read.Body) {
 		return contract.GCTarget{}, false
 	}

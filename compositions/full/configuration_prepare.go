@@ -60,7 +60,7 @@ func validPrepareRequest(request PrepareRequest) bool {
 	if _, err := configuration.GeneratedPath(r.Name); err != nil {
 		return false
 	}
-	if r.Prefix == nil || r.NormalSigningKey == nil && r.RecoverySigningKey == nil || r.ExpectedDomain != nil && r.ExpectedDomain.IsZero() || r.Provider != contract.AWS && r.Provider != contract.GCP || r.Provider != contract.AWS && r.ExpectedOwner != nil {
+	if r.Prefix == nil || r.NormalSigningKey == nil && r.RecoverySigningKey == nil || r.ExpectedDomain != nil && r.ExpectedDomain.IsZero() {
 		return false
 	}
 	owner := ""
@@ -70,15 +70,15 @@ func validPrepareRequest(request PrepareRequest) bool {
 		}
 		owner = *r.ExpectedOwner
 	}
-	if !contract.StoreLocationValid(contract.StoreLocation{Provider: r.Provider, Region: r.Region, Bucket: r.Bucket, PrefixBeforeHEAD: *r.Prefix, ExpectedOwner: owner}) {
+	if _, valid := configuration.CanonicalStoreLocation(r.Provider, r.Region, r.Bucket, *r.Prefix, owner); !valid {
 		return false
 	}
 	for _, key := range []*string{r.NormalSigningKey, r.RecoverySigningKey} {
-		if key != nil && !contract.PublicKeySelectorValid(r.Provider, *key, true) {
+		if key != nil && !PublicKeySelectorValid(r.Provider, *key, true) {
 			return false
 		}
 	}
-	return r.ExpectedAuthorityEncryptionKey == nil || contract.PublicKeySelectorValid(r.Provider, *r.ExpectedAuthorityEncryptionKey, false)
+	return r.ExpectedAuthorityEncryptionKey == nil || PublicKeySelectorValid(r.Provider, *r.ExpectedAuthorityEncryptionKey, false)
 }
 
 // PrepareConfiguration prepares local declared artifacts or reconstructs into

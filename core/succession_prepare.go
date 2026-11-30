@@ -20,7 +20,7 @@ func (s *StateSession) signSuccession(ctx context.Context, trust contract.Trust,
 	if !ok || !q.Valid() {
 		return nil, refused(InvalidProof)
 	}
-	result := s.trustSign(ctx, trust, q)
+	result := s.trustSign(ctx, trust, q, binding)
 	if ctx.Err() != nil {
 		return nil, failure(EvidenceUnavailable, SigningUnavailable)
 	}
@@ -43,7 +43,11 @@ func (s *StateSession) qualifySuccessionSigner(ctx context.Context, request cont
 	if err != nil {
 		return evidence, refused(InvalidProof)
 	}
-	qualified := trust.QualifySigningBinding(ctx, binding)
+	scoped, ok := trust.(contract.ScopedSigningQualifier)
+	if !ok {
+		return evidence, refused(InvalidProof)
+	}
+	qualified := qualifyScopedSigner(ctx, scoped, binding, s.admission.store.Contracts.Trust)
 	if ctx.Err() != nil || qualified.Qualified == 0 && (qualified.Reason == contract.ReasonAccess || qualified.Reason == contract.ReasonTransport || qualified.Reason == contract.ReasonLimit) {
 		return evidence, failure(EvidenceUnavailable, SigningUnavailable)
 	}
@@ -240,7 +244,7 @@ func (s *StateSession) prepareSuccession(ctx context.Context, permit *AdmittedSu
 	if rewrap {
 		source := exchangeSource(q.Context)
 		source.OperationID = request.OperationID
-		op := &cryptoOperation{observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, context: q.Context, deadline: permit.deadline, bindings: q.BindingTable, authority: request.BeforeControl.AuthorityRecipientID, accessSource: &permit.source, probeBinding: target.Binding.BindingID, wrapCounts: map[contract.ID]uint32{target.Binding.BindingID: 1}}
+		op := &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance, context: q.Context, deadline: permit.deadline, bindings: q.BindingTable, authority: request.BeforeControl.AuthorityRecipientID, accessSource: &permit.source, probeBinding: target.Binding.BindingID, wrapCounts: map[contract.ID]uint32{target.Binding.BindingID: 1}}
 		body, err := contract.EncodeCryptoAccessReplaceRequest(q)
 		if err != nil {
 			return nil, refused(AdmissionInvalid)

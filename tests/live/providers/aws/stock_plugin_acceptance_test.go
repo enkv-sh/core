@@ -3,7 +3,6 @@ package core
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -264,7 +263,7 @@ func stockAWSObservedObject(ctx context.Context, setup *awsSetup, key string) (c
 	defer clear(body)
 	token := contract.Token{Family: contract.AWS, Value: aws.ToString(out.ETag)}
 	if readErr != nil || closeErr != nil || len(body) == 0 || len(body) > 2<<20 || out.ContentLength == nil || *out.ContentLength != int64(len(body)) ||
-		op.status.Load() != http.StatusOK || !token.Valid() ||
+		op.status.Load() != http.StatusOK || !awsprovider.Checks().AcceptsToken(contract.AWS, token) ||
 		aws.ToString(out.VersionId) != "" || aws.ToBool(out.DeleteMarker) {
 		return contract.Token{}, awsSetupFailureFor(requestCtx, errAWSSetup, "ownership_read", "ownership_mismatch", errors.Join(readErr, closeErr))
 	}
@@ -321,17 +320,18 @@ func readStockCloudOutput(ctx context.Context, input liveRunInput, budget *runBu
 }
 
 func stockAWSOutputValue(body []byte, client *awsLiveOutput, name string) (stockCloudOutputRead, error) {
-	if _, err := awsOutputObject(body); err != nil {
+	fields, err := awsOutputObject(body)
+	if err != nil || fields["SecretString"] == nil || fields["SecretBinary"] != nil {
 		return stockCloudOutputRead{}, errInventory
 	}
 	var out struct {
-		ARN, Name, VersionId       string
-		VersionStages              []string
-		SecretBinary, SecretString *string
+		ARN, Name, VersionId string
+		VersionStages        []string
+		SecretString         *string
 	}
 	if json.Unmarshal(body, &out) != nil || out.Name != name || len(out.VersionId) < 32 || len(out.VersionId) > 64 ||
 		!awsOutputCharacters(out.VersionId, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") ||
-		!slices.Contains(out.VersionStages, "AWSCURRENT") || len(out.VersionStages) > 20 || (out.SecretBinary == nil) == (out.SecretString == nil) {
+		!slices.Contains(out.VersionStages, "AWSCURRENT") || len(out.VersionStages) > 20 || out.SecretString == nil {
 		return stockCloudOutputRead{}, errInventory
 	}
 	resolved, valid := client.qualifiedName(out.ARN)
@@ -345,14 +345,8 @@ func stockAWSOutputValue(body []byte, client *awsLiveOutput, name string) (stock
 		}
 		stages[stage] = true
 	}
-	var value []byte
-	var err error
-	if out.SecretBinary != nil {
-		value, err = base64.StdEncoding.Strict().DecodeString(*out.SecretBinary)
-	} else {
-		value = []byte(*out.SecretString)
-	}
-	if err != nil || len(value) == 0 || len(value) > awsOutputValueLimit {
+	value := []byte(*out.SecretString)
+	if len(value) == 0 || len(value) > awsOutputValueLimit {
 		clear(value)
 		return stockCloudOutputRead{}, errInventory
 	}
@@ -404,6 +398,9 @@ func TestStockAWSOutputReaderRequiresCompleteOwnedValue(t *testing.T) {
 		{"wrong-name", strings.Replace(good, `"Name":"ENKV_TEST_PLAIN"`, `"Name":"ENKV_OTHER_PLAIN"`, 1), false},
 		{"wrong-stage", strings.Replace(good, "AWSCURRENT", "AWSPREVIOUS", 1), false},
 		{"duplicate-value", strings.Replace(good, `"SecretString":`, `"SecretString":"wrong","SecretString":`, 1), false},
+		{"binary", strings.Replace(good, `"SecretString":"complete private value"`, `"SecretBinary":"Y29tcGxldGUgcHJpdmF0ZSB2YWx1ZQ=="`, 1), false},
+		{"missing", strings.Replace(good, `,"SecretString":"complete private value"`, "", 1), false},
+		{"null-binary", strings.Replace(good, `"SecretString":`, `"SecretBinary":null,"SecretString":`, 1), false},
 		{"two-representations", strings.Replace(good, `"SecretString":`, `"SecretBinary":"eA==","SecretString":`, 1), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

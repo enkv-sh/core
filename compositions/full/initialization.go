@@ -239,11 +239,19 @@ func validInitializationSetup(ctx context.Context, m *configuration.Model, ids c
 	if m == nil || m.Resolved || len(m.Entries) != 0 || len(m.Recipients) != len(ids.Recipients) {
 		return false
 	}
+	store, err := configuration.CanonicalStoreConfiguration(m.Provider, ids.DomainID, m.Store)
+	if err != nil {
+		return false
+	}
+	location, valid := configuration.DecodeStoreLocation(store)
+	if !valid {
+		return false
+	}
 	p := m.Public
 	p.Entries = initializationField([]contract.PublicEntry{})
 	p.Store = contract.PublicStoreSettings{DomainID: initializationField(ids.DomainID), Provider: initializationField(m.Provider),
-		ConstructionProfile: initializationField(contract.StoreConstructionProfile), Region: initializationField(m.Store.Region),
-		Bucket: initializationField(m.Store.Bucket), Prefix: initializationField(m.Store.PrefixBeforeHEAD), ExpectedOwner: initializationField(m.Store.ExpectedOwner)}
+		ConstructionProfile: initializationField(contract.StoreConstructionProfile), Region: initializationField(location.Region),
+		Bucket: initializationField(location.Bucket), Prefix: initializationField(location.PrefixBeforeHEAD), ExpectedOwner: initializationField(location.ExpectedOwner), Location: initializationField([]byte(location.Location)), Owner: initializationField([]byte(location.Owner))}
 	unresolvedSigning := func(selector string, role uint8) contract.PublicSigningSettings {
 		return contract.PublicSigningSettings{Provider: initializationField(m.Provider), Selector: initializationField(selector),
 			Role: initializationField(role), Profile: initializationField(contract.P256SigningProfile),

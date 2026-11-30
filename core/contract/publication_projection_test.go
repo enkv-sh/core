@@ -89,10 +89,10 @@ func TestPublicationProjectionV3ExactBytesAndDigest(t *testing.T) {
 
 	// Independent Python struct.pack/hashlib literals retain the original target
 	// digest while reserved-slot deletion has zero birth, value and policy fields.
-	protocol := publicationContractVectorID(t, "c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf2")
+	protocol := publicationContractVectorID(t, "a2cd040818ebc3731bf8d3d08f525ab94e8e7ad47780e5bdab98b6c41df7f827")
 	config := publicationContractVectorID(t, "73a7d313254227a07dcc88482fba1ca4080c8c3772a4df4d8245a588e8654812")
 	request, err := PublicationRequestContractDigest(protocol, config, "private-service", "private-target", PublicationDeleteReservedSlot)
-	if wantRequest := publicationContractVectorID(t, "4dd8a372a43246e7307bd117a98ee79b6b3f708cb7f5956ec25c00aa811b88ed"); err != nil || request != wantRequest {
+	if wantRequest := publicationContractVectorID(t, "b2a5e4791919c2cb92a4346ac1d452817c7830838aff3ffd00755f8fe512e9a9"); err != nil || request != wantRequest {
 		t.Fatalf("reserved-slot request=%x want=%x err=%v", request, wantRequest, err)
 	}
 	p = PublicationProjection{Schema: 4, DomainID: publicationTestID(1), ConfigurationDigest: publicationTestID(2),
@@ -115,7 +115,7 @@ func TestPublicationProjectionV3ExactBytesAndDigest(t *testing.T) {
 			"2020202020202020202020202020202020202020202020202020202020202020" +
 			"0000000000000000000000000000000000000000000000000000000000000000" +
 			"0000000000000000000000000000000000000000000000000000000000000000" +
-			"4dd8a372a43246e7307bd117a98ee79b6b3f708cb7f5956ec25c00aa811b88ed" +
+			"b2a5e4791919c2cb92a4346ac1d452817c7830838aff3ffd00755f8fe512e9a9" +
 			"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")
 	if err != nil || len(want) != 419 {
 		t.Fatal("invalid independent reserved-slot projection literal", err)
@@ -124,7 +124,7 @@ func TestPublicationProjectionV3ExactBytesAndDigest(t *testing.T) {
 	if err != nil || !bytes.Equal(body, want) {
 		t.Fatalf("reserved-slot body=%x want=%x err=%v", body, want, err)
 	}
-	wantCommitment := publicationContractVectorID(t, "02e89d701d18187802d5e19aa0d7a7929c50708df37a0a0aa00f6727baa445fc")
+	wantCommitment := publicationContractVectorID(t, "b42d3b5d3697e1f5371d5310111d95ba17e4ce9f3cd4264eea6f591c269b78e7")
 	if digest, err := PublicationProjectionCommitment(p); err != nil || digest != wantCommitment {
 		t.Fatalf("reserved-slot commitment=%x want=%x err=%v", digest, wantCommitment, err)
 	}
@@ -132,7 +132,7 @@ func TestPublicationProjectionV3ExactBytesAndDigest(t *testing.T) {
 		t.Fatalf("reserved-slot decoded=%#v err=%v", decoded, err)
 	}
 	artifact := publicationContractVectorID(t, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
-	wantResponse := publicationContractVectorID(t, "72a4d0099d5f65e501c5b1a7f86785ddaac2b87aa8ea92f3b2ac6486fd8a2f87")
+	wantResponse := publicationContractVectorID(t, "a5e697ea53ddbe4105905e1704f4476f29beb6e2dff67f13b9b28ff2970d4a3f")
 	if response, err := PublicationResponseContractDigest(request, artifact); err != nil || response != wantResponse {
 		t.Fatalf("reserved-slot response=%x want=%x err=%v", response, wantResponse, err)
 	}

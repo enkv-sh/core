@@ -87,7 +87,7 @@ func (s *StateSession) borrowApplyPublicationEntry(slot uint16, acting contract.
 			return out, false
 		}
 		out.selection.Payload = contract.CanonicalPayload(view)
-		out.selection.Core, err = contract.ValueCoreForEntry(s.root.Domain, contract.CompatibilityID(), *entry)
+		out.selection.Core, err = contract.ValueCoreForEntry(s.root.Domain, s.root.CurrentAccess.Core.CompatibilityID, *entry)
 		access, present := selectedMaterialAccess(&s.access, s.accessLocations, contract.ValueMaterialKind, entry.ValueState)
 		if err != nil || !present || !s.validateValueAccess(out.selection.Core, out.selection.Payload, access, s.valueReaders[entry.ValueState]) {
 			return out, false
@@ -141,7 +141,7 @@ func applyPublicationPolicyBytes(p contract.OutputPolicy) uint64 {
 }
 
 func applyPublicationTargetBytes(t contract.OutputTarget) uint64 {
-	return uint64(len(t.ServiceContractID)) + uint64(len(t.CanonicalTarget)) + uint64(len(t.ConsumerLocator)) + uint64(len(t.TargetContractID)) + uint64(len(t.TargetData))
+	return uint64(len(t.ServiceContractID)) + uint64(len(t.CanonicalTarget)) + uint64(len(t.ConsumerLocator)) + uint64(len(t.TargetContractID)) + uint64(len(t.TargetData)) + uint64(len(t.WriteSettings)) + uint64(len(t.ConsumerParameters)) + uint64(len(t.WriteSemanticsID))
 }
 
 func captureApplyPublicationSelection(ctx context.Context, s *StateSession) (_ *applyPublicationHandoff, err error) {
@@ -177,7 +177,7 @@ func captureApplyPublicationSelection(ctx context.Context, s *StateSession) (_ *
 		}
 	}
 	r := s.recipientRecord(h.acting)
-	if r == nil || r.CurrentBinding == nil || !s.token.Valid() {
+	if r == nil || r.CurrentBinding == nil || !s.admission.store.AcceptsToken(s.token) {
 		return nil, contract.ErrRecord
 	}
 	if !addApplyPublicationBytes(&dynamic, uint64(len(r.CurrentBinding.KeySelector)+len(r.CurrentBinding.SPKI)+len(s.token.Value)), 1) || dynamic > applyPublicationDynamicLimit() {
@@ -281,7 +281,7 @@ func captureApplyPublicationSelection(ctx context.Context, s *StateSession) (_ *
 		} else {
 			for _, attempt := range publicationBlockers(selected, coordinate.CoordinateID) {
 				candidate := selected.markers[attempt]
-				if (candidate.Projection.Action == contract.PublicationCreateEmpty || candidate.Projection.Action == contract.PublicationCreateWithValue) && candidate.Projection.BindingIncarnationID == coordinate.LastBindingIncarnationID && candidate.Projection.EntryIncarnationID == coordinate.LastEntryIncarnationID && candidate.Projection.TargetRowDigest == coordinate.DeletionTargetRowDigest {
+				if publicationReservedSlotEligible(coordinate, candidate) {
 					marker = candidate
 					break
 				}
@@ -544,7 +544,7 @@ func publicationDeletionWitnessMatches(c, pin contract.PublicationCoordinate) bo
 		c.LastDeleteAckAttemptID == pin.LastDeleteAckAttemptID && c.LastDeleteAckIncarnationID == pin.LastDeleteAckIncarnationID && c.LastDeleteAckOrdinal == pin.LastDeleteAckOrdinal &&
 		c.DeletionTargetRowDigest == pin.DeletionTargetRowDigest && c.DeletionDestinationID == pin.DeletionDestinationID && c.DeletionConsumerLocator == pin.DeletionConsumerLocator &&
 		c.DeletionTargetContractID == pin.DeletionTargetContractID && c.DeletionConfigContractID == pin.DeletionConfigContractID && c.DeletionCredentialRouteContractID == pin.DeletionCredentialRouteContractID &&
-		c.LocatorRequiresCreation == pin.LocatorRequiresCreation && c.DeletionPayloadEncoding == pin.DeletionPayloadEncoding && bytes.Equal(c.DeletionTargetData, pin.DeletionTargetData)
+		c.LocatorRequiresCreation == pin.LocatorRequiresCreation && c.DeletionPayloadEncoding == pin.DeletionPayloadEncoding && c.DeletionTargetDigest == pin.DeletionTargetDigest && c.ActiveContinuityDigest == pin.ActiveContinuityDigest && bytes.Equal(c.DeletionTargetData, pin.DeletionTargetData)
 }
 
 func (h *applyPublicationHandoff) checkDeletion(s *StateSession, pin applyPublicationDeletion) Result {

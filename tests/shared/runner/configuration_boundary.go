@@ -9,6 +9,7 @@ func checkConfiguration(packages []compiledPackage) error {
 			p.ImportPath == "enkv.sh/sdk/artifact" || p.ImportPath == "enkv.sh/sdk/artifact/credentialroute" ||
 			p.ImportPath == "enkv.sh/sdk/protocols/generator" || p.ImportPath == "enkv.sh/sdk/protocols/generator/retained" ||
 			p.ImportPath == "enkv.sh/sdk/protocols/output" ||
+			p.ImportPath == modulePrefix+"providers/aws/storeconfig" || p.ImportPath == modulePrefix+"providers/gcp/storeconfig" ||
 			withinModule(p.ImportPath, modulePrefix+"telemetry") || neutral(p.ImportPath) {
 			continue
 		}

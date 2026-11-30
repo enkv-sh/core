@@ -19,10 +19,13 @@ import (
 	"testing"
 	"time"
 
+	configfile "enkv.sh/compositions/configuration"
 	"enkv.sh/core"
 	"enkv.sh/core/contract"
 	stateformat "enkv.sh/core/format"
 	observer "enkv.sh/core/testsupport/nativeprocess"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"enkv.sh/telemetry"
 )
 
@@ -50,14 +53,17 @@ func workflowBuildExecutables(t *testing.T, reconstruct bool) (cli, helper strin
 		t.Fatal(err)
 	}
 	cli, helper = filepath.Join(private, "enkv"), filepath.Join(private, "reconstruct")
-	build := func(binary string, sources []string) {
+	build := func(binary, testModule string, sources []string) {
 		t.Helper()
 		args := nativeGoArguments("build", "-mod=readonly", "-tags=netgo", "-trimpath", "-buildvcs=false", "-overlay="+overlay.Path, "-ldflags="+nativePluginLinkerFlags(), "-o", binary)
+		if testModule != "" {
+			args = append(args, "-modfile="+testModule)
+		}
 		args = append(args, sources...)
 		nativeGeneratedGo(t, root, "compositions/full", args...)
 		nativeRequireRaceMode(t, binary)
 	}
-	build(cli, []string{"./cmd/enkv"})
+	build(cli, "", []string{"./cmd/enkv"})
 	if !reconstruct {
 		return cli, ""
 	}
@@ -72,7 +78,7 @@ func workflowBuildExecutables(t *testing.T, reconstruct bool) (cli, helper strin
 		}
 	}
 	selected = append(selected, filepath.Join(root, "tests", "live", "publicprocess", "nativeprocess_observer.go"))
-	build(helper, selected)
+	build(helper, filepath.Join(filepath.Dir(root), "enkv-extensions", "distribution", "qualification", "testmodules", "full.mod"), selected)
 	return cli, helper
 }
 
@@ -199,12 +205,21 @@ func workflowReadNamedPair(t *testing.T, path, name string) workflowPair {
 		t.Fatal("delivered provider is invalid")
 	}
 	store := editable.Domain.Store
-	storeID, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: family, ConstructionProfile: contract.StoreConstructionProfile,
-		DomainID: contract.ID(domainID), Region: store.Region, Bucket: store.Bucket, PrefixBeforeHEAD: store.Prefix, ExpectedOwner: store.ExpectedOwner})
+	location, valid := configfile.CanonicalStoreLocation(family, store.Region, store.Bucket, store.Prefix, store.ExpectedOwner)
+	if !valid {
+		t.Fatal("delivered provider store location is invalid")
+	}
+	configuration, err := configfile.StoreConfigurationForModel(&configfile.Model{Provider: family, DomainID: contract.ID(domainID),
+		Store: location,
+		Basis: configfile.Basis{Descriptor: image.Descriptor, Control: image.Control, HEAD: image.HEAD, StoreConfiguration: image.StoreConfiguration}})
+	if err != nil {
+		t.Fatal("delivered provider store location is invalid", err)
+	}
+	storeID, err := contract.StoreConfigurationID(configuration)
 	if err != nil {
 		t.Fatal("delivered store configuration is invalid", err)
 	}
-	p.control, err = basis.ControlCore(contract.ID(domainID), contract.Descriptor{Family: family, Identity: storeID, Coordinate: coordinate, NonBody: nonBody, Prefix: store.Prefix, HeadKey: store.Prefix + "/HEAD"})
+	p.control, err = basis.ControlCore(contract.ID(domainID), contract.Descriptor{Checks: qualifiedcell.Checks(family), Contracts: providercell.Contracts(family), Family: family, Identity: storeID, Coordinate: coordinate, NonBody: nonBody, Prefix: store.Prefix, HeadKey: store.Prefix + "/HEAD"})
 	if err != nil {
 		t.Fatal("delivered public basis failed verification against its source", err)
 	}

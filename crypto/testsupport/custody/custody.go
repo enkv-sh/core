@@ -141,7 +141,7 @@ func New(t testing.TB, family contract.Family, identity contract.ID, recovery bo
 		return bytes.Compare(a.SubjectID[:], b.SubjectID[:])
 	})
 	var err error
-	f.runtime, err = privatecrypto.New(family, accesses)
+	f.runtime, err = privatecrypto.New(ProviderContracts(family), accesses)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,9 +183,8 @@ func (f *Fixture) UseAuthoritySelector(t testing.TB, selector string) {
 	t.Fatal("authority selector fixture missing")
 }
 
-// UseMaximumSelectors fills the contract's public selector capacity before any
-// key use. GCP routes retain public selector grammar; the locations are synthetic
-// and do not establish that a provider region exists. AWS routes test storage.
+// UseMaximumSelectors selects the widest admitted test resources before key
+// use. The synthetic regions exercise each provider's public selector grammar.
 func (f *Fixture) UseMaximumSelectors(t testing.TB) {
 	t.Helper()
 	f.mu.Lock()
@@ -198,7 +197,8 @@ func (f *Fixture) UseMaximumSelectors(t testing.TB) {
 		if f.family == contract.GCP {
 			b.KeySelector = maximumGCPSelector(i)
 		} else {
-			b.KeySelector += strings.Repeat("x", contract.MaxKeySelector-len(b.KeySelector))
+			// AWS bounds the region at 32 bytes and the key at one UUID.
+			b.KeySelector = fmt.Sprintf("arn:aws:kms:us-%s-1:123456789012:key/00000000-0000-0000-0000-%012x", strings.Repeat("x", 27), i+1)
 		}
 		if _, err := contract.PublicBindingDigest(*b); err != nil {
 			t.Fatal(err)
@@ -338,6 +338,9 @@ type keyRoute struct {
 	subject, id contract.ID
 }
 
+func (r *keyRoute) QualificationProfile() contract.KeyQualificationProfile {
+	return qualificationProfile(r.owner.family)
+}
 func (r *keyRoute) Family() contract.Family      { return r.owner.family }
 func (r *keyRoute) CredentialRoute() contract.ID { return r.id }
 func (r *keyRoute) binding(b contract.KMSBinding) (contract.BindingTableRow, bool) {
@@ -375,7 +378,7 @@ func (r *keyRoute) Qualify(ctx context.Context, b contract.KMSBinding) privatecr
 	if f.qualificationUses != nil {
 		completed = *f.qualificationUses
 	}
-	return privatecrypto.KeyResult{Status: privatecrypto.KeyOK, Uses: privatecrypto.KeyUses{Completed: completed}}
+	return privatecrypto.KeyResult{Status: privatecrypto.KeyOK, Uses: privatecrypto.KeyUses{Completed: completed}, Facts: qualificationFacts(b)}
 }
 func (r *keyRoute) Decrypt(ctx context.Context, b contract.KMSBinding, ciphertext []byte, length uint16) privatecrypto.PrivateResult {
 	f := r.owner

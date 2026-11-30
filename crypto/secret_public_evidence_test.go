@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"enkv.sh/core/contract"
+	"enkv.sh/core/testsupport/providercell"
 	"enkv.sh/crypto/testsupport/custody"
 	"enkv.sh/telemetry"
 )
@@ -22,7 +23,7 @@ func TestSecretPublicEvidenceRejectsDictionaryDisclosure(t *testing.T) {
 	recorder := telemetry.NewRecorder()
 	ctx := telemetry.WithCapability(context.Background(), telemetry.NewCapability(nil, recorder))
 	core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{
-		Schema: 4, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+		Schema: 4, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(),
 		DomainID: domain, FileIdentity: contract.Hash([]byte("public evidence file")), SourceID: contract.Hash([]byte("public evidence source")),
 
 		DataKeyID: contract.Hash([]byte("public evidence data key")), DataKeyEpoch: 1,

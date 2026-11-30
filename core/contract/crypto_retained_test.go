@@ -82,7 +82,7 @@ func cryptoRetainedCompareFixture(t *testing.T) CryptoCompareRequest {
 	keys := initKeysFixture(t)
 	id := generatedRecordID
 	domain := keys.Context.DomainID
-	payload, err := EncodeCanonicalPayload(CanonicalPayload{Profile: 2, CryptoSupportID: CryptoSupportID(), DataKeyID: id(10), DataKeyEpoch: 1,
+	payload, err := EncodeCanonicalPayload(CanonicalPayload{Profile: 2, CryptoSupportID: testCellContracts().CryptoSupportID(), DataKeyID: id(10), DataKeyEpoch: 1,
 		CommitmentKeyID: id(11), CommitmentKeyEpoch: 1, ContentLength: 3, Ciphertext: make([]byte, 19), InputEncoding: InputEncodingRaw, RetainedLength: 3})
 	if err != nil {
 		t.Fatal(err)

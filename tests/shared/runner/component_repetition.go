@@ -57,8 +57,8 @@ func componentBootstrapContentsIdentity(root string, body []byte) (string, error
 		}
 	}
 	// The bootstrap overlay names a fixed source set. Bind additions/removals
-	// in its three source owners as well as replacement bytes already listed.
-	for _, directory := range []string{"tests/shared/runner", "tests/shared/records", "tests/shared/catalog"} {
+	// in its source owners as well as replacement bytes already listed.
+	for _, directory := range []string{"tests/shared/runner", "tests/shared/records", "tests/shared/catalog", "../enkv-extensions/distribution/qualification/runner", "../enkv-extensions/distribution/qualification/records", "../enkv-extensions/distribution/qualification/nativeprocess"} {
 		entries, readErr := os.ReadDir(filepath.Join(root, directory))
 		if errors.Is(readErr, os.ErrNotExist) {
 			files["source-list:"+directory] = "missing"
@@ -78,6 +78,22 @@ func componentBootstrapContentsIdentity(root string, body []byte) (string, error
 			return "", marshalErr
 		}
 		files["source-list:"+directory] = digestBytes(body)
+	}
+
+	// Exact Extensions-owned integration inputs also bind prepared test graphs.
+	for _, name := range []string{"hermetic", "full", "live-aws", "live-gcp"} {
+		for _, suffix := range []string{".mod", ".sum", ".json"} {
+			path := strings.TrimSuffix(qualifiedIntegrationModfile(root, name), ".mod") + suffix
+			body, readErr := os.ReadFile(path)
+			if errors.Is(readErr, os.ErrNotExist) {
+				files["integration:"+name+suffix] = "missing"
+				continue
+			}
+			if readErr != nil {
+				return "", readErr
+			}
+			files["integration:"+name+suffix] = digestBytes(body)
+		}
 	}
 	body, err = json.Marshal(files)
 	return digestBytes(body), err

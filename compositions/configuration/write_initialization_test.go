@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"enkv.sh/core/testsupport/providercell"
 	"errors"
 	"os"
 	"path/filepath"
@@ -26,9 +27,9 @@ func nativeDescriptor(t *testing.T) (contract.GenesisDescriptorCore, []byte) {
 		t.Fatal(err)
 	}
 	id := nativeArtifactID
-	signing := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: contract.NormalSigningRole, Provider: contract.AWS, SigningProfile: contract.P256SigningProfile, BindingID: id("normal binding"), KeySelector: sourceSigningSelector, SPKI: signingSPKI, Fingerprint: contract.ID(sha256.Sum256(signingSPKI)), Binding: contract.BindingSubject{Domain: id("domain"), Coordinate: id("coordinate"), Store: id("store"), Trust: id("trust"), PublicKey: contract.ID(sha256.Sum256(signingSPKI)), Interpretation: contract.InterpretationID(), ControlIncarnationID: id("control incarnation"), Epoch: 1}}
+	signing := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: contract.NormalSigningRole, Provider: contract.AWS, SigningProfile: contract.P256SigningProfile, BindingID: id("normal binding"), KeySelector: sourceSigningSelector, SPKI: signingSPKI, Fingerprint: contract.ID(sha256.Sum256(signingSPKI)), Binding: contract.BindingSubject{Domain: id("domain"), Coordinate: id("coordinate"), Store: id("store"), Trust: id("trust"), PublicKey: contract.ID(sha256.Sum256(signingSPKI)), Interpretation: providercell.Contracts(contract.AWS).InterpretationID(), ControlIncarnationID: id("control incarnation"), Epoch: 1}}
 	kms := contract.KMSBinding{BindingID: id("encryption binding"), BindingIncarnationID: id("binding incarnation"), BindingSerial: 1, Provider: contract.AWS, WrapProfile: contract.RSAOAEPWrapProfile, ProtectionClass: contract.SoftwareProtection, KeySelector: sourceEncryptionSelector, SPKI: encryptionSPKI, Fingerprint: contract.ID(sha256.Sum256(encryptionSPKI))}
-	d := contract.GenesisDescriptorCore{InitID: id("init"), DomainID: id("domain"), DescriptorArtifactID: id("descriptor artifact"), ManifestArtifactID: id("manifest artifact"), Provider: contract.AWS, StoreID: id("store"), CoordinateID: id("coordinate"), NonBodyID: id("nonbody"), TrustID: id("trust"), InterpretationID: contract.InterpretationID(), TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: id("authority"), NormalSigning: signing, Recipients: []contract.RecipientRecord{{RecipientID: id("authority"), Status: contract.CurrentRecipient, CurrentBinding: &kms}}}
+	d := contract.GenesisDescriptorCore{InitID: id("init"), DomainID: id("domain"), DescriptorArtifactID: id("descriptor artifact"), ManifestArtifactID: id("manifest artifact"), Provider: contract.AWS, StoreID: id("store"), CoordinateID: id("coordinate"), NonBodyID: id("nonbody"), TrustID: id("trust"), InterpretationID: providercell.Contracts(contract.AWS).InterpretationID(), TrustInterpretationID: providercell.Contracts(contract.AWS).TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.AWS).CryptoSupportID(), AuthorityRecipientID: id("authority"), NormalSigning: signing, Recipients: []contract.RecipientRecord{{RecipientID: id("authority"), Status: contract.CurrentRecipient, CurrentBinding: &kms}}}
 	body, err := contract.EncodeGenesisDescriptorCore(d)
 	if err != nil {
 		t.Fatal(err)

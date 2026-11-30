@@ -274,9 +274,9 @@ func prepareOrdinaryFocusSelection(ctx context.Context, root, bootstrap, profile
 					artifact.BuildInputs = append(artifact.BuildInputs, "tests/shared/runner+tests/shared/records+tests/shared/catalog launcher overlay")
 				}
 			} else if path, found := strings.CutPrefix(buildFlag, "-modfile="); found {
-				relative, relErr := filepath.Rel(root, path)
-				if relErr != nil || strings.HasPrefix(relative, "..") {
-					return nil, errors.New("ordinary module input is outside the checkout")
+				relative, relErr := sourceLabel(root, path)
+				if relErr != nil {
+					return nil, errors.New("ordinary module input has no registered source owner")
 				}
 				artifact.BuildInputs = append(artifact.BuildInputs, "-modfile="+filepath.ToSlash(relative))
 			} else {

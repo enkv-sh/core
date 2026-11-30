@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"encoding/pem"
+	"enkv.sh/core/testsupport/providercell"
 	"fmt"
 	"slices"
 	"testing"
@@ -432,5 +433,5 @@ func liveReplacementTestSigningBinding(t *testing.T, input liveRunInput, role st
 		family = contract.GCP
 	}
 	id := contract.Hash([]byte("signer-public-binding"))
-	return contract.PublicSigningBinding{Schema: contract.PublicSigningBindingSchema, Role: kind, Provider: family, SigningProfile: contract.P256SigningProfile, BindingID: id, KeySelector: selector, SPKI: der, Fingerprint: contract.Hash(der), Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id, Trust: trust, PublicKey: contract.Hash(der), Interpretation: contract.InterpretationID(), ControlIncarnationID: fixtureID(id, role+"-signer-incarnation"), Epoch: 1}}
+	return contract.PublicSigningBinding{Schema: contract.PublicSigningBindingSchema, Role: kind, Provider: family, SigningProfile: contract.P256SigningProfile, BindingID: id, KeySelector: selector, SPKI: der, Fingerprint: contract.Hash(der), Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id, Trust: trust, PublicKey: contract.Hash(der), Interpretation: providercell.Contracts(family).InterpretationID(), ControlIncarnationID: fixtureID(id, role+"-signer-incarnation"), Epoch: 1}}
 }

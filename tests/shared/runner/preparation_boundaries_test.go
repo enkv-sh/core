@@ -20,13 +20,13 @@ import (
 	records "enkv.sh/core/internal/testrecords"
 )
 
-// Copy only the registered module owners and the finite assembly source groups.
+// Copy only the registered source owners and the finite assembly source groups.
 // Recovery records already under root are current test-owned fixture records.
 // No retained result directory in the maintained checkout is read or copied.
 func copyPreparationAssemblyFixture(t *testing.T, root string) (context.Context, string, *resourceLocks) {
 	t.Helper()
 	maintained := testRepositoryRoot(t)
-	for _, source := range moduleSources {
+	for _, source := range sourceOwners() {
 		from, err := moduleSourceDirectory(maintained, source)
 		if err != nil {
 			t.Fatal(err)

@@ -53,11 +53,11 @@ func copiedSupervisorSetupFixture(t *testing.T) (root, resources, controls, scri
 	})
 	source := filepath.Clean(filepath.Join(filepath.Dir(savedWorkflowPath(t, "dev")), "../.."))
 	for _, name := range supervisorFixturePaths {
-		body, err := os.ReadFile(filepath.Join(source, filepath.FromSlash(name)))
+		body, err := os.ReadFile(supervisorFixtureInputPath(t, source, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		destination := filepath.Join(root, filepath.FromSlash(name))
+		destination := supervisorFixtureInputPath(t, root, name)
 		if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 			t.Fatal(err)
 		}

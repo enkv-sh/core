@@ -3,7 +3,6 @@ package core
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"reflect"
 	"slices"
@@ -26,8 +25,12 @@ type PublicOutputError struct{ Field contract.DiagnosticField }
 
 func (e PublicOutputError) Error() string { return "public output field refused" }
 
+type PublicProviderSelection func(contract.Family) (contract.ProviderContracts, contract.ProviderChecks)
+
 type PublicConfigurationValidator struct {
+	providers     PublicProviderSelection
 	interpret     PublicOutputInterpreter
+	continuity    PublicOutputContinuityQualifier
 	checkedRoutes contract.ID
 }
 
@@ -39,10 +42,12 @@ type PublicConfigurationValidation struct {
 	Valid, Complete     bool
 	DiagnosticsComplete bool
 	checkedRoutes       contract.ID
+	providers           PublicProviderSelection
+	continuity          PublicOutputContinuityQualifier
 }
 
-func NewPublicConfigurationValidator(interpret PublicOutputInterpreter) *PublicConfigurationValidator {
-	return &PublicConfigurationValidator{interpret: interpret}
+func NewPublicConfigurationValidator(providers PublicProviderSelection, interpret PublicOutputInterpreter) *PublicConfigurationValidator {
+	return &PublicConfigurationValidator{providers: providers, interpret: interpret}
 }
 
 // CheckedRouteValidator rechecks the exact public routing facts after the
@@ -52,22 +57,23 @@ func (r PublicConfigurationValidation) CheckedRouteValidator() *PublicConfigurat
 	if r.checkedRoutes.IsZero() {
 		return nil
 	}
-	return &PublicConfigurationValidator{checkedRoutes: r.checkedRoutes}
+	return &PublicConfigurationValidator{providers: r.providers, checkedRoutes: r.checkedRoutes, continuity: r.continuity}
 }
 
 func publicRoutingDigest(c *contract.PublicConfiguration) contract.ID {
-	h := sha256.New()
-	hashPublicSemantic(h, reflect.ValueOf(c.Store.DomainID))
-	hashPublicSemantic(h, reflect.ValueOf(c.OutputBindings))
-	hashPublicSemantic(h, reflect.ValueOf(c.Routing))
-	for _, entry := range c.Entries.Value {
-		hashPublicSemantic(h, reflect.ValueOf(entry.Name))
-		hashPublicSemantic(h, reflect.ValueOf(entry.OutputEncoding))
-	}
-	return contract.ID(h.Sum(nil))
+	h := newSemanticHash("ENKV/checked-public-routes/v1")
+	hashPublicField(&h, c.Store.DomainID, h.id)
+	hashPublicSequence(&h, c.OutputBindings, h.outputBinding)
+	hashPublicSequence(&h, c.Routing, h.routingRule)
+	hashPublicSequence(&h, c.Entries, func(entry contract.PublicEntry) {
+		h.text(entry.Name)
+		hashPublicNumber(&h, entry.OutputEncoding)
+	})
+	return h.sum()
 }
 
 type publicConfigurationCheck struct {
+	providers                                                         PublicProviderSelection
 	ctx                                                               context.Context
 	result                                                            PublicConfigurationValidation
 	seen                                                              map[publicDiagnosticFieldKey]bool
@@ -294,6 +300,9 @@ func (v *PublicConfigurationValidator) validate(ctx context.Context, input contr
 		c.add(configuration, contract.FieldPresence, contract.ReasonUnsupportedProfile, nil)
 		return c.result
 	}
+	c.providers = v.providers
+	c.result.providers = v.providers
+	c.result.continuity = v.continuity
 	if !publicConfigurationInputLimits(&c, input) {
 		slices.SortFunc(c.result.Diagnostics, comparePublicDiagnostics)
 		return c.result
@@ -322,6 +331,9 @@ func (v *PublicConfigurationValidator) validateOwned(ctx context.Context, owned 
 		c.add(configuration, contract.FieldPresence, contract.ReasonUnsupportedProfile, nil)
 		return c.result
 	}
+	c.providers = v.providers
+	c.result.providers = v.providers
+	c.result.continuity = v.continuity
 	c.checkStore(owned.Store)
 	authority := contract.DiagnosticSubject{Kind: contract.SubjectAuthority}
 	authorityOK := checkPublicField(&c, authority, contract.FieldRecipientID, owned.Authority.RecipientID, publicIDReason)
@@ -390,48 +402,116 @@ func (v *PublicConfigurationValidator) validateOwned(ctx context.Context, owned 
 func (c *publicConfigurationCheck) checkStore(s contract.PublicStoreSettings) {
 	domain := contract.DiagnosticSubject{Kind: contract.SubjectDomain}
 	store := contract.DiagnosticSubject{Kind: contract.SubjectStore}
-	checkPublicField(c, domain, contract.FieldDomainID, s.DomainID, publicIDReason)
+	domainOK := checkPublicField(c, domain, contract.FieldDomainID, s.DomainID, publicIDReason)
 	providerOK := checkPublicField(c, store, contract.FieldProvider, s.Provider, publicFamilyReason)
-	checkPublicField(c, store, contract.FieldConstructionProfile, s.ConstructionProfile, func(p uint16) contract.DiagnosticReason {
+	profileOK := checkPublicField(c, store, contract.FieldConstructionProfile, s.ConstructionProfile, func(p uint16) contract.DiagnosticReason {
 		if p != contract.StoreConstructionProfile {
 			return contract.ReasonUnsupportedProfile
 		}
 		return ""
 	})
+	parametersOK := true
+	for _, field := range []struct {
+		name  contract.DiagnosticField
+		value contract.PublicField[[]byte]
+	}{{contract.FieldStoreLocation, s.Location}, {contract.FieldStoreOwner, s.Owner}} {
+		parametersOK = checkPublicField(c, store, field.name, field.value, func(body []byte) contract.DiagnosticReason {
+			if len(body) > contract.MaxStoreConfigurationVariableBytes {
+				return contract.ReasonLimitExceeded
+			}
+			if field.name == contract.FieldStoreLocation && len(body) == 0 {
+				return contract.ReasonInvalidInput
+			}
+			return ""
+		}) && parametersOK
+	}
+	if len(s.Location.Value)+len(s.Owner.Value) > contract.MaxStoreConfigurationVariableBytes {
+		c.add(store, contract.FieldStoreLocation, contract.ReasonLimitExceeded, s.Location.SourceLocation)
+		parametersOK = false
+	}
+	// These are provider-produced display projections. A provider that has no
+	// cloud region or bucket leaves them absent; its canonical bytes remain exact.
 	for _, field := range []struct {
 		name  contract.DiagnosticField
 		value contract.PublicField[string]
-	}{{contract.FieldRegion, s.Region}, {contract.FieldBucket, s.Bucket}, {contract.FieldPrefix, s.Prefix}, {contract.FieldExpectedOwner, s.ExpectedOwner}} {
-		ready := checkPublicField(c, store, field.name, field.value, nil)
-		if !ready {
+		limit int
+	}{{contract.FieldRegion, s.Region, 64}, {contract.FieldBucket, s.Bucket, 222}, {contract.FieldPrefix, s.Prefix, contract.MaxStorePrefixLength}, {contract.FieldExpectedOwner, s.ExpectedOwner, 1024}} {
+		if field.value.State == contract.PublicMissing || field.value.State == contract.PublicUnavailable {
 			continue
 		}
-		accepts := func(provider contract.Family) bool {
-			switch field.name {
-			case contract.FieldRegion:
-				return contract.StoreRegionValid(provider, field.value.Value)
-			case contract.FieldBucket:
-				return contract.StoreBucketValid(provider, field.value.Value)
-			case contract.FieldPrefix:
-				return contract.StorePrefixValid(provider, field.value.Value)
-			case contract.FieldExpectedOwner:
-				return contract.StoreExpectedOwnerValid(provider, field.value.Value) && (provider != contract.AWS || field.value.Value != "")
-			default:
-				return false
+		checkPublicField(c, store, field.name, field.value, func(text string) contract.DiagnosticReason {
+			if len(text) > field.limit {
+				return contract.ReasonLimitExceeded
 			}
-		}
-		valid := false
-		if providerOK {
-			valid = accepts(s.Provider.Value)
-		} else {
-			valid = accepts(contract.AWS) || accepts(contract.GCP)
-		}
-
-		if !valid {
-			c.add(store, field.name, contract.ReasonInvalidInput, field.value.SourceLocation)
-		}
+			if !utf8.ValidString(text) {
+				return contract.ReasonInvalidUTF8
+			}
+			return ""
+		})
+	}
+	if s.Display.State != contract.PublicMissing && s.Display.State != contract.PublicUnavailable {
+		checkPublicField(c, store, contract.FieldStoreDisplay, s.Display, func(body []byte) contract.DiagnosticReason {
+			if len(body) > contract.MaxStoreDisplayBytes {
+				return contract.ReasonLimitExceeded
+			}
+			if _, valid := contract.DecodeStoreDisplayFields(body); !valid {
+				return contract.ReasonInvalidInput
+			}
+			return ""
+		})
 	}
 
+	if !providerOK || !profileOK || !domainOK || !parametersOK {
+		return
+	}
+	if c.providers == nil {
+		c.add(store, contract.FieldProvider, contract.ReasonUnsupportedProfile, s.Provider.SourceLocation)
+		return
+	}
+	contracts, checks := c.providers(s.Provider.Value)
+	if !checks.Matches(contracts) || contracts.Code != s.Provider.Value {
+		c.add(store, contract.FieldProvider, contract.ReasonUnsupportedProfile, s.Provider.SourceLocation)
+		return
+	}
+	configured := contract.StoreConfiguration{Provider: s.Provider.Value, ConstructionProfile: s.ConstructionProfile.Value, DomainID: s.DomainID.Value, Location: string(s.Location.Value), Owner: string(s.Owner.Value)}
+	configured.StoreContractID = contracts.Store
+	_, ok := checks.DecodeStoreConfiguration(configured)
+	if !ok {
+		c.add(store, contract.FieldStoreLocation, contract.ReasonInvalidInput, s.Location.SourceLocation)
+		return
+	}
+	qualified, valid := checks.PublicStoreFields(configured)
+	if !valid {
+		c.add(store, contract.FieldStoreDisplay, contract.ReasonInvalidInput, s.Display.SourceLocation)
+		return
+	}
+	if s.Display.State == contract.PublicPresent && !contract.StoreDisplayClaimsMatch(s.Display.Value, qualified) {
+		c.add(store, contract.FieldStoreDisplay, contract.ReasonInvalidInput, s.Display.SourceLocation)
+	}
+	for _, field := range []struct {
+		name    contract.DiagnosticField
+		offered contract.PublicField[string]
+		key     string
+	}{
+		{contract.FieldRegion, s.Region, "region"}, {contract.FieldBucket, s.Bucket, "bucket"}, {contract.FieldPrefix, s.Prefix, "prefix"}, {contract.FieldExpectedOwner, s.ExpectedOwner, "expected_owner"},
+	} {
+		if field.offered.State != contract.PublicPresent {
+			continue
+		}
+		found, exported := false, false
+		for _, actual := range qualified {
+			if actual[0] == field.key {
+				found = field.offered.Value == actual[1]
+				exported = true
+				break
+			}
+		}
+		// A provider that does not export this optional legacy label has no claim
+		// for an empty value. Nonempty assertions still need its public codec.
+		if !found && (exported || field.offered.Value != "") {
+			c.add(store, field.name, contract.ReasonInvalidInput, field.offered.SourceLocation)
+		}
+	}
 }
 
 func (c *publicConfigurationCheck) checkSigning(subject contract.DiagnosticSubject, s contract.PublicSigningSettings, role uint8) {
@@ -453,7 +533,7 @@ func (c *publicConfigurationCheck) checkSigning(subject contract.DiagnosticSubje
 		}
 		return ""
 	})
-	if providerOK && selectorOK && !contract.PublicKeySelectorValid(s.Provider.Value, s.Selector.Value, true) {
+	if providerOK && selectorOK && !c.validKeySelector(s.Provider.Value, s.Selector.Value, true) {
 		c.add(subject, contract.FieldSigningSelector, contract.ReasonInvalidInput, s.Selector.SourceLocation)
 	}
 	if keyOK && fingerprintOK && contract.Hash(s.PublicKey.Value) != s.Fingerprint.Value {
@@ -480,7 +560,7 @@ func (c *publicConfigurationCheck) checkEncryption(subject contract.DiagnosticSu
 		}
 		return ""
 	})
-	if providerOK && selectorOK && !contract.PublicKeySelectorValid(s.Provider.Value, s.Selector.Value, false) {
+	if providerOK && selectorOK && !c.validKeySelector(s.Provider.Value, s.Selector.Value, false) {
 		c.add(subject, contract.FieldEncryptionSelector, contract.ReasonInvalidInput, s.Selector.SourceLocation)
 	}
 	if keyOK && fingerprintOK && contract.Hash(s.PublicKey.Value) != s.Fingerprint.Value {
@@ -746,6 +826,23 @@ func (v *PublicConfigurationValidator) checkOutputs(c *publicConfigurationCheck,
 				}
 				return ""
 			})
+			checkPublicField(c, subject, contract.FieldWriteSettings, target.WriteSettings, publicOutputParametersReason)
+			checkPublicField(c, subject, contract.FieldConsumerParameters, target.ConsumerParameters, publicOutputParametersReason)
+			checkPublicField(c, subject, contract.FieldWriteSemanticsID, target.WriteSemanticsID, func(x string) contract.DiagnosticReason {
+				if len(x) > 256 {
+					return contract.ReasonLimitExceeded
+				}
+				if !utf8.ValidString(x) {
+					return contract.ReasonInvalidUTF8
+				}
+				if x != "" && x == target.TargetContractID.Value {
+					return contract.ReasonInvalidInput
+				}
+				return ""
+			})
+			if _, valid := contract.OutputTargetVariableBytes(publicTargetValue(*target)); !valid {
+				c.add(subject, contract.FieldTargetData, contract.ReasonInvalidFieldCombination, target.TargetData.SourceLocation)
+			}
 			checkPublicField(c, subject, contract.FieldPayloadEncoding, target.PayloadEncoding, func(x uint8) contract.DiagnosticReason {
 				if x != contract.OutputEncodingRaw && x != contract.OutputEncodingBase64 {
 					return contract.ReasonInvalidInput
@@ -882,4 +979,25 @@ func comparePublicIDs(a, b contract.ID) int { return bytes.Compare(a[:], b[:]) }
 
 func publicRoutingKeyValid(key contract.PublicRoutingKey) bool {
 	return key.EntrySelector == contract.PublicNamedEntry || key.EntrySelector == contract.PublicDefaultRoute && key.EntryName == ""
+}
+
+func publicOutputParametersReason(body []byte) contract.DiagnosticReason {
+	if len(body) > 2048 {
+		return contract.ReasonLimitExceeded
+	}
+	if !utf8.Valid(body) {
+		return contract.ReasonInvalidUTF8
+	}
+	if _, ok := contract.OutputTargetVariableBytes(contract.OutputTarget{ConsumerParameters: body}); !ok {
+		return contract.ReasonInvalidInput
+	}
+	return ""
+}
+
+func (c *publicConfigurationCheck) validKeySelector(code contract.Family, selector string, signing bool) bool {
+	if c.providers == nil {
+		return false
+	}
+	contracts, checks := c.providers(code)
+	return checks.Matches(contracts) && contracts.Code == code && checks.AcceptsKeySelector(selector, signing)
 }

@@ -110,3 +110,16 @@ func TestNilSessionRefuses(t *testing.T) {
 		t.Fatalf("nil session selection: %+v", r)
 	}
 }
+
+func (b refusalBoundary) UsageProfile() contract.TrustUsageProfile {
+	b.t.Fatal("refused admission called Trust.UsageProfile")
+	return contract.TrustUsageProfile{}
+}
+func (b refusalBoundary) SignScoped(context.Context, contract.SignRequest, contract.PublicSigningBinding, contract.TrustUsageScope) contract.SignResult {
+	b.t.Fatal("refused admission called Trust.SignScoped")
+	return contract.SignResult{}
+}
+func (b refusalBoundary) QualifySigningBindingScoped(context.Context, contract.PublicSigningBinding, contract.TrustUsageScope) contract.SigningQualificationResult {
+	b.t.Fatal("refused admission called Trust.QualifySigningBindingScoped")
+	return contract.SigningQualificationResult{}
+}

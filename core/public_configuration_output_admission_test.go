@@ -22,7 +22,7 @@ func TestPublicConfigurationAcceptsPluginOwnedTargetData(t *testing.T) {
 			target.TargetData = publicPresent(data)
 			input.OutputBindings = publicPresent([]contract.PublicOutputBinding{publicFixtureBinding("d", target)})
 			publicFixtureRouteTargets(&input)
-			got := NewPublicConfigurationValidator(nil).Validate(context.Background(), input)
+			got := NewPublicConfigurationValidator(testPublicProviderSelection, nil).Validate(context.Background(), input)
 			if !got.Valid || !got.Complete || !slices.Equal(got.Configuration.OutputBindings.Value[0].Targets.Value[0].TargetData.Value, data) {
 				t.Fatal("canonical plugin target data refused or changed", got.Diagnostics)
 			}
@@ -501,7 +501,7 @@ func TestPublicConfigurationNonpresentBindingsKeepCallerEncodings(t *testing.T) 
 					wantEncoding = input.Entries.Value[0].OutputEncoding
 				}
 				input.OutputBindings = contract.PublicField[[]contract.PublicOutputBinding]{State: state, Value: []contract.PublicOutputBinding{binding}}
-				v := NewPublicConfigurationValidator(nil)
+				v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 				got := v.Validate(context.Background(), input)
 				reason := contract.ReasonInvalidFieldCombination
 				if state == contract.PublicInvalid {

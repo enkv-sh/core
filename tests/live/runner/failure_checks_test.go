@@ -153,7 +153,7 @@ func liveAssertionChild(t testing.TB, inv records.Invocation, input liveRunInput
 				Code: contract.CryptoSuccess, Effect: "unknown", Qualified: true,
 				Disposition: contract.GeneratorDispositionUnknown, Reason: contract.GeneratorReasonTransport}
 		} else {
-			env, _ := genesisEnvironment(t, contract.GCP, true)
+			env, _ := genesisEnvironment(t, liveFamily, true)
 			packet, facts, observed := env.Custody.InvokeGeneratedProducerOutcome(context.Background(), id, locator, authority)
 			if observed.Code != contract.CryptoInvalidAdmission || len(packet) != 0 || facts.Schema != 0 {
 				t.Fatal("generated missing-admission control changed")

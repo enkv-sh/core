@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"enkv.sh/core/contract"
+	"enkv.sh/core/testsupport/qualifiedcell"
 )
 
 // full_only: false
@@ -179,7 +180,7 @@ func TestGenesisConfigurationFailurePreventsSelectedWrites(t *testing.T) {
 				memory := env.Store.(*memoryStore)
 				admission := fixtureAdmission(env)
 				init, _ := fixtureInitAdmission(t, env, admission)
-				key, err := contract.StoreConfigurationKey(memory.configuration)
+				key, err := memory.desc.Checks.StoreConfigurationKey(memory.configuration)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -266,7 +267,7 @@ func TestGenesisConfigurationSourceRefusesBeforeQualification(t *testing.T) {
 			signs := trust.signs
 			qualifications := trust.QualificationCalls()
 			s, result := Initialize(t.Context(), init, store, trust, nil, env.Crypto)
-			if s != nil || result != refused(ConstructionMismatch) || memory.creates != 0 || memory.cas != 0 || memory.reads != 1 || trust.signs != signs || trust.QualificationCalls() != qualifications {
+			if s != nil || result != refused(ConstructionMismatch) || memory.creates != 0 || memory.cas != 0 || memory.reads != 0 || trust.signs != signs || trust.QualificationCalls() != qualifications {
 				t.Fatal("invalid Source reached qualification or dependent effects", result)
 			}
 			if gotPublic, gotPrivate := keys.Calls(); gotPublic != public || gotPrivate != private {
@@ -283,7 +284,7 @@ func TestGenesisConfigurationEqualReuseAndReadbackOrder(t *testing.T) {
 			env, _ := genesisEnvironment(t, family, true)
 			memory := env.Store.(*memoryStore)
 			init, _ := fixtureInitAdmission(t, env, fixtureAdmission(env))
-			key, err := contract.StoreConfigurationKey(memory.configuration)
+			key, err := memory.desc.Checks.StoreConfigurationKey(memory.configuration)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -327,7 +328,7 @@ func TestOrdinaryLifecycleMakesNoConfigurationGET(t *testing.T) {
 				env, keys := genesisEnvironment(t, family, recovery)
 				f := newEnvironmentFixture(t, t.Context(), env, []int{1}, false)
 				memory := env.Store.(*memoryStore)
-				key, err := contract.StoreConfigurationKey(memory.configuration)
+				key, err := memory.desc.Checks.StoreConfigurationKey(memory.configuration)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -385,7 +386,7 @@ func TestGenesisHeadFailureLeavesConfigurationUnselected(t *testing.T) {
 	env, _ := genesisEnvironment(t, contract.GCP, false)
 	memory := env.Store.(*memoryStore)
 	init, _ := fixtureInitAdmission(t, env, fixtureAdmission(env))
-	key, err := contract.StoreConfigurationKey(memory.configuration)
+	key, err := memory.desc.Checks.StoreConfigurationKey(memory.configuration)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,15 +403,28 @@ func TestGenesisHeadFailureLeavesConfigurationUnselected(t *testing.T) {
 	if _, ok := memory.objects[memory.desc.HeadKey]; ok {
 		t.Fatal("failed HEAD publication selected a helper")
 	}
-	newer := memory.configuration
-	newer.Bucket = "unrelated-helper"
-	newerKey, err := contract.StoreConfigurationKey(newer)
+	object := contract.StoreObjectIdentity{Namespace: contract.StoreConfigurationObject, ObjectID: contract.Hash(body)}
+	if !gcObjectBytesValid(env.Domain, memory.desc, object, body) {
+		t.Fatal("unselected current configuration bytes failed garbage collection qualification")
+	}
+	location, ok := qualifiedcell.Location(memory.desc.Family, memory.configuration.Region, "unrelated-helper", memory.desc.Prefix, memory.configuration.ExpectedOwner)
+	if !ok {
+		t.Fatal("invalid alternative fixture location")
+	}
+	newer, ok := qualifiedcell.Configuration(memory.desc.Family, env.Domain, location)
+	if !ok {
+		t.Fatal("invalid alternative fixture helper")
+	}
+	newerKey, err := memory.desc.Checks.StoreConfigurationKey(newer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	newerBody, err := contract.EncodeStoreConfiguration(newer)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if newerKey == key || bytes.Equal(newerBody, body) {
+		t.Fatal("distinct fixture locations produced the same helper")
 	}
 	memory.put(newerKey, newerBody)
 	if selected, result := Open(t.Context(), fixtureAdmission(env), memory); selected != nil || result != failure(RootLossUnsupported, MissingSelectedObject) {

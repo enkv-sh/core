@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -34,28 +33,16 @@ func publicationFixturePolicyData(subjects []uint64) []byte {
 func publicationScenarioCoordinate(domain contract.ID, slot string) contract.ID {
 	return publicationExpectedCoordinate(domain, "test-output/service/v1", slot)
 }
-func publicationScenarioOrderedSlot(t testing.TB, domain contract.ID, prefix string, otherSlots []string, later bool) string {
-	t.Helper()
-	for i := 0; i < 1024; i++ {
-		slot := fmt.Sprintf("%s%d", prefix, i)
-		id := publicationScenarioCoordinate(domain, slot)
-		matched := true
-		for _, otherSlot := range otherSlots {
-			other := publicationScenarioCoordinate(domain, otherSlot)
-			if (bytes.Compare(id[:], other[:]) > 0) != later {
-				matched = false
-				break
-			}
-		}
-		if matched {
-			return slot
-		}
-	}
-	t.Fatal("cannot select fixed fault coordinate order")
-	return ""
+func publicationScenarioOrderedSlots(domain contract.ID, slots []string) []string {
+	ordered := slices.Clone(slots)
+	slices.SortFunc(ordered, func(a, b string) int {
+		left, right := publicationScenarioCoordinate(domain, a), publicationScenarioCoordinate(domain, b)
+		return bytes.Compare(left[:], right[:])
+	})
+	return ordered
 }
 
-func publicationScenarioCommitment(t testing.TB, plan *publicationPlan, target publicationTargetPlan, action uint8) (contract.ID, contract.ID) {
+func publicationScenarioCommitment(t testing.TB, plan *publicationPlan, target publicationTargetPlan, action uint8, writeSettings []byte) (contract.ID, contract.ID) {
 	t.Helper()
 	expectedPolicy := contract.OutputPolicy{ContractID: "test-policy", Data: []byte("1,9")}
 	if action == contract.PublicationUpdatePolicy {
@@ -64,10 +51,10 @@ func publicationScenarioCommitment(t testing.TB, plan *publicationPlan, target p
 	if action < contract.PublicationDeleteOwned && !reflect.DeepEqual(target.target.Policy, expectedPolicy) {
 		t.Fatal("publication planned policy differs from complete selected policy")
 	}
-	if target.target.ServiceContractID != "test-output/service/v1" || target.target.ConsumerLocator != target.target.CanonicalTarget || target.target.TargetContractID != "test-output/target/v1" || !bytes.Equal(target.target.TargetData, []byte("target:"+target.target.CanonicalTarget)) || target.target.PayloadEncoding != contract.OutputEncodingRaw {
+	if target.target.ServiceContractID != "test-output/service/v1" || target.target.ConsumerLocator != target.target.CanonicalTarget || target.target.TargetContractID != "test-output/target/v1" || !bytes.Equal(target.target.TargetData, []byte("target:"+target.target.CanonicalTarget)) || target.target.PayloadEncoding != contract.OutputEncodingRaw || !bytes.Equal(target.target.WriteSettings, writeSettings) {
 		t.Fatal("publication changed fixed target meaning")
 	}
-	expectedTarget := contract.OutputTarget{EntryIncarnationID: target.target.EntryIncarnationID, ServiceContractID: "test-output/service/v1", TargetContractID: "test-output/target/v1", CanonicalTarget: target.target.CanonicalTarget, ConsumerLocator: target.target.CanonicalTarget, TargetData: []byte("target:" + target.target.CanonicalTarget), PayloadEncoding: contract.OutputEncodingRaw, Capabilities: contract.OutputCapabilityCreateEmpty | contract.OutputCapabilityCreateWithValue | contract.OutputCapabilityWriteValue | contract.OutputCapabilityUpdatePolicy | contract.OutputCapabilityDeleteOwned | contract.OutputCapabilityDeleteReservedSlot | contract.OutputCapabilityCreateSetsPolicy | contract.OutputCapabilityWriteSetsPolicy, CreateValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, WriteValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, Policy: expectedPolicy}
+	expectedTarget := contract.OutputTarget{EntryIncarnationID: target.target.EntryIncarnationID, ServiceContractID: "test-output/service/v1", TargetContractID: "test-output/target/v1", CanonicalTarget: target.target.CanonicalTarget, ConsumerLocator: target.target.CanonicalTarget, TargetData: []byte("target:" + target.target.CanonicalTarget), WriteSettings: bytes.Clone(writeSettings), PayloadEncoding: contract.OutputEncodingRaw, Capabilities: contract.OutputCapabilityCreateEmpty | contract.OutputCapabilityCreateWithValue | contract.OutputCapabilityWriteValue | contract.OutputCapabilityUpdatePolicy | contract.OutputCapabilityDeleteOwned | contract.OutputCapabilityDeleteReservedSlot | contract.OutputCapabilityCreateSetsPolicy | contract.OutputCapabilityWriteSetsPolicy, CreateValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, WriteValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, Policy: expectedPolicy}
 	_, commitment, response := publicationExpectedProjection(t, plan, target, action, expectedTarget, target.retained.OwnedBirthAttemptID, target.retained.DeletionTargetRowDigest)
 	return commitment, response
 }
@@ -98,7 +85,7 @@ func TestPublicationPreviewRetainsUnroutedCoordinatesWithoutActions(t *testing.T
 			}
 			selectOutputConfiguration(t, f, entries, output)
 
-			validator := NewPublicConfigurationValidator(f.session.admission.outputInterpreter)
+			validator := NewPublicConfigurationValidator(testPublicProviderSelection, f.session.admission.outputInterpreter)
 			actual, failed := projectSelectedPublicConfiguration(ctx, f.session.selectedImage(), f.session.selectedObjectReader(), f.store.StoreConfiguration(), authority, validator)
 			if failed.Outcome != 0 || !actual.Valid || !actual.Complete {
 				t.Fatal("authenticated routed configuration unavailable", failed, actual.Diagnostics)
@@ -277,6 +264,8 @@ type publicationScenario struct {
 	fixture                            *environmentFixture
 	entries                            []ApplyEntryInput
 	slots                              []string
+	faultSlot                          string
+	faultSettings                      []byte
 	input                              publicationInput
 	private                            publicationPrivate
 	staging                            string
@@ -709,13 +698,22 @@ func newPublicationScenario(t testing.TB, ctx context.Context, env fixtureEnviro
 		switch condition {
 		case "ack-then-unknown", "unknown-then-ack":
 			p.slots = []string{"plain-target-a", "secret-target-a", "plain-target-b", "secret-target-b"}
-			p.slots[0] = publicationScenarioOrderedSlot(t, env.Domain, "plain-target-unknown-", p.slots[1:], condition == "ack-then-unknown")
+			ordered := publicationScenarioOrderedSlots(env.Domain, p.slots)
+			p.faultSlot = ordered[0]
+			if condition == "ack-then-unknown" {
+				p.faultSlot = ordered[len(ordered)-1]
+			}
+			p.faultSettings = []byte(`{"fixture_fault":"unknown"}`)
 		case "unqualified-create":
-			p.slots[0] = "plain-target-unqualified-0"
+			p.faultSlot = p.slots[0]
+			p.faultSettings = []byte(`{"fixture_fault":"unqualified"}`)
 		case "cleanup-failure":
-			p.slots[0] = publicationScenarioOrderedSlot(t, env.Domain, "plain-target-cleanup-failure-", p.slots[1:], true)
+			ordered := publicationScenarioOrderedSlots(env.Domain, p.slots)
+			p.faultSlot = ordered[len(ordered)-1]
+			p.faultSettings = []byte(`{"fixture_fault":"cleanup-failure"}`)
 		case "cancel-child":
-			p.slots[0] = publicationScenarioOrderedSlot(t, env.Domain, "plain-target-sleep-", p.slots[1:], false)
+			p.faultSlot = publicationScenarioOrderedSlots(env.Domain, p.slots)[0]
+			p.faultSettings = []byte(`{"fixture_fault":"sleep"}`)
 		}
 		for _, slot := range p.slots {
 			p.fixture.admission.admission.publicationNamespaces = append(p.fixture.admission.admission.publicationNamespaces, publicationNamespace{domain: env.Domain, service: "test-output/service/v1", physical: slot, premise: fixtureID(env.Domain, "independent namespace "+slot)})
@@ -742,11 +740,18 @@ func (p *publicationScenario) output(subjects []uint64) *outputApplyInput {
 	for i, slot := range p.slots {
 		entry := p.entries[i%2]
 		targets[i] = outputApplyTarget{entryName: entry.Name, target: contract.OutputTarget{ServiceContractID: "test-output/service/v1", TargetContractID: "test-output/target/v1", CanonicalTarget: slot, ConsumerLocator: slot, TargetData: []byte("target:" + slot), PayloadEncoding: contract.OutputEncodingRaw, Capabilities: contract.OutputCapabilityCreateEmpty | contract.OutputCapabilityCreateWithValue | contract.OutputCapabilityWriteValue | contract.OutputCapabilityUpdatePolicy | contract.OutputCapabilityDeleteOwned | contract.OutputCapabilityDeleteReservedSlot | contract.OutputCapabilityCreateSetsPolicy | contract.OutputCapabilityWriteSetsPolicy, CreateValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, WriteValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, Policy: contract.OutputPolicy{ContractID: "test-policy", Data: publicationFixturePolicyData(slices.Clone(subjects))}}}
+		targets[i].target.WriteSettings = p.writeSettings(slot)
 	}
 	if len(targets) == 4 {
 		return &outputApplyInput{bindings: []outputApplyBinding{{destinationID: "publication-a", targets: targets[:2]}, {destinationID: "publication-b", targets: targets[2:]}}, routes: []outputApplyRoute{{defaultRoute: true, destinations: []string{"publication-a", "publication-b"}}}}
 	}
 	return &outputApplyInput{bindings: []outputApplyBinding{{destinationID: "publication", targets: targets}}, routes: []outputApplyRoute{{defaultRoute: true, destinations: []string{"publication"}}}}
+}
+func (p *publicationScenario) writeSettings(slot string) []byte {
+	if slot == p.faultSlot {
+		return bytes.Clone(p.faultSettings)
+	}
+	return nil
 }
 func (p *publicationScenario) reopen() *StateSession {
 	p.run.t.Helper()
@@ -806,6 +811,25 @@ func publicationScenarioTargets(domain contract.ID, slots []string, targets []pu
 
 // full_only: false
 func TestPublicationScenarioOracleRequiresCompleteTargetSet(t *testing.T) {
+	t.Run("coordinate-order", func(t *testing.T) {
+		// Independently derived with Python hashlib/struct. The former 1,024
+		// suffix candidates all sort after this domain's first secret coordinate.
+		encoded, err := hex.DecodeString("5d4c74d1fb50db6acfbb3064da14cdad354fae8016663555329f07973a5d1f38")
+		if err != nil || len(encoded) != 32 {
+			t.Fatal("coordinate-order domain fixture refused", err)
+		}
+		var domain contract.ID
+		copy(domain[:], encoded)
+		slots := []string{"plain-target-a", "secret-target-a", "plain-target-b", "secret-target-b"}
+		want := []string{"secret-target-a", "secret-target-b", "plain-target-b", "plain-target-a"}
+		if got := publicationScenarioOrderedSlots(domain, slots); !slices.Equal(got, want) || !slices.Equal(slots, []string{"plain-target-a", "secret-target-a", "plain-target-b", "secret-target-b"}) {
+			t.Fatal("finite coordinate order changed the requested slots", got)
+		}
+		slices.Reverse(slots)
+		if got := publicationScenarioOrderedSlots(domain, slots); !slices.Equal(got, want) {
+			t.Fatal("input order changed the fixed coordinate order", got)
+		}
+	})
 	domain := contract.Hash([]byte("publication scenario target membership"))
 	slots := []string{"plain-target", "secret-target"}
 	targets := make([]publicationTargetPlan, len(slots))
@@ -860,7 +884,7 @@ func (p *publicationScenario) expected(plan *publicationPlan, action uint8, unkn
 			if len(target.attempts) != 1 || len(target.actions) != 1 || target.actions[0] != action {
 				t.Fatal("unexpected selected action chain", target.actions)
 			}
-			commitment, response := publicationScenarioCommitment(t, plan, target, action)
+			commitment, response := publicationScenarioCommitment(t, plan, target, action, p.writeSettings(target.target.CanonicalTarget))
 			resource := "test-instance/" + target.target.CanonicalTarget + "/" + hex.EncodeToString(target.retained.OwnedBirthAttemptID[:])
 			status := uint16(204)
 			if action == contract.PublicationCreateWithValue {
@@ -1036,19 +1060,31 @@ func runPublicationScenario(t testing.TB, ctx context.Context, env fixtureEnviro
 			if err != nil {
 				t.Fatal(err)
 			}
-			coordinate := selected.coordinates[publicationScenarioCoordinate(env.Domain, p.slots[0])]
+			coordinate := selected.coordinates[publicationScenarioCoordinate(env.Domain, p.faultSlot)]
 			birth := selected.markers[coordinate.OwnedBirthAttemptID]
 			if coordinate.OwnerState != contract.PublicationOwnerQualified || coordinate.OwnedInstanceDigest.IsZero() || birth.State != contract.PublicationAcknowledged || birth.Evidence.Class != contract.PublicationRequestAcknowledged || coordinate.LateEffectRisk != 0 || !coordinate.LatestUnresolvedAttemptID.IsZero() {
 				t.Fatal("sole executable removal failure changed checked creation evidence")
 			}
 		case "ack-then-unknown", "unknown-then-ack", "unqualified-create":
-			p.execute(contract.PublicationCreateWithValue, p.slots[0], contract.PublicationSummaryUnknown)
+			got := p.execute(contract.PublicationCreateWithValue, p.faultSlot, contract.PublicationSummaryUnknown)
+			first := got.output.Entries[0].Actions[0].Disposition
+			last := got.output.Entries[len(got.output.Entries)-1].Actions[0].Disposition
+			switch condition {
+			case "ack-then-unknown":
+				if first != contract.PublicationOutcomeAcknowledged || last != contract.PublicationOutcomeUnknown {
+					t.Fatal("unknown publication did not follow acknowledged publication", first, last)
+				}
+			case "unknown-then-ack":
+				if first != contract.PublicationOutcomeUnknown || last != contract.PublicationOutcomeAcknowledged {
+					t.Fatal("acknowledged publication did not follow unknown publication", first, last)
+				}
+			}
 			p.assertJoins(len(p.slots), false)
 			selected, err := selectedPublicationRelation(p.fixture.session.selectedImage())
 			if err != nil {
 				t.Fatal(err)
 			}
-			coordinate := selected.coordinates[publicationScenarioCoordinate(env.Domain, p.slots[0])]
+			coordinate := selected.coordinates[publicationScenarioCoordinate(env.Domain, p.faultSlot)]
 			if coordinate.OwnerState != contract.PublicationOwnerUncertainCreate || !coordinate.OwnedBirthAttemptID.IsZero() || !coordinate.OwnedInstanceDigest.IsZero() {
 				t.Fatal("unqualified creation established ownership")
 			}
@@ -1202,7 +1238,7 @@ func (p *publicationScenario) cancelChild() {
 	t := p.run.t
 	t.Helper()
 	plan := p.plan()
-	want := p.expected(plan, contract.PublicationCreateWithValue, p.slots[0], false)
+	want := p.expected(plan, contract.PublicationCreateWithValue, p.faultSlot, false)
 	ctx, cancel := context.WithCancel(p.run.ctx)
 	defer cancel()
 	done := make(chan publicationOperationResult, 1)

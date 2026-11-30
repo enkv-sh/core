@@ -33,4 +33,4 @@ tests/shared/runner/race_policy.go	core/internal/supervisor/race_policy.go
 tests/shared/runner/resource_locks.go	core/internal/supervisor/resource_locks.go
 tests/shared/runner/tool_directories.go	core/internal/supervisor/tool_directories.go
 tests/shared/runner/invocation_lifetime.go	core/internal/supervisor/invocation_lifetime.go
-tests/shared/runner/module_sources_generated.go	core/internal/supervisor/module_sources_generated.go
+extensions/qualification/runner/module_sources_generated.go	core/internal/supervisor/module_sources_generated.go

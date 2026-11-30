@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"fmt"
 	"os"
 	"os/exec"
@@ -174,7 +176,7 @@ func TestEnvironmentFixtureUsesSuppliedBindings(t *testing.T) {
 	for _, family := range []contract.Family{contract.GCP, contract.AWS} {
 		env, _ := genesisEnvironment(t, family, false)
 		store, trust := env.Store.(*memoryStore), env.Trust.(*fixtureTrust)
-		store.desc = contract.Descriptor{Family: family, Coordinate: testID("alternate-coordinate"), NonBody: testID("alternate-nonbody"), Prefix: "alternate", HeadKey: "alternate/HEAD"}
+		store.desc = contract.Descriptor{Checks: qualifiedcell.Checks(family), Contracts: providercell.Contracts(family), Family: family, Coordinate: testID("alternate-coordinate"), NonBody: testID("alternate-nonbody"), Prefix: "alternate", HeadKey: "alternate/HEAD"}
 		store.configure(t, family, env.Domain)
 		trust.Signer = testtrust.New(t, family, testID("alternate-trust"))
 		env.PublicKey, env.SigningSelector = trust.PublicKey(), trust.KeySelector()

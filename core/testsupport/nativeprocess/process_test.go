@@ -167,7 +167,8 @@ func TestNativeOverlayBuildsActualExecutable(t *testing.T) {
 	nativeRequireRaceMode(t, binary)
 	helper := filepath.Join(dir, "enkv-public-reconstruct")
 	helperDirectory := filepath.Join(root, "tests", "live", "publicprocess")
-	helperArgs := nativeGoArguments("build", "-mod=readonly", "-tags=netgo", "-trimpath", "-buildvcs=false", "-overlay="+overlay.Path, "-o", helper)
+	helperModule := filepath.Join(filepath.Dir(root), "enkv-extensions", "distribution", "qualification", "testmodules", "full.mod")
+	helperArgs := nativeGoArguments("build", "-mod=readonly", "-modfile="+helperModule, "-tags=netgo", "-trimpath", "-buildvcs=false", "-overlay="+overlay.Path, "-o", helper)
 	helperSources, err := filepath.Glob(filepath.Join(helperDirectory, "*.go"))
 	if err != nil {
 		t.Fatal(err)

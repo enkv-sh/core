@@ -71,8 +71,8 @@ check `command -v enkv` again. If it finds a different installation, resolve the
 PATH order before using your domain.
 
 Expected result: `enkv --help` prints the supported commands and exits
-successfully. It does not need cloud credentials. There is no `enkv --version`
-command; identify the installed build from the retained archive and its records.
+successfully. Run `enkv version` to check the local Core version. Both commands
+work without cloud credentials. Use the retained archive to verify the exact build.
 
 ## 4. Approve the binary on macOS if required
 

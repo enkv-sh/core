@@ -31,7 +31,7 @@ func TestPublicNativeExistingSecretGrantAtSelection(t *testing.T) {
 			checkVersion := func() {
 				t.Helper()
 				_, object := workflowHead(t, s)
-				if !bytes.HasPrefix(object.body, []byte{'E', 'N', 'K', 'V', 4, 0, 12}) {
+				if !bytes.HasPrefix(object.body, []byte{'E', 'N', 'K', 'V', 4, 0, 13}) {
 					t.Fatal("selected HEAD lacks the fresh-domain format boundary")
 				}
 			}

@@ -5,6 +5,7 @@ package compositionfull
 import (
 	"context"
 	"encoding/hex"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"net/http"
 
 	"enkv.sh/compositions/configuration"
@@ -14,6 +15,15 @@ import (
 )
 
 func defaultGCPInitializationResources(ctx context.Context, m *configuration.Model, route contract.ID, transport *http.Transport) (initializationResources, error) {
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
+	if err != nil {
+		return initializationResources{}, err
+	}
+	location, err := configuration.StoreLocationForModel(m)
+	if err != nil {
+		return initializationResources{}, err
+	}
+
 	credentials, err := gcpprovider.LoadDefaultCredentials(ctx)
 	if err != nil {
 		return initializationResources{}, errInitializationConfiguration
@@ -23,13 +33,13 @@ func defaultGCPInitializationResources(ctx context.Context, m *configuration.Mod
 		return initializationResources{}, errInitializationConfiguration
 	}
 	text := hex.EncodeToString(route[:])
-	store, err := gcpprovider.NewStore(ctx, gcpprovider.StoreConfig{Client: client, Domain: m.DomainID, Region: m.Store.Region, Endpoint: gcpprovider.StorageEndpoint(m.Store.Region), Bucket: m.Store.Bucket, Prefix: m.Store.PrefixBeforeHEAD, CredentialRoute: text})
+	store, err := gcpprovider.NewStore(ctx, gcpprovider.StoreConfig{SourceConfiguration: &selectedStore, Client: client, Domain: m.DomainID, Region: location.Region, Endpoint: gcpprovider.StorageEndpoint(location.Region), Bucket: location.Bucket, Prefix: location.PrefixBeforeHEAD, CredentialRoute: text})
 	if err != nil {
 		return initializationResources{}, errInitializationConfiguration
 	}
 	return initializationResources{store: store,
 		signing: func(ctx context.Context, selector string, role uint8) (contract.QualifyingTrust, []byte, error) {
-			key, ok := contract.ParseGCPKeySelector(selector, true)
+			key, ok := gcpkeyselector.Parse(selector, true)
 			if !ok {
 				return nil, nil, errInitializationConfiguration
 			}
@@ -48,7 +58,7 @@ func defaultGCPInitializationResources(ctx context.Context, m *configuration.Mod
 			return trust, public, nil
 		},
 		encryption: func(ctx context.Context, selector string, bindingID contract.ID) ([]byte, uint8, enkvcrypto.KeyAccess, error) {
-			key, ok := contract.ParseGCPKeySelector(selector, false)
+			key, ok := gcpkeyselector.Parse(selector, false)
 			if !ok {
 				return nil, 0, nil, errInitializationConfiguration
 			}
@@ -66,7 +76,7 @@ func defaultGCPInitializationResources(ctx context.Context, m *configuration.Mod
 }
 
 func resolveGCPConfigurationRecipientPublicKey(ctx context.Context, selector string, route contract.ID, transport *http.Transport) ([]byte, uint8, error) {
-	key, ok := contract.ParseGCPKeySelector(selector, false)
+	key, ok := gcpkeyselector.Parse(selector, false)
 	if !ok {
 		return nil, 0, ErrLocalEdit
 	}

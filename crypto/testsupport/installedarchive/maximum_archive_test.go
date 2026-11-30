@@ -17,7 +17,7 @@ func TestMaximumIntentArchiveRejectsGZIPDamageAndBounds(t *testing.T) {
 	if MaximumIntentArchiveBodyBytes != 537202688 || MaximumIntentArchiveJSONBytes != 720465592 || MaximumIntentArchiveGZIPBytes != 67108864 || maximumIntentArchiveObjects != 259 {
 		t.Fatal("fixed maximum archive bounds differ")
 	}
-	encoded, err := os.ReadFile(filepath.Join("testdata", "maximum-intents-aws.json.gz"))
+	encoded, err := os.ReadFile(filepath.Join("testdata", "maximum-intents-current-aws.json.gz"))
 	if err != nil {
 		t.Fatal("maximum archive baseline unavailable")
 	}
@@ -70,7 +70,7 @@ func TestMaximumIntentArchiveRejectsGZIPDamageAndBounds(t *testing.T) {
 // full_only: true
 // Exercises the complete maximum-current-intent archive at each refusal boundary.
 func TestMaximumIntentArchiveRejectsIncompleteSelectedClosure(t *testing.T) {
-	archive := ReadMaximumIntentFixture(t, filepath.Join("testdata", "maximum-intents-aws.json.gz"))
+	archive := ReadMaximumIntentFixture(t, filepath.Join("testdata", "maximum-intents-current-aws.json.gz"))
 	fixture := RecoveryFixture{Archive: archive, Secrets: 128}
 	encoded, err := json.Marshal(fixture)
 	if err != nil {

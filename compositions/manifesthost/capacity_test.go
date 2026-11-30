@@ -50,7 +50,7 @@ func nativeMaximumProjection(t *testing.T) *manifest.Projection {
 				} else if targetIndex < 406 {
 					policyLength = 28727
 				}
-				e.Destinations[j] = manifest.Destination{DestinationID: fmt.Sprintf("%03d", j) + strings.Repeat("d", 253), ServiceContractID: service, ConsumerLocator: strings.Repeat("l", 1024), TargetContractID: strings.Repeat("T", 256), CanonicalTarget: strings.Repeat("t", 1024), TargetData: bytes.Repeat([]byte{0x5a}, 4096), PolicyContractID: strings.Repeat("P", 256), PolicyData: bytes.Repeat([]byte{0x7f}, policyLength), BindingIncarnationID: manifest.ID{7}, EntryIncarnationID: e.EntryIncarnationID, PolicyDigest: manifest.ID{8}, PayloadEncoding: manifest.EncodingRaw, PolicyPresent: true}
+				e.Destinations[j] = manifest.Destination{DestinationID: fmt.Sprintf("%03d", j) + strings.Repeat("d", 253), ServiceContractID: service, ConsumerLocator: strings.Repeat("l", 1024), TargetContractID: strings.Repeat("T", 256), CanonicalTarget: strings.Repeat("t", 1024), TargetData: bytes.Repeat([]byte{0x5a}, 4085), ConsumerParameters: []byte(`{"x":1}`), PolicyContractID: strings.Repeat("P", 256), PolicyData: bytes.Repeat([]byte{0x7f}, policyLength), BindingIncarnationID: manifest.ID{7}, EntryIncarnationID: e.EntryIncarnationID, PolicyDigest: manifest.ID{8}, PayloadEncoding: manifest.EncodingRaw, PolicyPresent: true}
 				targetIndex++
 			}
 		}
@@ -62,7 +62,7 @@ func nativeMaximumProjection(t *testing.T) *manifest.Projection {
 		raw += len(e.PlainValue)
 		for _, d := range e.Destinations {
 			targets++
-			output += len(d.DestinationID) + len(d.ServiceContractID) + len(d.ConsumerLocator) + len(d.TargetContractID) + len(d.CanonicalTarget) + len(d.TargetData) + len(d.PolicyContractID) + len(d.PolicyData)
+			output += len(d.DestinationID) + len(d.ServiceContractID) + len(d.ConsumerLocator) + len(d.TargetContractID) + len(d.CanonicalTarget) + len(d.TargetData) + len(d.PolicyContractID) + len(d.PolicyData) + 4 + len(d.ConsumerParameters)
 		}
 	}
 	if raw != 8<<20 || output != 36<<20 || targets != 1024 {
@@ -123,7 +123,7 @@ func TestNativeManifestMaximumOwnersAndLateFailure(t *testing.T) {
 			if err := json.Unmarshal(body, &measured); err != nil {
 				t.Fatal(err)
 			}
-			if measured["artifact_capacity"] != manifest.MaxArtifactBytes || measured["disposed"] != 1 || measured["entry_capacity"] != 512 || measured["resolved_capacity"] != 512 || measured["raw_capacity"] != 8<<20 || measured["destination_capacity"] != 1024 || measured["max_policy_capacity"] != manifest.MaxPolicyBytes || measured["entry_size"] != 104 || measured["destination_size"] != 248 || measured["projection_size"] != 312 || measured["projection_backing"] > 46650470 {
+			if measured["artifact_capacity"] != manifest.MaxArtifactBytes || measured["disposed"] != 1 || measured["entry_capacity"] != 512 || measured["resolved_capacity"] != 512 || measured["raw_capacity"] != 8<<20 || measured["destination_capacity"] != 1024 || measured["max_policy_capacity"] != manifest.MaxPolicyBytes || measured["entry_size"] != 104 || measured["destination_size"] != 272 || measured["projection_size"] != 312 || measured["projection_backing"] > 46675046 {
 				t.Fatal("native owners exceed their derived account", measured)
 			}
 			if late {
@@ -143,9 +143,9 @@ func TestNativeManifestMaximumOwnersAndLateFailure(t *testing.T) {
 	}
 	// Parent and child retain projections while child and host own their complete
 	// artifacts. Included/excluded row storage is conservatively overcounted.
-	const projection = 312 + 30 + 2*256 + 256 + 16 + 16384 + 512*(104+48+64+256) + 1024*248 + (8 << 20) + (36 << 20)
+	const projection = 312 + 30 + 2*256 + 256 + 16 + 16384 + 512*(104+48+64+256) + 1024*272 + (8 << 20) + (36 << 20)
 	const native = 2*projection + 2*246313668 + 4*49152 + 65536
-	if projection != 46650470 || native != 586190420 || unsafe.Sizeof(manifest.Projection{}) != 312 || unsafe.Sizeof(manifest.Entry{}) != 104 || unsafe.Sizeof(manifest.Destination{}) != 248 {
+	if projection != 46675046 || native != 586239572 || unsafe.Sizeof(manifest.Projection{}) != 312 || unsafe.Sizeof(manifest.Entry{}) != 104 || unsafe.Sizeof(manifest.Destination{}) != 272 {
 		t.Fatal("native backing account differs")
 	}
 }

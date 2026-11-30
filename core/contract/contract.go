@@ -25,18 +25,20 @@ const (
 	GCP Family = 2
 )
 
-func (f Family) Valid() bool { return f == AWS || f == GCP }
+func (f Family) Valid() bool { return f != 0 }
 
 // Descriptor binds an independently admitted, exact provider construction.
 // NonBody binds all required request fields other than the condition and body.
 type Descriptor struct {
+	Checks                        ProviderChecks
+	Contracts                     ProviderContracts
 	Family                        Family
 	Identity, Coordinate, NonBody ID
 	Prefix, HeadKey               string
 }
 
 func (d Descriptor) Valid() bool {
-	return d.Family.Valid() && !d.Identity.IsZero() && !d.Coordinate.IsZero() && !d.NonBody.IsZero() && len(d.Prefix) > 0 && len(d.Prefix) <= MaxStorePrefixLength && d.HeadKey == d.Prefix+"/HEAD"
+	return d.Checks.Matches(d.Contracts) && d.Contracts.Code == d.Family && !d.Identity.IsZero() && !d.Coordinate.IsZero() && !d.NonBody.IsZero() && len(d.Prefix) > 0 && len(d.Prefix) <= MaxStorePrefixLength && d.HeadKey == d.Prefix+"/HEAD"
 }
 
 type ReadStatus uint8
@@ -157,6 +159,7 @@ func (s SignRequest) Valid() bool {
 type SignResult struct {
 	Signature []byte
 	Reason    Reason
+	Usage     *TrustUsageRecord
 }
 type Trust interface {
 	Identity() ID

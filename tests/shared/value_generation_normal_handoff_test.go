@@ -413,7 +413,11 @@ func TestGeneratedNormalPreparationKeepsLateIntentReadResult(t *testing.T) {
 			store.readHook = func(actual string, read contract.ReadResult) contract.ReadResult {
 				if actual == key {
 					reads++
-					return tc.read
+					injected := tc.read
+					if injected.Status == contract.ReadOK {
+						injected.Token = read.Token
+					}
+					return injected
 				}
 				return read
 			}
@@ -674,7 +678,7 @@ func TestGeneratedNormalMutationKeepsOlderDeleteReaderUsable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.objects[inbox] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"normal-old-delete"`}}
+			store.put(inbox, packet)
 			observed := store.objects[inbox]
 			if !bytes.Equal(observed.Body, packet) {
 				t.Fatal("original packet differs at exact original inbox")
@@ -1319,7 +1323,7 @@ func TestInstalledGeneratedNormalHandoffPreservesExactOldDuty(t *testing.T) {
 					admitted: OpenContext{admission: &selected.admission}, selected: selected}
 				native := installedGeneratedTestCallbacks(t, f, author.process)
 				support := &GeneratedApplyInstallation{ResolveImplementation: native.ResolveImplementation, CheckRetirementCompatibility: native.CheckRetirementCompatibility}
-				validator := NewPublicConfigurationValidator(nil)
+				validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 				old := *selected.valueEntry(0)
 				apply := func(label string, input []ApplyEntryInput) PublicApplyResult {
 					t.Helper()
@@ -1532,7 +1536,7 @@ func TestGeneratedNormalHandoffUsesProspectiveCurrentIntents(t *testing.T) {
 				if err != nil {
 					t.Fatal("normal prospective generated entries", err)
 				}
-				groups, err := generatedReservationGroupsFromEntries(entryMetadata, selected, output.Records, locations, work.bundles)
+				groups, err := generatedReservationGroupsFromEntries(entryMetadata, selected, output.OutputConfiguration, output.Records, locations, work.bundles)
 				if err != nil {
 					t.Fatal("normal physical owner groups", err)
 				}

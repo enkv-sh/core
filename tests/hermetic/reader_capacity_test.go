@@ -24,7 +24,7 @@ import (
 
 func readerCapacityValidator(t *testing.T, selected *StateSession) *PublicConfigurationValidator {
 	t.Helper()
-	return NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	return NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 }
 
 // Desired intent bytes use independent schema 1 framing and JSON settings.

@@ -180,7 +180,7 @@ func publicationPackedRows(t *testing.T, s *StateSession, expectedMarkers int, e
 		t.Fatal("packed selected publication relation", err)
 	}
 	for _, coordinate := range selected.coordinates {
-		if coordinate.BindingState != contract.PublicationBindingActive || coordinate.OwnerState != contract.PublicationOwnerQualified || coordinate.LastAdmissionOrdinal != uint64(expectedMarkers) || !coordinate.LatestUnresolvedAttemptID.IsZero() || coordinate.LastValueAckOrdinal != uint64(expectedMarkers) || coordinate.LastValueAckIncarnationID != coordinate.CurrentPublicationIncarnationID {
+		if coordinate.Schema != 7 || coordinate.DeletionTargetDigest.IsZero() || !coordinate.ActiveContinuityDigest.IsZero() || coordinate.BindingState != contract.PublicationBindingActive || coordinate.OwnerState != contract.PublicationOwnerQualified || coordinate.LastAdmissionOrdinal != uint64(expectedMarkers) || !coordinate.LatestUnresolvedAttemptID.IsZero() || coordinate.LastValueAckOrdinal != uint64(expectedMarkers) || coordinate.LastValueAckIncarnationID != coordinate.CurrentPublicationIncarnationID {
 			t.Fatal("packed exact selected coordinate or terminal ACK stamps changed")
 		}
 	}
@@ -197,14 +197,15 @@ func publicationPackedRows(t *testing.T, s *StateSession, expectedMarkers int, e
 		}
 		rowLength := 37 + len(body)
 		if key.kind == contract.PublicationCoordinateSupportKind {
-			// Coordinate/v5: 648 fixed bytes, 149 bytes of fixture strings/data,
-			// and the 37-byte support-record frame.
-			if rowLength != 834 {
-				t.Fatalf("packed coordinate framing=%d expected=834", rowLength)
+			// Coordinate/v7: 649 fixed bytes including the mask, one populated
+			// deletion digest, 149 fixture string/data bytes, and 37 framing bytes.
+			// The physical target is unchanged, so no continuity digest is present.
+			if rowLength != 649+32+149+37 {
+				t.Fatalf("packed coordinate framing=%d expected=867", rowLength)
 			}
 		} else {
 			marker := selected.markers[key.id]
-			// Projection/v3 has 13 IDs and one action. Evidence/v3 has three
+			// Projection/v4 has 13 IDs and one action. Evidence/v3 has three
 			// framed strings. Executor and route IDs each use 64 hex bytes.
 			const projectionBytes = 2 + 13*32 + 1
 			const evidenceFixed = 2 + 1 + 1 + 32 + 2 + 3*4
@@ -214,7 +215,8 @@ func publicationPackedRows(t *testing.T, s *StateSession, expectedMarkers int, e
 				if marker.BirthServiceContractID != "controlled-provider" || marker.BirthTargetContractID != "fixture/target/v1" || marker.Evidence.ConsumerLocator != "publication?stage=AWSCURRENT" {
 					t.Fatal("packed birth changed its exact contracts or consumer locator")
 				}
-				wantLength += 19 + 17 + 28
+				// A current creation marker also binds its 32-byte deletion target digest.
+				wantLength += 19 + 17 + 28 + 32
 			} else if marker.BirthServiceContractID != "" || marker.BirthTargetContractID != "" || marker.Evidence.ConsumerLocator != "" {
 				t.Fatal("packed nonbirth ACK retained birth fields")
 			}
@@ -305,9 +307,10 @@ func TestPublicationPackedActionReserveBoundary(t *testing.T) {
 		t.Fatal("packed publication file-backed history", err)
 	}
 	f, commonOwners, _ := publicationPackedHistory(t, env, initial.session, "member-000")
-	// Independent schema arithmetic: coordinate834; birth3040;
+	// Independent current framing: coordinate867; birth3072;
 	// 694 maximal write ACKs2976 each; seven write ACKs1952 each.
-	commonRows := publicationPackedRows(t, f.session, 702, 2_082_882)
+	const commonFramed = 867 + 3072 + 694*2976 + 7*1952
+	commonRows := publicationPackedRows(t, f.session, 702, commonFramed)
 	commonEntries := f.session.currentEntryInputs()
 	if len(commonEntries) != 1 || commonEntries[0].Name != "member-000" || commonEntries[0].ValueSource != contract.Supplied || commonEntries[0].ConfidentialityClass != contract.Plain || !bytes.Equal(commonEntries[0].InputBytes, []byte("packed-value-0701")) || f.session.root.Generated.GeneratedCurrent != 0 {
 		t.Fatal("packed common prefix changed its exact current plain entry")
@@ -316,7 +319,7 @@ func TestPublicationPackedActionReserveBoundary(t *testing.T) {
 		t.Fatal("packed common prefix did not select every real owner group")
 	}
 	var branchIndexLength uint64
-	for _, requestLength := range []int{340, 341} {
+	for _, requestLength := range []int{275, 276} {
 		t.Run(fmt.Sprintf("request-%d", requestLength), func(t *testing.T) {
 			branchStore := selectedMemoryStoreCopy(store)
 			branchEnv := env
@@ -337,7 +340,7 @@ func TestPublicationPackedActionReserveBoundary(t *testing.T) {
 			publicationPackedSend(t, branch, private, "member-000", 0, contract.PublicationWriteValue)
 			publicationPackedMutation(t, branchEnv, branch, output, "member-000", "packed-value-0703")
 			publicationPackedSend(t, branch, private, "member-000", requestLength, contract.PublicationWriteValue)
-			framed := uint64(2_082_882 + 2*1952 + requestLength)
+			framed := uint64(commonFramed + 2*1952 + requestLength)
 			rows := publicationPackedRows(t, branch.session, 704, framed)
 			commonSelected, err := selectedPublicationRelation(f.session.selectedImage())
 			if err != nil {
@@ -404,7 +407,7 @@ func TestPublicationPackedActionReserveBoundary(t *testing.T) {
 			wantBounds := []uint32{2, 2}
 			// The two-page endpoint is 2097077-4000+1 = 2093078.
 			// The second reservation lands exactly there, then one byte over.
-			if requestLength == 341 {
+			if requestLength == 276 {
 				wantBounds[1] = 3
 			}
 			if !slices.Equal(bounds, wantBounds) || len(private.owners) != 4 || branchStore.cas != 11 {

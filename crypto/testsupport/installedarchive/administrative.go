@@ -19,7 +19,7 @@ type AdministrativeFixture struct {
 	Receipt              []byte
 }
 
-//go:embed testdata/admin-aws.json testdata/admin-gcp.json
+//go:embed testdata/admin-current-aws.json testdata/admin-current-gcp.json
 var administrativeArchives embed.FS
 
 func LoadAdministrative(t testing.TB, family string) AdministrativeFixture {
@@ -27,7 +27,7 @@ func LoadAdministrative(t testing.TB, family string) AdministrativeFixture {
 	if family != "aws" && family != "gcp" {
 		t.Fatal("unknown administrative archive")
 	}
-	body, err := administrativeArchives.ReadFile("testdata/admin-" + family + ".json")
+	body, err := administrativeArchives.ReadFile("testdata/admin-current-" + family + ".json")
 	if err != nil {
 		t.Fatal("administrative archive unavailable")
 	}

@@ -298,6 +298,7 @@ func (e *InstalledApply) continueGenerated(ctx context.Context, requestID, opera
 		out.Result = result
 		return out
 	}
+	admitted.admission.outputContinuity = i.ConfigurationValidator.continuity
 	s, result := Open(ctx, admitted, i.Store)
 	if s == nil {
 		out.Result = result

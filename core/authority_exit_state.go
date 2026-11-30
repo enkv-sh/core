@@ -80,7 +80,7 @@ func administrativeRequiredParentTarget(root format.Root, index format.Administr
 }
 
 func administrativeTargetSelectable(root format.Root, index format.AdministrativeIndex, group format.AdministrativeGroup,
-	coordinates map[contract.ID]contract.PublicationCoordinate) bool {
+	coordinates map[contract.ID]contract.PublicationCoordinate, continuity map[contract.ID]contract.ID) bool {
 	if !administrativeRequiredParentTarget(root, index, group).IsZero() {
 		return false
 	}
@@ -89,6 +89,9 @@ func administrativeTargetSelectable(root format.Root, index format.Administrativ
 		return present && coordinate.BindingState != contract.PublicationBindingActive
 	}
 	if group.OwnerKind == format.AdministrativePublicationMarker {
+		if continuity[group.OwnerID] == group.GroupID {
+			return false
+		}
 		coordinate, present := coordinates[group.OwnerID]
 		return !present || coordinate.OwnerState != contract.PublicationOwnerQualified || coordinate.OwnedBirthAttemptID != group.GroupID
 	}
@@ -113,7 +116,19 @@ func (s *StateSession) administrativeWorkDispositionScope(groupID contract.ID, i
 	if err != nil {
 		return format.AdministrativeIndex{}, nil, err
 	}
-	if !administrativeTargetSelectable(s.root, s.adminIndex, s.adminIndex.Groups[removed], publicationCoordinates) {
+	origins := s.publicationProofOrigins()
+	for id, coordinate := range publicationCoordinates {
+		if coordinate.ActiveContinuityDigest.IsZero() {
+			continue
+		}
+		if origins[id].IsZero() {
+			return format.AdministrativeIndex{}, nil, contract.ErrRecord
+		}
+		if origins[id] == groupID {
+			return format.AdministrativeIndex{}, nil, contract.ErrRecord
+		}
+	}
+	if !administrativeTargetSelectable(s.root, s.adminIndex, s.adminIndex.Groups[removed], publicationCoordinates, origins) {
 		return format.AdministrativeIndex{}, nil, contract.ErrRecord
 	}
 	ended := make([]bool, len(s.adminIndex.Groups))
@@ -197,6 +212,20 @@ func (s *StateSession) retainedAdministrativeIndex(pages []format.Administrative
 	if err != nil {
 		return format.AdministrativeIndex{}, err
 	}
+	origins := s.publicationProofOrigins()
+	for coordinate, attempt := range origins {
+		c, present := publicationCoordinates[coordinate]
+		if !present || c.ActiveContinuityDigest.IsZero() {
+			continue
+		}
+		if !slices.ContainsFunc(next.Groups, func(g format.AdministrativeGroup) bool {
+			return g.OwnerKind == format.AdministrativePublicationMarker && g.GroupID == attempt
+		}) {
+			return format.AdministrativeIndex{}, contract.ErrRecord
+		}
+		requiredBirths[attempt] = true
+	}
+
 	for _, page := range pages {
 		kept := page
 		kept.Spans = nil

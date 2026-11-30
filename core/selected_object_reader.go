@@ -22,6 +22,7 @@ func (r admittedObjectSource) Read(ctx context.Context, key string, limit uint32
 }
 
 type selectedObjectReader struct {
+	indexEncoding                  format.AdministrativeEncoding
 	domain                         contract.ID
 	descriptor                     contract.Descriptor
 	source                         selectedObjectSource
@@ -77,7 +78,7 @@ func (r selectedObjectReader) readBorrowed(ctx context.Context, ref format.Ref) 
 	if err != nil {
 		return nil, false, failure(IntegrityFailure, InvalidReference)
 	}
-	read := r.source.Read(ctx, key, ref.Length)
+	read := r.descriptor.CheckRead(r.source.Read(ctx, key, ref.Length))
 	if read.Status == contract.ReadMissing {
 		return nil, false, failure(EvidenceUnavailable, MissingSelectedObject)
 	}

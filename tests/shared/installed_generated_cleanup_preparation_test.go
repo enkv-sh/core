@@ -136,7 +136,7 @@ func cleanupSelectedReservationFixture(t *testing.T, ctx context.Context) (fixtu
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: `"cleanup-preparation-original"`}}
+	store.put(key, packet)
 	actual := mustSelectedGeneratedWork(t, entered).attempts[expected.Template.AttemptID]
 	return env, entered, out, actual, source.sourceKey(), checkpoint
 }

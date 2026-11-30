@@ -21,6 +21,7 @@ type publicationConstruction struct {
 	facts           []contract.SupportRecordDigest
 	coordinates     []contract.PublicationCoordinate
 	markers         []contract.PublicationMarker
+	continuity      map[contract.ID]contract.ID
 	order           []format.PublicationCoordinateOrder
 	packed          [][]contract.SupportRecord
 	emitted         []format.Ref
@@ -77,6 +78,10 @@ func (s *StateSession) admitPublicationConstruction(ctx context.Context, rows []
 	in := &publicationConstruction{head: s.head.Core, token: s.token, root: root,
 		rewrite: rewrite, rows: rows, order: order,
 		facts: make([]contract.SupportRecordDigest, len(rows))}
+	if err := bindPublicationContinuityImage(s.selectedImage(), &selected); err != nil {
+		return nil, err
+	}
+	in.continuity = selected.continuity
 	var mandatory administrativeMandatorySupport
 	mandatory.bindPublicationRelation(selected)
 	groups := make([]format.RequiredSupportGroup, 0, len(rows))
@@ -110,7 +115,7 @@ func (s *StateSession) admitPublicationConstruction(ctx context.Context, rows []
 func (in *publicationConstruction) pageCount() int { return len(in.packed) }
 
 func (in *publicationConstruction) relation() selectedPublication {
-	selected := selectedPublication{coordinates: make(map[contract.ID]contract.PublicationCoordinate, len(in.coordinates)), markers: make(map[contract.ID]contract.PublicationMarker, len(in.markers))}
+	selected := selectedPublication{continuity: in.continuity, coordinates: make(map[contract.ID]contract.PublicationCoordinate, len(in.coordinates)), markers: make(map[contract.ID]contract.PublicationMarker, len(in.markers))}
 	for _, coordinate := range in.coordinates {
 		selected.coordinates[coordinate.CoordinateID] = coordinate
 	}
@@ -327,7 +332,7 @@ func (in *publicationConstruction) bindProof(ctx context.Context, s, next *State
 	if err != nil {
 		return err
 	}
-	next.publicationProof = &selectedPublicationProof{rootDigest: digest, indexRef: next.root.AdministrativeIndex, rows: rows}
+	next.publicationProof = &selectedPublicationProof{rootDigest: digest, indexRef: next.root.AdministrativeIndex, rows: rows, continuity: checks.selected.continuity, configuration: next.root.OutputConfiguration}
 	return nil
 }
 

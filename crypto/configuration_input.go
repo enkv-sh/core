@@ -16,6 +16,7 @@ import (
 // accepted. Bindings contain ordinary recipients only, including Authority.
 // The caller independently validates the complete source and candidate budget.
 type ConfigurationInputTarget struct {
+	Contracts                                     contract.ProviderContracts
 	DomainID, FileIdentity, FilePredecessorDigest contract.ID
 	Name                                          string
 	AuthorityRecipientID                          contract.ID
@@ -27,6 +28,16 @@ type ConfigurationInputTarget struct {
 type ConfigurationInputOptions struct {
 	Base64           bool
 	MaximumRawLength uint32
+}
+
+// ConfigurationInputTerminal supplies the admitted input terminal. Begin must
+// disable echo before returning. Reads and public writes use the same terminal.
+// The input owner's Close joins reads, clears pending input and restores modes.
+type ConfigurationInputTerminal interface {
+	Begin(context.Context) error
+	ReadContext(context.Context, []byte) (int, error)
+	WritePublic(context.Context, []byte) error
+	FlushInput() error
 }
 
 type ConfigurationInputError struct{ Code contract.CryptoResultCode }
@@ -79,6 +90,9 @@ func sealConfigurationInput(ctx context.Context, target ConfigurationInputTarget
 		return refuse(contract.CryptoInvalidAdmission)
 	}
 	family := target.Bindings[0].Binding.Provider
+	if !target.Contracts.Valid() || target.Contracts.Code != family {
+		return refuse(contract.CryptoInvalidAdmission)
+	}
 	rows := make([]contract.BindingTableRow, len(target.Bindings))
 	refs := make([]contract.RecipientBindingReference, len(rows))
 	for i, row := range target.Bindings {
@@ -97,7 +111,7 @@ func sealConfigurationInput(ctx context.Context, target ConfigurationInputTarget
 	if err != nil {
 		return refuse(contract.CryptoInvalidAdmission)
 	}
-	core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: contract.MaterialCryptoProfile, CompatibilityID: contract.CompatibilityID(), DomainID: target.DomainID, FileIdentity: target.FileIdentity, FilePredecessorDigest: target.FilePredecessorDigest, CryptoSupportID: contract.CryptoSupportID(), DataKeyEpoch: 1, IntendedRecipientBindingSetDigest: bindingSet, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: target.Name}
+	core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: contract.MaterialCryptoProfile, CompatibilityID: contract.CompatibilityID(), DomainID: target.DomainID, FileIdentity: target.FileIdentity, FilePredecessorDigest: target.FilePredecessorDigest, CryptoSupportID: target.Contracts.CryptoSupportID(), DataKeyEpoch: 1, IntendedRecipientBindingSetDigest: bindingSet, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: target.Name}
 	core.InputEncoding = contract.InputEncodingRaw
 	if options.Base64 {
 		core.InputEncoding = contract.InputEncodingBase64
@@ -110,7 +124,7 @@ func sealConfigurationInput(ctx context.Context, target ConfigurationInputTarget
 	if _, err := contract.SealedInputCoreLength(core); err != nil {
 		return refuse(contract.CryptoInvalidAdmission)
 	}
-	runtime, err := New(family, nil)
+	runtime, err := New(target.Contracts, nil)
 	if err != nil {
 		return refuse(contract.CryptoCustodyUnavailable)
 	}
@@ -124,12 +138,18 @@ func sealConfigurationInput(ctx context.Context, target ConfigurationInputTarget
 	}
 	body, code := runtime.sealInputEnvelope(ctx, sessionID)
 	if code != contract.CryptoSuccess {
+		if code == contract.CryptoCancelled && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			code = contract.CryptoExpired
+		}
 		return refuse(code)
 	}
 	return body, nil
 }
 
 func readConfigurationInputValue(ctx context.Context, input io.Reader, options ConfigurationInputOptions) ([]byte, contract.CryptoResultCode) {
+	if terminal, ok := input.(ConfigurationInputTerminal); ok {
+		return readConfigurationTerminalValue(ctx, terminal, options)
+	}
 	limit := int(options.MaximumRawLength)
 	if !options.Base64 {
 		return readInputBytes(ctx, input, limit)

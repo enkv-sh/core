@@ -17,9 +17,12 @@ import (
 	"testing"
 	"time"
 
+	configuration "enkv.sh/compositions/configuration"
 	"enkv.sh/core/contract"
 	catalog "enkv.sh/core/internal/testcatalog"
 	records "enkv.sh/core/internal/testrecords"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"enkv.sh/crypto/testsupport/installedarchive"
 )
 
@@ -52,17 +55,24 @@ func configurationRecoveryTestAssemblyFor(t *testing.T, suite, provider string) 
 	}
 	bootstrap := filepath.Join(directory, "bootstrap.json")
 	replacements := map[string]string{}
-	for _, owner := range []string{"catalog", "records"} {
-		entries, err := os.ReadDir(filepath.Join(root, "tests/shared", owner))
+	for _, group := range []struct{ source, target string }{
+		{"tests/shared/catalog", "testcatalog"}, {"tests/shared/records", "testrecords"}, {qualificationRecordsSource, "testrecords"},
+	} {
+		directory, err := sourcePath(root, group.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(directory)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
 			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") {
-				replacements[filepath.Join(root, "core/internal/test"+owner, entry.Name())] = filepath.Join(root, "tests/shared", owner, entry.Name())
+				replacements[filepath.Join(root, "core/internal", group.target, entry.Name())] = filepath.Join(directory, entry.Name())
 			}
 		}
 	}
+
 	if err := records.WriteJSON(bootstrap, struct{ Replace map[string]string }{replacements}, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -553,10 +563,15 @@ func runLiveWriterOrdinaryHandoff(t *testing.T, liveParent, coordinator bool, co
 			t.Error("private oracle survived cleanup")
 		}
 	})
-	location := contract.StoreLocation{Provider: contract.GCP, Region: "australia-southeast1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "fixture"}
+	family, region, owner := contract.GCP, "australia-southeast1", ""
 	if provider == "aws" {
-		location.Provider, location.Region, location.ExpectedOwner = contract.AWS, "us-east-1", "123456789012"
+		family, region, owner = contract.AWS, "us-east-1", "123456789012"
 	}
+	location, valid := configuration.CanonicalStoreLocation(family, region, "fixture-bucket", "fixture", owner)
+	if !valid {
+		t.Fatal("selected recovery Store location is invalid")
+	}
+	location.Contracts, location.Checks = providercell.Contracts(family), qualifiedcell.Checks(family)
 	resources, descriptor := filepath.Join(directory, "resources-parent.json"), filepath.Join(local, "setup.json")
 	resourceInput := filepath.Join(local, "resources-input.json")
 	if err := records.WriteJSON(resourceInput, installedarchive.RecoveryResourceInput{Location: location, Resources: resources, Setup: descriptor}, 0600); err != nil {

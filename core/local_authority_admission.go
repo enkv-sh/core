@@ -141,7 +141,7 @@ func admitQualifiedPublicNormalWithBasis(ctx context.Context, domain contract.ID
 		return OpenContext{}, refused(AdmissionInvalid)
 	}
 	control := qualified.control
-	a := openAdmission{domain: domain, trust: control.NormalSigning.Binding.Trust, interpretation: contract.InterpretationID(), recipient: control.AuthorityRecipientID, composition: composition, controlIncarnation: control.NormalSigning.Binding.ControlIncarnationID, store: descriptor, epoch: control.NormalSigning.Binding.Epoch, publicKey: bytes.Clone(control.NormalSigning.SPKI), expires: time.Now().Add(5 * time.Minute), outputInterpreter: interpret}
+	a := openAdmission{domain: domain, trust: control.NormalSigning.Binding.Trust, interpretation: descriptor.Contracts.InterpretationID(), recipient: control.AuthorityRecipientID, composition: composition, controlIncarnation: control.NormalSigning.Binding.ControlIncarnationID, store: descriptor, epoch: control.NormalSigning.Binding.Epoch, publicKey: bytes.Clone(control.NormalSigning.SPKI), expires: time.Now().Add(5 * time.Minute), outputInterpreter: interpret}
 	if deadline, ok := ctx.Deadline(); ok && deadline.Before(a.expires) {
 		a.expires = deadline
 	}

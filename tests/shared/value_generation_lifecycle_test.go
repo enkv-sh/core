@@ -408,7 +408,8 @@ func preparePrivateGeneratedRecord(t testing.TB, env fixtureEnvironment, s *Stat
 		t.Fatal("record private candidate", code)
 	}
 	if candidate, res := s.ClaimGeneratedPreparation(ctx, p.reservation.candidate, env.Trust); candidate == nil || res.Outcome != ObservedCurrent {
-		t.Fatal("record claim", res)
+		t.Fatal("record claim", res, "deadline_valid", p.operation != nil && validPrivateDeadline(p.operation.deadline),
+			"admission_valid", s.admission.valid(s.store), "claimed", p.claimed)
 	}
 	return p
 }
@@ -1277,7 +1278,11 @@ func TestSuccessionLateSelectedSliceReadKeepsStoreResult(t *testing.T) {
 				if actual == key {
 					selectedReads++
 					if selectedReads >= tc.faultAt {
-						return tc.read
+						fault := tc.read
+						if fault.Status == contract.ReadOK {
+							fault.Token = read.Token
+						}
+						return fault
 					}
 				}
 				return read
@@ -1349,7 +1354,11 @@ func TestSuccessionSelectedReceiptReadKeepsStoreResult(t *testing.T) {
 							cancel()
 							return read
 						}
-						return tc.read
+						fault := tc.read
+						if fault.Status == contract.ReadOK {
+							fault.Token = read.Token
+						}
+						return fault
 					}
 				}
 				return read

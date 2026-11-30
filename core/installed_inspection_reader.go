@@ -146,7 +146,11 @@ func (r *InstalledInspectionReader) Inspect(ctx context.Context, request DomainI
 	if failed.Outcome != 0 {
 		return fail(failed)
 	}
-	work, err := projectInspectionWork(selected.image.root, selected.image.adminIndex, facts.coordinates)
+	origins, err := publicationContinuityConfiguration(output.Configuration, facts)
+	if err != nil {
+		return fail(readerSelectionFailure(failure(IntegrityFailure, InvalidRelation)))
+	}
+	work, err := projectInspectionWork(selected.image.root, selected.image.adminIndex, facts.coordinates, origins)
 	if err != nil {
 		return fail(readerSelectionFailure(failure(IntegrityFailure, InvalidRelation)))
 	}

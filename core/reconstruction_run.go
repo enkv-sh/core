@@ -13,7 +13,7 @@ type reconstructionReaderFactory func(context.Context, contract.StoreConfigurati
 
 type reconstructionInputs struct {
 	candidate        candidateReadSource
-	normal, recovery candidateSigningQualifier
+	normal, recovery ReconstructionSigningAnchor
 	construct        reconstructionReaderFactory
 	verifier         reconstructionVerifierFactory
 	expectedDomain   contract.ID

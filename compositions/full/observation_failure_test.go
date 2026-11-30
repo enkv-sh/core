@@ -81,7 +81,7 @@ func TestConfigurationMutationPreservesActualObservationFailure(t *testing.T) {
 					trust = &configurationObservationTrust{id: i.ExpectedControl.NormalSigning.Binding.Trust, family: i.ExpectedControl.Provider}
 					i.Store, i.Trust = store, trust
 					if i.ConfigurationValidator == nil {
-						i.ConfigurationValidator = core.NewPublicConfigurationValidator(nil)
+						i.ConfigurationValidator = core.NewPublicConfigurationValidator(publicProviderSelection, nil)
 					}
 					i.CloseInstalled = func() { closes++ }
 					i.AdmitCustody = func(context.Context, contract.CryptoCompareRequest, contract.ControlCore, []contract.RecipientRecord, []contract.MembershipRow, contract.DescriptorVector, *contract.GeneratedSupportTransition, contract.ID, contract.MutationReceiptWindows, uint8, time.Time) (*core.InstalledApplyCustody, error) {

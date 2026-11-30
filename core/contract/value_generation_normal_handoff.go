@@ -57,8 +57,11 @@ type GeneratedSupportReaders struct {
 // its support record. Only an authenticated predecessor fragment may have an
 // absent Body; its exact digest and length remain present in Facts.
 type GeneratedSupportRows struct {
-	Records []SupportRecord
-	Facts   []SupportRecordDigest
+	// OutputConfiguration identifies a prospective output image for exact packing.
+	// Zero denotes the predecessor image. It is not an authority grant.
+	OutputConfiguration OutputConfigurationDescriptor
+	Records             []SupportRecord
+	Facts               []SupportRecordDigest
 }
 
 func GeneratedResultContractID(row GeneratorImplementation, action, completion uint8, maxValue, maxFacts uint32, inputEncoding uint8) (ID, error) {
@@ -106,7 +109,7 @@ func (v *GeneratedSupportTransition) Inspect() error {
 		return ErrRecord
 	}
 	if v.Output != nil {
-		if v.Output.Before.DomainID != v.DomainID || v.Output.Inspect(GeneratedSupportRows{v.Records, v.RecordFacts}) != nil {
+		if v.Output.Before.DomainID != v.DomainID || v.Output.Inspect(GeneratedSupportRows{Records: v.Records, Facts: v.RecordFacts}) != nil {
 			return ErrRecord
 		}
 	}

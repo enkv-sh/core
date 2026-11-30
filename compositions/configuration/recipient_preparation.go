@@ -102,7 +102,7 @@ func PrepareRecipientEdit(ctx context.Context, pair *Pair, model *Model, referen
 	} else {
 		selector = selected.Selector
 	}
-	if material.Encryption.Provider != model.Provider || material.Encryption.KeySelector != selector || !contract.PublicKeySelectorValid(model.Provider, selector, false) {
+	if material.Encryption.Provider != model.Provider || material.Encryption.KeySelector != selector || !contract.PublicKeySelectorShapeValid(selector) {
 		return nil, ErrEdit
 	}
 	if _, err := contract.KMSBindingLength(material.Encryption); err != nil {

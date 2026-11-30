@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"errors"
 	"fmt"
 	"reflect"
@@ -484,12 +486,18 @@ func (s *installedAdministrativeStoreHook) CompareAndSwap(ctx context.Context, k
 }
 
 type installedAdministrativeSignHook struct {
-	contract.Trust
+	contract.ScopedTrust
 	afterSign func()
 }
 
 func (t *installedAdministrativeSignHook) Sign(ctx context.Context, request contract.SignRequest) contract.SignResult {
-	result := t.Trust.Sign(ctx, request)
+	result := t.ScopedTrust.Sign(ctx, request)
+	t.afterSign()
+	return result
+}
+
+func (t *installedAdministrativeSignHook) SignScoped(ctx context.Context, request contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	result := t.ScopedTrust.SignScoped(ctx, request, binding, scope)
 	t.afterSign()
 	return result
 }
@@ -543,7 +551,7 @@ func TestInstalledAdministrativeApplyChecksExactPlanAuthorityAndCASFacts(t *test
 			}
 			var actingTrust contract.Trust = signer
 			if scenario == "source changes during sign" {
-				actingTrust = &installedAdministrativeSignHook{Trust: signer, afterSign: func() { changed = true }}
+				actingTrust = &installedAdministrativeSignHook{ScopedTrust: signer, afterSign: func() { changed = true }}
 			}
 			authority, err := NewInstalledAdministrativeAuthority(AdministrativeAuthorityInstallation{ExpectedDomain: s.admission.domain, ExpectedStore: s.admission.store, PublicBasis: s.admission.publicBasis(), CompositionID: generatedVectorID(204), SourcePins: installedAdministrativeTestPins(), Store: store, Trust: actingTrust, CheckSource: func(context.Context) error {
 				if changed {
@@ -621,7 +629,7 @@ func TestInstalledAdministrativeDescriptorPreviewAndQueryFixedVectors(t *testing
 	// It used no Go codec and recorded the 149-byte descriptor, prior 623-byte
 	// preview and closed query frame lengths. See tests/shared/testdata/README.md
 	// for the retained provenance limit.
-	store := contract.Descriptor{Family: contract.GCP, Identity: generatedVectorID(2), Coordinate: generatedVectorID(3), NonBody: generatedVectorID(4), Prefix: "fixture", HeadKey: "fixture/HEAD"}
+	store := contract.Descriptor{Checks: qualifiedcell.Checks(contract.GCP), Contracts: providercell.Contracts(contract.GCP), Family: contract.GCP, Identity: generatedVectorID(2), Coordinate: generatedVectorID(3), NonBody: generatedVectorID(4), Prefix: "fixture", HeadKey: "fixture/HEAD"}
 	storeWant := administrativeFixedID(t, "0be5588c8187b5e74fa7ea1af920d3d48c224c805ad2d92ba5360331fee1d6f8")
 	if got := administrativeStoreDescriptorDigest(store); got != storeWant {
 		t.Fatal("full descriptor vector changed", got)

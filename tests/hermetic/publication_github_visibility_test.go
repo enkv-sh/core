@@ -114,7 +114,7 @@ func TestPublicationGitHubVisibilityChangeUsesValueAndListChangeUsesPolicy(t *te
 			}
 
 			previewCtx, cancelPreview := context.WithTimeout(t.Context(), 30*time.Second)
-			validator := NewPublicConfigurationValidator(f.session.admission.outputInterpreter)
+			validator := NewPublicConfigurationValidator(testPublicProviderSelection, f.session.admission.outputInterpreter)
 			authority := f.session.root.CurrentAccess.Core.AuthorityRecipientID
 			actual, failed := projectSelectedPublicConfiguration(previewCtx, f.session.selectedImage(), f.session.selectedObjectReader(), f.store.StoreConfiguration(), authority, validator)
 			if failed.Outcome != 0 || !actual.Valid || !actual.Complete {

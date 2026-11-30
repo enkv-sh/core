@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"errors"
 	"io"
 	"net/http"
@@ -26,7 +27,7 @@ func TestPlanningUsesOnlyCurrentAuthorityDecryptRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	binding := control.AuthorityKMSBinding
-	key, ok := contract.ParseAWSKeySelector(binding.KeySelector, false)
+	key, ok := awskeyselector.Parse(binding.KeySelector, false)
 	if !ok {
 		t.Fatal("fixture Authority selector refused")
 	}

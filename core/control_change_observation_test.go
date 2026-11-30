@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"enkv.sh/core/testsupport/providercell"
 	"reflect"
 	"slices"
 	"testing"
@@ -27,7 +28,7 @@ func controlSuccessionFixture(t testing.TB) (*StateSession, *AdmittedSuccession,
 	c := generatedContinuationContext(t, s, 130, 131)
 	c.OperationClass = contract.CryptoAccessReplacementClass
 	request := contract.SuccessionRequestCore{SuccessionRequestFields: contract.SuccessionRequestFields{Schema: contract.CanonicalSchema, OperationKind: contract.SuccessionReplaceAuthority, ApprovalRole: contract.NormalSigningRole, ChangeMask: contract.SuccessionChangeAuthorityKEK, MaterialSourceRole: contract.SuccessionMaterialAuthority,
-		DomainID: s.admission.domain, StoreID: s.admission.store.Identity, CoordinateID: s.admission.store.Coordinate, NonBodyID: s.admission.store.NonBody, TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AdmissionID: c.AdmissionID, OperationID: plan.operation, PredecessorHeadRevisionID: s.head.Core.Revision, PredecessorFullHEADDigest: contract.Hash(s.body), BeforeAccessRoot: s.root.CurrentAccess.AccessRoot},
+		DomainID: s.admission.domain, StoreID: s.admission.store.Identity, CoordinateID: s.admission.store.Coordinate, NonBodyID: s.admission.store.NonBody, TrustInterpretationID: providercell.Contracts(contract.GCP).TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(), AdmissionID: c.AdmissionID, OperationID: plan.operation, PredecessorHeadRevisionID: s.head.Core.Revision, PredecessorFullHEADDigest: contract.Hash(s.body), BeforeAccessRoot: s.root.CurrentAccess.AccessRoot},
 		Token: s.token, BeforeControl: before, ProposedAfterControl: after, ReplacementPlan: successionRolePlan(before, after, contract.SuccessionReplaceAuthority, contract.SuccessionChangeAuthorityKEK), IdentityPlan: identityPlan(&Comparison{session: s}, plan)}
 	descriptor, err := contract.SuccessionRequestDescriptor(request)
 	if err != nil {

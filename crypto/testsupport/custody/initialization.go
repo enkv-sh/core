@@ -15,6 +15,13 @@ type InitializationCustody struct {
 	owner *privatecrypto.InitializationCustody
 }
 
+func (c *InitializationCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.owner == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.owner.QualificationProfile()
+}
+
 func (c *InitializationCustody) InstanceID() contract.ID {
 	if c == nil || c.owner == nil {
 		return contract.ID{}

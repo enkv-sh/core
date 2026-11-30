@@ -11,7 +11,7 @@ func TestSuccessorPendingRecoverySurvivesDisposal(t *testing.T) {
 	for _, encoding := range []Format{JSON, YAML} {
 		t.Run(map[Format]string{JSON: "json", YAML: "yaml"}[encoding], func(t *testing.T) {
 			source, _, request, material := successorFileFixture(t, encoding)
-			path := filepath.Join(t.TempDir(), "successor")
+			path := canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "successor"))
 			output, err := PrepareSuccessorOutput(t.Context(), source, path, request)
 			if err != nil {
 				t.Fatal(err)

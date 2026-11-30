@@ -60,7 +60,7 @@ func TestGenesisRequestIdentityBindsOriginalCaptureAndFiniteExpiry(t *testing.T)
 func TestGenesisIdentityPlanAllowsOnlyNamedReceiptHoles(t *testing.T) {
 	id := func(s string) ID { return Hash([]byte(s)) }
 	probe := initKeysFixture(t).Probes[0]
-	v := GenesisIdentityPlanCore{DomainID: id("domain"), DescriptorDigest: id("descriptor"),
+	v := GenesisIdentityPlanCore{OutputConfigurationSchema: OutputConfigurationSchema, DomainID: id("domain"), DescriptorDigest: id("descriptor"),
 		IdentityPlan: IdentityPlan{Operation: id("init"), Transition: id("transition"), Snapshot: id("snapshot"), Revision: id("revision"), Rows: []IdentityRow{},
 			Pages: []IdentityPage{{Kind: RecipientKind, Object: id("recipients")}, {Kind: RequiredSupportKind, Object: id("receipt and output")}, {Kind: RequiredSupportKind, Index: 1, Object: id("receipt index")}, {Kind: AdministrativeIndexKind, Object: id("admin")}}}, Probes: []InitProbePlanRow{probe}}
 	body, err := EncodeGenesisIdentityPlanCore(v)

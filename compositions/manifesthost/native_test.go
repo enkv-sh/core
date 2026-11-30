@@ -48,7 +48,8 @@ func buildNativeFixture(t *testing.T, measured, blocked bool, profile string) na
 	modules := []string{"enkv.sh/sdk/manifest-generator", "enkv.sh/sdk/protocols/manifest-generator", "enkv.sh/sdk/artifact"}
 	mod := "module " + mainModule + "\n\ngo 1.27.0\n\nrequire (\n"
 	for _, path := range modules {
-		mod += path + " v0.1.1\n"
+		version := "v0.1.3"
+		mod += path + " " + version + "\n"
 	}
 	mod += ")\n"
 	for i, path := range modules {
@@ -121,7 +122,7 @@ func buildNativeFixture(t *testing.T, measured, blocked bool, profile string) na
 		}
 	}
 	const artifactModule = "enkv.sh/sdk/artifact"
-	resolved = append(resolved, artifact.Dependency{Path: artifactModule, Version: "v0.1.1", Replacement: &artifact.Replacement{Path: filepath.Join(docs, "sdk/artifact"), SourceDigest: sha256.Sum256([]byte("manifesthost trusted fixture owner: " + artifactModule))}})
+	resolved = append(resolved, artifact.Dependency{Path: artifactModule, Version: "v0.1.3", Replacement: &artifact.Replacement{Path: filepath.Join(docs, "sdk/artifact"), SourceDigest: sha256.Sum256([]byte("manifesthost trusted fixture owner: " + artifactModule))}})
 	slices.SortFunc(resolved, func(a, b artifact.Dependency) int { return strings.Compare(a.Path, b.Path) })
 	identity, err := artifact.ExecutableIdentity(ctx, f.path)
 	if err != nil {
@@ -361,7 +362,7 @@ const format = %s
 var descriptor = %s
 func write(path string, body []byte) { if os.WriteFile(path, body, 0600) != nil { os.Exit(81) } }
 func emit(correlation manifest.ID,code byte,length uint64,body []byte,condition string) {
- status:=append([]byte("ENKV/MANIFEST/v2\x00"),correlation[:]...);status=append(status,code);status=binary.BigEndian.AppendUint64(status,length)
+ status:=append([]byte("ENKV/MANIFEST/v4\x00"),correlation[:]...);status=append(status,code);status=binary.BigEndian.AppendUint64(status,length)
  if condition=="short-status"{status=status[:len(status)-1]}
  if condition=="extra-status"{status=append(status,0)}
  if condition=="unknown-status"{status[49]=7}
@@ -416,8 +417,8 @@ func main(){
   counts["entry_capacity"]=uint64(cap(p.Entries));counts["resolved_capacity"]=uint64(cap(p.ResolvedEntries));counts["artifact_capacity"]=uint64(cap(result))
   backing:=uint64(unsafe.Sizeof(*p))+uint64(cap(p.Entries))*104+uint64(cap(p.ResolvedEntries))*48+uint64(cap(p.ExcludedEntries))*64
   backing+=uint64(len(p.Schema)+len(p.FormatContractID)+len(p.ConfigContractID)+cap(p.Settings));if p.ServiceFilter!=nil{backing+=16+uint64(len(*p.ServiceFilter))}
-  for _,e:=range p.Entries{counts["raw_capacity"]+=uint64(cap(e.PlainValue));counts["destination_capacity"]+=uint64(cap(e.Destinations));backing+=uint64(len(e.Name)+cap(e.PlainValue))+uint64(cap(e.Destinations))*248
-   for _,d:=range e.Destinations{if uint64(cap(d.PolicyData))>counts["max_policy_capacity"]{counts["max_policy_capacity"]=uint64(cap(d.PolicyData))};backing+=uint64(len(d.DestinationID)+len(d.ServiceContractID)+len(d.ConsumerLocator)+len(d.TargetContractID)+len(d.CanonicalTarget)+cap(d.TargetData)+len(d.PolicyContractID)+cap(d.PolicyData))}
+  for _,e:=range p.Entries{counts["raw_capacity"]+=uint64(cap(e.PlainValue));counts["destination_capacity"]+=uint64(cap(e.Destinations));backing+=uint64(len(e.Name)+cap(e.PlainValue))+uint64(cap(e.Destinations))*272
+   for _,d:=range e.Destinations{if uint64(cap(d.PolicyData))>counts["max_policy_capacity"]{counts["max_policy_capacity"]=uint64(cap(d.PolicyData))};backing+=uint64(len(d.DestinationID)+len(d.ServiceContractID)+len(d.ConsumerLocator)+len(d.TargetContractID)+len(d.CanonicalTarget)+cap(d.TargetData)+cap(d.ConsumerParameters)+len(d.PolicyContractID)+cap(d.PolicyData))}
   }
   counts["projection_backing"]=backing
  }

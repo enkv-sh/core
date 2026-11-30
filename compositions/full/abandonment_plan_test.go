@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"errors"
 	"golang.org/x/sys/unix"
 	"io"
@@ -24,7 +26,7 @@ func abandonPlanVector() (core.PublicAdministrativeResult, contract.Descriptor, 
 		}
 		return out
 	}
-	store := contract.Descriptor{Family: contract.AWS, Identity: id(5), Coordinate: id(6), NonBody: id(7), Prefix: "fixture", HeadKey: "fixture/HEAD"}
+	store := contract.Descriptor{Checks: qualifiedcell.Checks(contract.AWS), Contracts: providercell.Contracts(contract.AWS), Family: contract.AWS, Identity: id(5), Coordinate: id(6), NonBody: id(7), Prefix: "fixture", HeadKey: "fixture/HEAD"}
 	pins := core.AdministrativeSourcePins{FileID: id(1), Format: 1, EditableDigest: id(2), GeneratedDigest: id(3), EditableLength: 222, GeneratedLength: 333, HasGenerated: true}
 	preview := core.EndWorkPreview{Identity: id(9), PredecessorRevision: id(10), TargetGroupID: id(11), EndedGroupIDs: []contract.ID{id(11), id(12)}, TargetOwnerID: id(13), TargetID: id(14), TargetKind: 2, DutyKind: 1, SelectedEvidenceSummary: 1, DependentGroups: contract.GeneratorDescriptor{Digest: id(15), Length: 64, Count: 2}, RemovedSupport: contract.GeneratorDescriptor{Digest: id(16), Length: 123, Count: 1}, PreservedCurrent: contract.DigestLength{Digest: id(17), Length: 200}, BeforeWarningBits: 0, WarningBits: 31, BeforeChildCount: 2, AfterChildCount: 2, BeforeChildBytes: 200, AfterChildBytes: 300}
 	r := core.PublicAdministrativeResult{Operation: core.AdministrativePlan, DomainID: id(4), Result: core.Result{Outcome: core.ObservedCurrent}, StateResult: "success", Plan: &core.AdministrativePlanPayload{Preview: preview}, Query: &core.AdministrativeQueryIdentity{Observation: &core.AdministrativeObservation{DomainID: id(4), Revision: id(10), Snapshot: id(18)}}}

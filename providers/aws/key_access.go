@@ -81,6 +81,14 @@ func (k *KeyAccess) Qualify(ctx context.Context, b contract.KMSBinding) (result 
 	}
 	lookup := publicEncryptionLookup{config: k.config, client: k.client}
 	_, _, result = lookup.resolveEncryptionKey(ctx, b.KeySelector, b.ProtectionClass, b.SPKI)
+	if result.Status == enkvcrypto.KeyOK {
+		facts, err := qualificationFacts(b)
+		if err != nil {
+			result.Status = enkvcrypto.KeyInvalid
+			return
+		}
+		result.Facts = facts
+	}
 	return
 }
 

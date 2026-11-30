@@ -30,7 +30,21 @@ func RefreshPublic(m *Model) error {
 		return nil
 	}
 	p := &public
-	p.Store = contract.PublicStoreSettings{DomainID: present(m.DomainID), Provider: present(m.Provider), ConstructionProfile: present(contract.StoreConstructionProfile), Region: present(m.Store.Region), Bucket: present(m.Store.Bucket), Prefix: present(m.Store.PrefixBeforeHEAD), ExpectedOwner: present(m.Store.ExpectedOwner)}
+	projectedStore := m.Store
+	if current, canonicalErr := CanonicalStoreConfiguration(m.Provider, m.DomainID, m.Store); canonicalErr == nil {
+		if location, valid := DecodeStoreLocation(current); valid {
+			projectedStore = location
+		}
+	}
+	p.Store = contract.PublicStoreSettings{DomainID: present(m.DomainID), Provider: present(m.Provider), ConstructionProfile: present(contract.StoreConstructionProfile), Region: present(projectedStore.Region), Bucket: present(projectedStore.Bucket), Prefix: present(projectedStore.PrefixBeforeHEAD), ExpectedOwner: present(projectedStore.ExpectedOwner), Location: present([]byte(projectedStore.Location)), Owner: present([]byte(projectedStore.Owner))}
+	if fields, valid := storeFields(m.Provider, projectedStore); valid {
+		display, valid := contract.EncodeStoreDisplayFields(fields)
+		if !valid {
+			return ErrSourceInvalid
+		}
+		p.Store.Display = present(display)
+	}
+
 	p.Authority = contract.PublicAuthoritySettings{RecipientID: present(m.Authority.ID), Signing: signing(m.Provider, m.Authority.Signing, contract.NormalSigningRole)}
 	p.Recovery = contract.PublicRecoverySettings{Enabled: present(m.RecoveryEnabled)}
 	if m.RecoveryEnabled {
@@ -202,7 +216,7 @@ func publicOutputTargets(targets []contract.NormalOutputTarget) []contract.Publi
 	out := make([]contract.PublicOutputTarget, 0, len(targets))
 	for _, named := range targets {
 		t := named.Target
-		out = append(out, contract.PublicOutputTarget{EntryName: named.Name, ServiceContractID: present(t.ServiceContractID), TargetContractID: present(t.TargetContractID), CanonicalTarget: present(t.CanonicalTarget), ConsumerLocator: present(t.ConsumerLocator), TargetData: present(t.TargetData), PayloadEncoding: present(t.PayloadEncoding), LocatorRequiresCreation: present(t.LocatorRequiresCreation), Capabilities: present(t.Capabilities), CreateValueBounds: present(t.CreateValueBounds), WriteValueBounds: present(t.WriteValueBounds), ConsumerPolicy: present(t.Policy)})
+		out = append(out, contract.PublicOutputTarget{EntryName: named.Name, ServiceContractID: present(t.ServiceContractID), TargetContractID: present(t.TargetContractID), CanonicalTarget: present(t.CanonicalTarget), ConsumerLocator: present(t.ConsumerLocator), TargetData: present(t.TargetData), PayloadEncoding: present(t.PayloadEncoding), WriteSettings: present(t.WriteSettings), ConsumerParameters: present(t.ConsumerParameters), WriteSemanticsID: present(t.WriteSemanticsID), LocatorRequiresCreation: present(t.LocatorRequiresCreation), Capabilities: present(t.Capabilities), CreateValueBounds: present(t.CreateValueBounds), WriteValueBounds: present(t.WriteValueBounds), ConsumerPolicy: present(t.Policy)})
 	}
 	return out
 }

@@ -141,7 +141,7 @@ func TestCompleteSelectedImageUsesReadOnlySource(t *testing.T) {
 		t.Fatal("complete scan used an unexpected Store operation", store.reads, wantReads)
 	}
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, selected), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("selected lifecycle public anchor", result)
 	}

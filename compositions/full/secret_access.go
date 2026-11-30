@@ -150,7 +150,7 @@ func openConfigurationAccessMutation(ctx context.Context, m *configuration.Model
 	}
 	i.Store, i.Trust, i.CloseInstalled = cell.Store, cell.Trust, runtime.Close
 	if i.ConfigurationValidator == nil {
-		i.ConfigurationValidator = core.NewPublicConfigurationValidator(nil)
+		i.ConfigurationValidator = core.NewPublicConfigurationValidator(publicProviderSelection, nil)
 	}
 	return i, runtime, route, nil
 }

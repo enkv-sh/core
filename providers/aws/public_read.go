@@ -3,6 +3,7 @@ package awsprovider
 import (
 	"context"
 	"enkv.sh/core/contract"
+	"enkv.sh/providers/aws/storeconfig"
 )
 
 // PublicReader owns only keyed GET reach and independent construction facts.
@@ -13,6 +14,11 @@ type PublicReader struct {
 }
 
 func NewPublicReader(c StoreConfig) (*PublicReader, error) {
+	if c.SourceConfiguration != nil {
+		selected := *c.SourceConfiguration
+		c.SourceConfiguration = nil
+		return NewPublicReaderFromConfiguration(c, selected)
+	}
 	descriptor, err := storeDescriptor(c)
 	if err != nil {
 		return nil, err
@@ -45,4 +51,24 @@ func (r *PublicReader) Read(ctx context.Context, key string, limit uint32) contr
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonConstruction}
 	}
 	return r.reader.read(ctx, key, r.configuration.ExpectedOwner, "state_object", limit)
+}
+
+// NewPublicReaderFromConfiguration keeps the exact source helper identity.
+func NewPublicReaderFromConfiguration(c StoreConfig, selected contract.StoreConfiguration) (*PublicReader, error) {
+	c.SourceConfiguration = nil
+	location, _ := storeconfig.Location(c.Region, c.Bucket, c.Prefix, c.ExpectedBucketOwner)
+	if selected.DomainID != c.Domain || !storeconfig.MatchConfiguration(location, selected) {
+		return nil, ErrConstruction
+	}
+	reader, err := NewPublicReader(c)
+	if err != nil {
+		return nil, err
+	}
+	identity, err := contract.StoreConfigurationID(selected)
+	if err != nil {
+		return nil, ErrConstruction
+	}
+	selected.Region, selected.Bucket, selected.PrefixBeforeHEAD, selected.ExpectedOwner = location.Region, location.Bucket, location.PrefixBeforeHEAD, location.ExpectedOwner
+	reader.configuration, reader.descriptor.Identity = selected, identity
+	return reader, nil
 }

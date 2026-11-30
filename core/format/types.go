@@ -92,6 +92,7 @@ type HeadCore struct {
 	Unsupported                                       uint32
 }
 type ConditionalPlan struct {
+	released                   bool
 	Family                     contract.Family
 	Store, Coordinate, NonBody ID
 	Condition                  contract.HeadCondition

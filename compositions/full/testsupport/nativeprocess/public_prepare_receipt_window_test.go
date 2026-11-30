@@ -123,7 +123,7 @@ func nativeFullWindowList(t *testing.T, child workflowChild, order []contract.ID
 func TestPublicNativePrepareFullReceiptWindows(t *testing.T) {
 	signer := testtrust.New(t, contract.AWS, contract.Hash([]byte("fixture/trust")))
 	directory := filepath.Join(nativeRepository(t), "crypto", "testsupport", "installedarchive", "testdata")
-	fixture, indexes := installedarchive.ReadReceiptWindowFixture(t, filepath.Join(directory, "receipt-window-aws.json"), filepath.Join(directory, "receipt-window-aws-index.json"))
+	fixture, indexes := installedarchive.ReadReceiptWindowFixture(t, filepath.Join(directory, "receipt-window-current-aws.json"), filepath.Join(directory, "receipt-window-current-aws-index.json"))
 	archive := fixture.Archive
 	if archive.SignerSelector != signer.KeySelector() || !bytes.Equal(archive.SignerPublicKey, signer.PublicKey()) || archive.Location.Bucket != "fixture-bucket" || archive.Location.Region != "us-east-1" || archive.Location.ExpectedOwner != "123456789012" {
 		t.Fatal("capacity archive changed independently fixed signing resource or Store")

@@ -98,6 +98,9 @@ func (s *StateSession) planSuccession(ctx context.Context, after contract.Contro
 		return q, p, false
 	}
 	before := currentControlOf(s)
+	if !s.admission.store.AcceptsControl(before) || !s.admission.store.AcceptsControl(after) {
+		return q, p, false
+	}
 	var used map[contract.ID]bool
 	var err error
 	if operation == contract.SuccessionReplaceAuthority && mask == contract.SuccessionChangeNormalSigner && approval == contract.RecoverySigningRole {
@@ -110,7 +113,7 @@ func (s *StateSession) planSuccession(ctx context.Context, after contract.Contro
 	}
 	q = contract.SuccessionRequestCore{SuccessionRequestFields: contract.SuccessionRequestFields{Schema: contract.CanonicalSchema, OperationKind: operation, ApprovalRole: approval, ChangeMask: mask, MaterialSourceRole: materialSourceRole,
 		DomainID: s.admission.domain, StoreID: s.admission.store.Identity, CoordinateID: s.admission.store.Coordinate, NonBodyID: s.admission.store.NonBody,
-		TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+		TrustInterpretationID: s.admission.store.Contracts.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: s.admission.store.Contracts.CryptoSupportID(),
 		AdmissionID: admission, PredecessorHeadRevisionID: s.head.Core.Revision, PredecessorFullHEADDigest: contract.Hash(s.body), BeforeAccessRoot: s.root.CurrentAccess.AccessRoot},
 		Token: s.token, BeforeControl: before, ProposedAfterControl: after, ReplacementPlan: successionRolePlan(before, after, operation, mask)}
 	for _, row := range q.ReplacementPlan.Rows {

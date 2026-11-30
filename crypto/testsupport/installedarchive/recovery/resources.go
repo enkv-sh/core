@@ -79,6 +79,28 @@ func ChooseResources(t testing.TB, family contract.Family) (installedarchive.Rec
 	return input, resources, domain
 }
 
+// BindResourceLocation uses only the independently constructed Store and its
+// chosen console input. Signed archive bytes are not an input to this check.
+func BindResourceLocation(t testing.TB, descriptor contract.Descriptor, configuration contract.StoreConfiguration, chosen contract.StoreLocation) contract.StoreLocation {
+	t.Helper()
+	if !descriptor.AcceptsStoreConfiguration(configuration) || chosen.Provider != descriptor.Family || chosen.Location == "" && (chosen.Region == "" || chosen.Bucket == "" || chosen.PrefixBeforeHEAD == "") {
+		t.Fatal("independent resource Store construction refused")
+	}
+	location, ok := descriptor.Checks.DecodeStoreConfiguration(configuration)
+	if !ok || chosen.Location != "" && chosen.Location != location.Location || chosen.Owner != "" && chosen.Owner != location.Owner || chosen.ExpectedOwner != location.ExpectedOwner {
+		t.Fatal("resource constructor changed independently chosen location or owner")
+	}
+	for _, pair := range [][2]string{{chosen.Region, location.Region}, {chosen.Bucket, location.Bucket}, {chosen.PrefixBeforeHEAD, location.PrefixBeforeHEAD}} {
+		if pair[0] != "" && pair[0] != pair[1] {
+			t.Fatal("resource constructor changed independently chosen coordinate")
+		}
+	}
+	if chosen.Contracts != (contract.ProviderContracts{}) && chosen.Contracts != descriptor.Contracts || chosen.Checks.Valid() && !chosen.Checks.Matches(descriptor.Contracts) {
+		t.Fatal("independent resource tuple differs")
+	}
+	return location
+}
+
 func ReadParentJSON(t testing.TB, path string, value any) {
 	t.Helper()
 	body, err := os.ReadFile(path)

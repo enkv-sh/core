@@ -117,8 +117,9 @@ func (a *applyAdmission) qualifyRecipients(ctx context.Context, reply *contract.
 			return contract.CryptoCancelled
 		}
 		binding := a.request.Bindings[applyBindingIndex(a.request.Bindings, id)]
+		profile := a.qualificationProfiles[id]
 		result := route.Qualify(ctx, binding.Binding)
-		expected := contract.PublicKeyQualificationUseCount(binding.Binding.Provider)
+		expected := profile.PublicReadLimit
 		if expected == 0 || !appendKeyUses(reply, binding, contract.KeyUsePublicKeyRead, result.Uses, uint64(expected)) {
 			return contract.CryptoResponseUnknown
 		}
@@ -128,7 +129,7 @@ func (a *applyAdmission) qualifyRecipients(ctx context.Context, reply *contract.
 		if result.Status != KeyOK {
 			return keyResultCode(result.Status)
 		}
-		if result.Uses != (KeyUses{Completed: expected}) {
+		if !qualificationComplete(binding.Binding, profile, result) {
 			return contract.CryptoResponseUnknown
 		}
 	}

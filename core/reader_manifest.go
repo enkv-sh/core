@@ -2,9 +2,7 @@ package core
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"reflect"
 
 	"enkv.sh/core/contract"
 	manifest "enkv.sh/sdk/manifest-generator"
@@ -108,14 +106,6 @@ func (e *ReaderEngine) manifest(ctx context.Context, requestID contract.ID, inpu
 	r.StateResult = contract.ReaderSuccess
 	r.Result = Result{Outcome: ObservedCurrent, ObservedRevision: contract.ID(r.Observation.HEADRevisionID), ObservedSnapshotID: contract.ID(r.Observation.SnapshotID), Evidence: AuthenticatedClosure}
 	return r
-}
-
-func manifestRequestDigest(requestID contract.ID, request contract.ManifestRequest) contract.ID {
-	h := sha256.New()
-	h.Write([]byte("ENKV/consumption-manifest-request/v3\x00"))
-	h.Write(requestID[:])
-	hashPublicSemantic(h, reflect.ValueOf(request))
-	return contract.ID(h.Sum(nil))
 }
 
 // Manifest has one failure; comparison vector precedence does not apply.

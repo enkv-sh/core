@@ -57,7 +57,8 @@ func successionControlPairValid(v ControlCore) bool {
 		}
 	}
 	return v.Recovery == nil || v.Recovery.RoleID != v.AuthorityRecipientID &&
-		v.NormalSigning.Fingerprint != v.Recovery.Signing.Fingerprint && IndependentKMSBindings(v.AuthorityKMSBinding, v.Recovery.KMS)
+		v.NormalSigning.Fingerprint != v.Recovery.Signing.Fingerprint && v.AuthorityKMSBinding.Fingerprint != v.Recovery.KMS.Fingerprint &&
+		v.AuthorityKMSBinding.KeySelector != v.Recovery.KMS.KeySelector
 }
 
 func successionSigningChange(before, after PublicSigningBinding) bool {

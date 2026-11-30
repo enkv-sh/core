@@ -50,10 +50,16 @@ func TestReconstructionRequiresInstalledProfilesBeforeSelectedWork(t *testing.T)
 			if err != nil || selected.root.SecretCount != 0 {
 				t.Fatal("signed plain-only root", err)
 			}
-			if _, valid := candidateSelectionSignature(selected.head, selected.root, contract.NormalSigningRole); !valid {
-				t.Fatal("profile fixture lacks a coherent complete-selection signature")
+			rootBody, rootErr := format.EncodeRoot(selected.root)
+			if rootErr != nil || format.CheckReference(selected.head.Core.Root, rootBody) != nil {
+				t.Fatal("profile fixture root reference", rootErr)
 			}
-			qualifier := &candidateQualifierProbe{}
+			key, valid := publicKey(selected.root.CurrentAccess.Core.NormalSigning.SPKI)
+			request, requestErr := contract.NewLifecycleRequest(selected.head.Subject)
+			if !valid || requestErr != nil || selected.head.AuthKind != format.LifecycleAuth || selected.head.Subject.Request != requestCommitment(selected.head.Core, selected.head.Subject) || !currentSigningProofs(selected.head, currentControlOf(&selected)) || !verify(key, request, selected.head.AuthorizationSignature) {
+				t.Fatal("profile fixture lacks a coherent complete-selection signature", requestErr)
+			}
+			qualifier := candidateQualifier(env)
 			constructs, verifies := 0, 0
 			var reader *constructedReadProbe
 			verifier := &reconstructionVerifyProbe{}

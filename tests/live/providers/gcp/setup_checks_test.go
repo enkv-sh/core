@@ -331,6 +331,7 @@ func TestGCPSetupRefusalAndUnknownDoNotReplay(t *testing.T) {
 		{"service failure", 503, `{"error":{"code":503}}`, nil, contract.WriteUnknown},
 		{"transport failure", 0, "", errors.New("controlled send failure"), contract.WriteUnknown},
 		{"malformed success", 200, `{}`, nil, contract.WriteUnknown},
+		{"zero generation", 200, `{"name":"test-run/HEAD","bucket":"test-bucket","generation":"0","size":"5","crc32c":"` + gcpChecksum([]byte("owned")) + `"}`, nil, contract.WriteUnknown},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -413,7 +414,12 @@ func TestGCPSetupDeleteRefusesChangedOrInvalidGeneration(t *testing.T) {
 	if err := s.delete(context.Background(), s.head, contract.Token{Family: contract.GCP, Value: "27"}); err == nil {
 		t.Fatal("changed generation was deleted")
 	}
-	for _, token := range []contract.Token{{Family: contract.GCP, Value: "0"}, {Family: contract.GCP, Value: "027"}, {Family: contract.AWS, Value: `"etag"`}} {
+	for _, token := range []contract.Token{
+		{Family: contract.GCP, Value: "0"}, {Family: contract.GCP, Value: "027"},
+		{Family: contract.GCP, Value: "-1"}, {Family: contract.GCP, Value: "+27"},
+		{Family: contract.GCP, Value: "not-a-generation"}, {Family: contract.GCP, Value: "9223372036854775808"},
+		{Family: contract.AWS, Value: `"etag"`},
+	} {
 		if err := s.delete(context.Background(), s.head, token); err == nil {
 			t.Fatal("invalid generation admitted")
 		}

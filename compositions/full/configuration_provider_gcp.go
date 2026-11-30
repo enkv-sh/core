@@ -5,6 +5,7 @@ package compositionfull
 import (
 	"context"
 	"encoding/hex"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 
 	"enkv.sh/compositions/configuration"
 	compositiongcp "enkv.sh/compositions/gcp"
@@ -86,29 +87,38 @@ func newGCPGeneratedReader(ctx context.Context, c ReaderConfig, defaults bool) (
 	return compositiongcp.NewGeneratedReader(ctx, installed)
 }
 
-func configurationGCPReaderConfig(m *configuration.Model, basis core.PublicBasis, descriptor contract.Descriptor, route contract.ID) ReaderConfig {
+func configurationGCPReaderConfig(m *configuration.Model, basis core.PublicBasis, descriptor contract.Descriptor, route contract.ID) (ReaderConfig, error) {
+	location, err := configuration.StoreLocationForModel(m)
+	if err != nil {
+		return ReaderConfig{}, err
+	}
+
 	return ReaderConfig{Family: contract.GCP, GCP: &compositiongcp.ReaderConfig{ExpectedDomain: m.DomainID, ExpectedStore: descriptor, PublicBasis: basis,
-		Candidate: gcpprovider.CandidateReadConfig{Region: m.Store.Region, Bucket: m.Store.Bucket, Prefix: m.Store.PrefixBeforeHEAD, CredentialRoute: hex.EncodeToString(route[:])}}}
+		Candidate: gcpprovider.CandidateReadConfig{Region: location.Region, Bucket: location.Bucket, Prefix: location.PrefixBeforeHEAD, CredentialRoute: hex.EncodeToString(route[:])}}}, nil
 }
 
 func configurationGCPApplyConfig(m *configuration.Model, control contract.ControlCore, route contract.ID) (Config, error) {
-	signing, ok := contract.ParseGCPKeySelector(control.NormalSigning.KeySelector, true)
+	signing, ok := gcpkeyselector.Parse(control.NormalSigning.KeySelector, true)
 	if !ok {
 		return Config{}, ErrCell
 	}
-	kek, ok := contract.ParseGCPKeySelector(control.AuthorityKMSBinding.KeySelector, false)
+	kek, ok := gcpkeyselector.Parse(control.AuthorityKMSBinding.KeySelector, false)
 	if !ok {
 		return Config{}, ErrCell
 	}
 	text := hex.EncodeToString(route[:])
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{Family: contract.GCP, GCP: &compositiongcp.Config{StoreClass: gcpprovider.StoreClass, TrustClass: gcpprovider.TrustClass, VerifierClass: gcpprovider.VerifierClass,
-		Store:     gcpprovider.StoreConfig{Domain: m.DomainID, Region: m.Store.Region, Endpoint: gcpprovider.StorageEndpoint(m.Store.Region), Bucket: m.Store.Bucket, Prefix: m.Store.PrefixBeforeHEAD, CredentialRoute: text},
+		Store:     gcpprovider.StoreConfig{SourceConfiguration: &selectedStore, Domain: m.DomainID, Region: selectedStore.Region, Endpoint: gcpprovider.StorageEndpoint(selectedStore.Region), Bucket: selectedStore.Bucket, Prefix: selectedStore.PrefixBeforeHEAD, CredentialRoute: text},
 		Trust:     gcpprovider.TrustConfig{Role: contract.NormalSigningRole, Region: signing.Region, Endpoint: gcpprovider.KMSEndpoint(signing.Region), CredentialRoute: text, KeyVersion: control.NormalSigning.KeySelector, Algorithm: gcpprovider.SigningAlgorithm, Purpose: gcpprovider.SigningPurpose, PublicKey: control.NormalSigning.SPKI},
 		KeyAccess: []gcpprovider.KeyAccessConfig{{Project: kek.Project, Region: kek.Region, Endpoint: gcpprovider.KMSEndpoint(kek.Region), CredentialRoute: route}}}}, nil
 }
 
 func configurationGCPApplyQualifier(ctx context.Context, config Config, binding contract.KMSBinding, route contract.ID) (enkvcrypto.PublicKeyQualifier, error) {
-	key, ok := contract.ParseGCPKeySelector(binding.KeySelector, false)
+	key, ok := gcpkeyselector.Parse(binding.KeySelector, false)
 	if !ok {
 		return nil, ErrCell
 	}
@@ -117,7 +127,7 @@ func configurationGCPApplyQualifier(ctx context.Context, config Config, binding 
 }
 
 func configurationGCPPlanningConfig(reader ReaderConfig, binding contract.KMSBinding, route contract.ID) (PlanningConfig, error) {
-	key, ok := contract.ParseGCPKeySelector(binding.KeySelector, false)
+	key, ok := gcpkeyselector.Parse(binding.KeySelector, false)
 	if !ok {
 		return PlanningConfig{}, ErrCell
 	}
@@ -128,7 +138,7 @@ func prepareGCPReconstructionConfig(r PrepareRecoveryRequest, domain contract.ID
 	c := &compositiongcp.ReconstructionConfig{Candidate: gcpprovider.CandidateReadConfig{Region: r.Region, Bucket: r.Bucket, Prefix: *r.Prefix, CredentialRoute: hex.EncodeToString(route[:])}, KeyAccess: compositiongcp.ReconstructionKeyAccessConfig{CredentialRoute: route}, ExpectedDomain: domain, ExpectedKEK: kek}
 	for i, key := range []*string{r.NormalSigningKey, r.RecoverySigningKey} {
 		if key != nil {
-			parsed, _ := contract.ParseGCPKeySelector(*key, true)
+			parsed, _ := gcpkeyselector.Parse(*key, true)
 			anchor := &gcpprovider.PublicSigningAnchorConfig{Role: contract.NormalSigningRole, Region: parsed.Region, KeyVersion: *key, CredentialRoute: hex.EncodeToString(route[:])}
 			if i == 0 {
 				c.Normal = anchor

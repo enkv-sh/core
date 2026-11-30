@@ -151,15 +151,18 @@ func (v GeneratorAuthoritySubject) validate() error {
 	// The optional grant digest changes the signed core only. The conditional
 	// request still contains the same token and one fixed-size core hash.
 	coreLength := v.HeadCoreLength
-	if grantedFinal && (coreLength == v.ConditionalLength+266+32 || coreLength == v.ConditionalLength+265+32) {
-		coreLength -= 32
+	// The standalone subject has no format tag. Its enclosing signed HEAD
+	// recomputes the exact plan bytes under its own revision.
+	validLengths := func(length uint32) bool {
+		if length < SuccessorHeadCoreMinLength || length > SuccessorHeadCoreMaxLength {
+			return false
+		}
+		delta := length - v.ConditionalLength
+		return delta == 273 || delta == 266 || delta == 265
 	}
-	if coreLength < SuccessorHeadCoreMinLength || coreLength > SuccessorHeadCoreMaxLength ||
-		v.ConditionalLength != coreLength-266 && v.ConditionalLength != coreLength-265 {
+	if !validLengths(coreLength) && !(grantedFinal && coreLength >= 32 && validLengths(coreLength-32)) {
 		return ErrRecord
 	}
-	// The subject has no provider tag. Its owning HEAD codec verifies which
-	// of the two admitted conditional-plan lengths matches the exact body.
 	return nil
 }
 

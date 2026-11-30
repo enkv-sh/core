@@ -15,7 +15,7 @@ import (
 
 func suppliedSecret(t testing.TB, env fixtureEnvironment, name, seal string, choice uint8, selected ...contract.ID) ApplyEntryInput {
 	t.Helper()
-	core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, seal), DataKeyID: fixtureID(env.Domain, seal+" key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: name}
+	core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: env.Store.Descriptor().Contracts.CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, seal), DataKeyID: fixtureID(env.Domain, seal+" key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: name}
 	recipients := []contract.ID{fixtureID(env.Domain, "recipient")}
 	if len(selected) != 0 {
 		recipients = slices.Clone(selected)

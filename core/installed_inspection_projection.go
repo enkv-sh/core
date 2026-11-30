@@ -201,7 +201,7 @@ func projectInspectionMetadata(ctx context.Context, selected *publicSelection) (
 	return entries, rows, nil
 }
 
-func projectInspectionWork(root format.Root, index format.AdministrativeIndex, coordinates map[contract.ID]contract.PublicationCoordinate) (InspectionWork, error) {
+func projectInspectionWork(root format.Root, index format.AdministrativeIndex, coordinates map[contract.ID]contract.PublicationCoordinate, continuity map[contract.ID]contract.ID) (InspectionWork, error) {
 	if !index.Valid() || index.Domain != root.Domain {
 		return InspectionWork{}, contract.ErrRecord
 	}
@@ -209,7 +209,7 @@ func projectInspectionWork(root format.Root, index format.AdministrativeIndex, c
 	for i, group := range index.Groups {
 		group = group.Own()
 		out.Groups[i] = group
-		out.GroupSelections[i] = InspectionGroupSelection{Selectable: administrativeTargetSelectable(root, index, group, coordinates)}
+		out.GroupSelections[i] = InspectionGroupSelection{Selectable: administrativeTargetSelectable(root, index, group, coordinates, continuity)}
 		parent := administrativeRequiredParentTarget(root, index, group)
 		if !parent.IsZero() {
 			for _, related := range group.RelatedGroupIndexes {

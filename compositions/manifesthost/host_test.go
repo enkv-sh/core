@@ -12,7 +12,7 @@ import (
 )
 
 func statusLiteral(code byte, length uint64) []byte {
-	b := append(append([]byte("ENKV/MANIFEST/v2\x00"), bytes.Repeat([]byte{8}, 32)...), code)
+	b := append(append([]byte("ENKV/MANIFEST/v4\x00"), bytes.Repeat([]byte{8}, 32)...), code)
 	return binary.BigEndian.AppendUint64(b, length)
 }
 

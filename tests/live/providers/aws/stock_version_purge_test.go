@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"enkv.sh/core/contract"
+	awsprovider "enkv.sh/providers/aws"
 	"enkv.sh/telemetry"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -31,7 +32,7 @@ func stockS3PurgeVersions(ctx context.Context, setup *awsSetup, prefix string, f
 			}
 			markers = append(markers, item)
 		} else {
-			if item.length == 0 || item.length > publicObjectKeyLimit(prefix, item.key) || item.token.Family != contract.AWS || !item.token.Valid() {
+			if item.length == 0 || item.length > publicObjectKeyLimit(prefix, item.key) || !awsprovider.Checks().AcceptsToken(contract.AWS, item.token) {
 				return false, errInventory
 			}
 			if item.key == setup.head && item.latest {

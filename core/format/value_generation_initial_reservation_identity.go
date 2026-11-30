@@ -206,7 +206,7 @@ func (p GeneratorInitialReservationPlan) supportMatches(request ID) (int, error)
 	configurationIDs := make(map[ID]bool)
 	configurationLengths := make(map[ID]uint32, p.Snapshot.OutputConfiguration.SliceCount)
 	for i := uint16(0); i < p.Snapshot.OutputConfiguration.SliceCount; i++ {
-		id, err := contract.OutputConfigurationSliceID(p.Request.DomainID, p.Snapshot.OutputConfiguration.ConfigurationDigest, i)
+		id, err := contract.OutputConfigurationSliceIDForSchema(p.Snapshot.OutputConfiguration.Schema, p.Request.DomainID, p.Snapshot.OutputConfiguration.ConfigurationDigest, i)
 		if err != nil {
 			return 0, ErrFormat
 		}

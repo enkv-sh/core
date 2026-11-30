@@ -10,7 +10,7 @@ import (
 // This path constructs only a public lookup client. In particular it does not
 // construct initialization resources, a Store or private KeyAccess.
 func resolveConfigurationRecipientPublicKey(ctx context.Context, model *configuration.Model, selector string) ([]byte, uint8, error) {
-	if model == nil || !contract.PublicKeySelectorValid(model.Provider, selector, false) {
+	if model == nil || !PublicKeySelectorValid(model.Provider, selector, false) {
 		return nil, 0, ErrLocalEdit
 	}
 	transport := configurationProviderTransport()

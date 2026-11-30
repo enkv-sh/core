@@ -3,6 +3,8 @@ package core
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"testing"
 
 	"enkv.sh/core/contract"
@@ -155,7 +157,7 @@ func TestGCSiblingResultCommitmentIndependentLiterals(t *testing.T) {
 
 // full_only: false
 func TestGCRecoveryEvidenceIndependentLiterals(t *testing.T) {
-	store := contract.Descriptor{Family: contract.GCP, Prefix: "fixture", HeadKey: "fixture/HEAD", Identity: contract.ID{2}, Coordinate: contract.ID{3}, NonBody: contract.ID{4}}
+	store := contract.Descriptor{Checks: qualifiedcell.Checks(contract.GCP), Contracts: providercell.Contracts(contract.GCP), Family: contract.GCP, Prefix: "fixture", HeadKey: "fixture/HEAD", Identity: contract.ID{2}, Coordinate: contract.ID{3}, NonBody: contract.ID{4}}
 	plan := contract.GCPlan{DomainID: contract.ID{1}, OperationID: contract.ID{5}}
 	target := contract.GCTarget{
 		Object: contract.StoreObjectIdentity{Namespace: contract.StorePageObject, Kind: contract.RecipientKind, ObjectID: contract.ID{6}},

@@ -157,7 +157,11 @@ func (s *SuccessorOutput) checkOutput(ctx context.Context, pair *Pair, m *Model)
 	if err != nil || h.Core.Domain != m.DomainID {
 		return ErrEdit
 	}
-	store, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: m.Provider, ConstructionProfile: contract.StoreConstructionProfile, DomainID: m.DomainID, Region: m.Store.Region, Bucket: m.Store.Bucket, PrefixBeforeHEAD: m.Store.PrefixBeforeHEAD, ExpectedOwner: m.Store.ExpectedOwner})
+	selectedStore, err := StoreConfigurationForIdentity(m.Provider, m.DomainID, m.Store, h.Core.Store)
+	if err != nil {
+		return err
+	}
+	store, err := contract.StoreConfigurationID(selectedStore)
 	if err != nil || h.Core.Store != store {
 		return ErrEdit
 	}

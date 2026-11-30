@@ -46,7 +46,7 @@ func TestReconstructionReadBasisBindsConstructedStoreBeforeChildren(t *testing.T
 	f := newEnvironmentFixture(t, ctx, run.env, []int{1}, false)
 	storage := requireAdmittedMemoryStore(t, env.Store)
 	probe := candidateProbeForSelected(t, env, f.session)
-	anchor, result := anchorPublicCandidate(ctx, probe, env.Domain, &candidateQualifierProbe{}, nil)
+	anchor, result := anchorPublicCandidate(ctx, probe, env.Domain, candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("public selection anchor", result)
 	}
@@ -137,7 +137,7 @@ func TestReconstructionReadBasisBindsConstructedStoreBeforeChildren(t *testing.T
 	p := makeSource()
 	canceled, cancel := context.WithCancel(ctx)
 	cancelAnchor, result := anchorPublicCandidate(canceled, candidateProbeForSelected(t, env, f.session), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("cancellation fixture needs its own original invocation", result)
 	}
@@ -162,8 +162,8 @@ func TestReconstructionReadBasisAWSOwnerDenialStopsBeforeChildren(t *testing.T) 
 	f := newEnvironmentFixture(t, ctx, run.env, []int{1}, false)
 	storage := requireAdmittedMemoryStore(t, env.Store)
 	probe := candidateProbeForSelected(t, env, f.session)
-	anchor, result := anchorPublicCandidate(ctx, probe, env.Domain, &candidateQualifierProbe{}, nil)
-	if result.Outcome != 0 || probe.guardedOwner != anchor.configuration.ExpectedOwner {
+	anchor, result := anchorPublicCandidate(ctx, probe, env.Domain, candidateQualifier(env), nil)
+	if result.Outcome != 0 || probe.guardedOwner != anchor.configuration.Owner {
 		t.Fatal("initial AWS owner guard was not selected", result)
 	}
 	initialCreates, initialCAS := storage.creates, storage.cas

@@ -147,7 +147,7 @@ func TestGCPlanRejectsUntrustedShape(t *testing.T) {
 		"unknown-reason":        func(p *GCPlan) { p.Candidates[0].Reason = 6 },
 		"noneligible-index":     func(p *GCPlan) { p.Candidates[0].Classification = GCCandidateProtected },
 		"foreign-token-family":  func(p *GCPlan) { p.PredecessorToken = Token{Family: GCP, Value: "1"} },
-		"weak-predecessor":      func(p *GCPlan) { p.PredecessorToken.Value = `W/"t"` },
+		"empty-predecessor":     func(p *GCPlan) { p.PredecessorToken.Value = "" },
 		"oversize-input-cursor": func(p *GCPlan) { p.InputProviderCursor = strings.Repeat("x", 4097) },
 		"oversize-next-cursor":  func(p *GCPlan) { p.NextProviderCursor = strings.Repeat("x", 4097) },
 		"invalid-unicode":       func(p *GCPlan) { p.InputProviderCursor = string([]byte{0xff}) },
@@ -283,7 +283,7 @@ func TestGCTargetVectorUsesPhysicalKeyOrder(t *testing.T) {
 		"zero-length":       func(v *GCTarget) { v.Length = 0 },
 		"over-length":       func(v *GCTarget) { v.Length = 2<<20 + 1 },
 		"zero-digest":       func(v *GCTarget) { v.Digest = ID{} },
-		"weak-token":        func(v *GCTarget) { v.Token.Value = `W/"t"` },
+		"empty-token":       func(v *GCTarget) { v.Token.Value = "" },
 	}
 	for name, change := range mutations {
 		t.Run(name, func(t *testing.T) {

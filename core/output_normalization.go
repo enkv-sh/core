@@ -28,6 +28,9 @@ func ownOutputTarget(v contract.OutputTarget) contract.OutputTarget {
 	v.ServiceContractID, v.TargetContractID = strings.Clone(v.ServiceContractID), strings.Clone(v.TargetContractID)
 	v.CanonicalTarget, v.ConsumerLocator = strings.Clone(v.CanonicalTarget), strings.Clone(v.ConsumerLocator)
 	v.TargetData = ownPublicSlice(v.TargetData)
+	v.WriteSettings = ownPublicSlice(v.WriteSettings)
+	v.ConsumerParameters = ownPublicSlice(v.ConsumerParameters)
+	v.WriteSemanticsID = strings.Clone(v.WriteSemanticsID)
 	v.Policy = ownOutputPolicy(v.Policy)
 	return v
 }
@@ -296,7 +299,10 @@ func normalizeOwnedOutputApply(ctx context.Context, entries []ApplyEntryInput, r
 					return refuse(publicOutputInterpretationError{binding.destinationID, name, err})
 				}
 				if hasOffered && !offered[offeredIndex].target.Equal(target) {
-					return refuse(publicOutputInterpretationError{binding.destinationID, name, contract.ErrRecord})
+					previous := offered[offeredIndex].target
+					if !owned.deriveCurrentTargets || previous.ServiceContractID != target.ServiceContractID || previous.CanonicalTarget != target.CanonicalTarget {
+						return refuse(publicOutputInterpretationError{binding.destinationID, name, contract.ErrRecord})
+					}
 				}
 			}
 			if err := ctx.Err(); err != nil {
@@ -323,7 +329,7 @@ func normalizeOwnedOutputApply(ctx context.Context, entries []ApplyEntryInput, r
 				collisions = append(collisions, contract.DiagnosticSubject{Kind: contract.SubjectOutputTarget, DestinationID: binding.destinationID, Name: name})
 			}
 			physical[coordinate] = true
-			if hasOffered {
+			if hasOffered && !owned.deriveCurrentTargets {
 				binding.targets = append(binding.targets, offered[offeredIndex])
 			} else {
 				binding.targets = append(binding.targets, outputApplyTarget{entryName: strings.Clone(name), target: ownOutputTarget(target)})
@@ -421,6 +427,9 @@ func publicOutputTarget(name string, target contract.OutputTarget) contract.Publ
 		ConsumerLocator:         observedPublicField(target.ConsumerLocator),
 		TargetData:              observedPublicField(target.TargetData),
 		PayloadEncoding:         observedPublicField(target.PayloadEncoding),
+		WriteSettings:           observedPublicField(target.WriteSettings),
+		ConsumerParameters:      observedPublicField(target.ConsumerParameters),
+		WriteSemanticsID:        observedPublicField(target.WriteSemanticsID),
 		LocatorRequiresCreation: observedPublicField(target.LocatorRequiresCreation),
 		Capabilities:            observedPublicField(target.Capabilities),
 		CreateValueBounds:       observedPublicField(target.CreateValueBounds),
@@ -436,6 +445,9 @@ func publicTargetValue(target contract.PublicOutputTarget) contract.OutputTarget
 		ConsumerLocator:         target.ConsumerLocator.Value,
 		TargetData:              target.TargetData.Value,
 		PayloadEncoding:         target.PayloadEncoding.Value,
+		WriteSettings:           target.WriteSettings.Value,
+		ConsumerParameters:      target.ConsumerParameters.Value,
+		WriteSemanticsID:        target.WriteSemanticsID.Value,
 		LocatorRequiresCreation: target.LocatorRequiresCreation.Value,
 		Capabilities:            target.Capabilities.Value,
 		CreateValueBounds:       target.CreateValueBounds.Value,
@@ -492,6 +504,7 @@ func (v *PublicConfigurationValidator) normalizePublicOutputs(c *publicConfigura
 		recipients[i] = recipient.RecipientID
 	}
 	input := publicOutputApplyInput(*configuration)
+	input.deriveCurrentTargets = verifyOffered && v.continuity != nil
 	normalized, err := normalizeOwnedOutputApply(c.ctx, entries, recipients, configuration.Authority.RecipientID.Value, input, v.interpret, verifyOffered)
 	if err != nil {
 		var collisions publicOutputCollisionError
@@ -517,7 +530,7 @@ func (v *PublicConfigurationValidator) normalizePublicOutputs(c *publicConfigura
 		var interpretation publicOutputInterpretationError
 		if errors.As(err, &interpretation) {
 			attributed := false
-			for _, field := range []contract.DiagnosticField{contract.FieldServiceContract, contract.FieldTargetContract, contract.FieldCanonicalTarget, contract.FieldConsumerLocator, contract.FieldTargetData, contract.FieldPayloadEncoding, contract.FieldLocatorRequiresCreation, contract.FieldCapabilities, contract.FieldCreateValueBounds, contract.FieldWriteValueBounds, contract.FieldConsumerPolicy} {
+			for _, field := range []contract.DiagnosticField{contract.FieldServiceContract, contract.FieldTargetContract, contract.FieldCanonicalTarget, contract.FieldConsumerLocator, contract.FieldTargetData, contract.FieldPayloadEncoding, contract.FieldWriteSettings, contract.FieldConsumerParameters, contract.FieldWriteSemanticsID, contract.FieldLocatorRequiresCreation, contract.FieldCapabilities, contract.FieldCreateValueBounds, contract.FieldWriteValueBounds, contract.FieldConsumerPolicy} {
 				if errors.Is(err, PublicOutputError{Field: field}) {
 					c.add(contract.DiagnosticSubject{Kind: contract.SubjectOutputTarget, DestinationID: interpretation.destinationID, Name: interpretation.entryName}, field, reason, nil)
 					attributed = true
@@ -549,6 +562,9 @@ func (v *PublicConfigurationValidator) normalizePublicOutputs(c *publicConfigura
 				current.ConsumerLocator.Value = t.ConsumerLocator
 				current.TargetData.Value = t.TargetData
 				current.PayloadEncoding.Value = t.PayloadEncoding
+				current.WriteSettings.Value = t.WriteSettings
+				current.ConsumerParameters.Value = t.ConsumerParameters
+				current.WriteSemanticsID.Value = t.WriteSemanticsID
 				current.LocatorRequiresCreation.Value = t.LocatorRequiresCreation
 				current.Capabilities.Value = t.Capabilities
 				current.CreateValueBounds.Value = t.CreateValueBounds

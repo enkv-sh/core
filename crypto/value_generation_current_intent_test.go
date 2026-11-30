@@ -69,7 +69,7 @@ func generatedCurrentIntentPlanFixture(t *testing.T, embedded bool) generatedRun
 	generation := id("carried generation")
 	data, commitment, err := contract.GeneratorValueKeyIDs(generation)
 	check("generated value key identities", err)
-	value, err := contract.EncodeCanonicalPayload(contract.CanonicalPayload{Profile: 2, CryptoSupportID: contract.CryptoSupportID(),
+	value, err := contract.EncodeCanonicalPayload(contract.CanonicalPayload{Profile: 2, CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(),
 		DataKeyID: data, CommitmentKeyID: commitment, DataKeyEpoch: 1, CommitmentKeyEpoch: 1, ContentLength: 3, Ciphertext: make([]byte, 19), InputEncoding: contract.InputEncodingRaw, RetainedLength: 3})
 	check("canonical payload", err)
 	entry := contract.ValueEntry{Name: plan.Name, Incarnation: plan.EntryIncarnationID, ValueState: generation,

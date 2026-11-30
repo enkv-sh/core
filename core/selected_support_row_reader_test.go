@@ -955,7 +955,7 @@ func TestSelectedConfigurationThreeSlicesChargePhysicalReadsAndPreserveFacts(t *
 				if condition == "cancelled" && call == 1 {
 					cancel()
 				}
-				return contract.ReadResult{Status: contract.ReadOK, Body: borrowed[:len(body)]}, true
+				return contract.ReadResult{Status: contract.ReadOK, Body: borrowed[:len(body)], Token: generatedFixtureReadToken(state.admission.store.Family)}, true
 			}
 			selected := *state
 			selected.store, selected.cache, selected.outputConfigurationRoot = store, nil, contract.ID{}
@@ -1289,7 +1289,7 @@ func TestSelectedMixedConfigurationPageReleasesPhysicalBacking(t *testing.T) {
 				byKey[key] = body
 			}
 			store.onReadCtx = func(context.Context) (contract.ReadResult, bool) {
-				return contract.ReadResult{Status: contract.ReadOK, Body: byKey[store.keys[len(store.keys)-1]]}, true
+				return contract.ReadResult{Status: contract.ReadOK, Body: byKey[store.keys[len(store.keys)-1]], Token: generatedFixtureReadToken(state.admission.store.Family)}, true
 			}
 			state.store, state.cache = store, bodies
 			selected, result := state.readImageFromHead(t.Context(), authenticatedHead{head: state.head, body: state.body, token: state.token}, true, false)

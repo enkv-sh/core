@@ -96,7 +96,7 @@ func selectConfigurationReader(m *configuration.Model, basis core.PublicBasis, d
 	if m.Provider != contract.GCP {
 		return ReaderConfig{}, ErrCell
 	}
-	return configurationGCPReaderConfig(m, basis, descriptor, route), nil
+	return configurationGCPReaderConfig(m, basis, descriptor, route)
 }
 func selectConfigurationApplyConfig(m *configuration.Model, control contract.ControlCore, route contract.ID) (Config, error) {
 	if m.Provider != contract.GCP {
@@ -166,4 +166,10 @@ func releaseConfigurationReader(c *ReaderConfig) {
 		clearReconstructionBasis(&c.GCP.PublicBasis)
 	}
 	*c = ReaderConfig{}
+}
+
+func compiledStateProviders() []compiledStateProvider {
+	return []compiledStateProvider{
+		{contracts: gcpprovider.Contracts(), checks: gcpprovider.Checks()},
+	}
 }

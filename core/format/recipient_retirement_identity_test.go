@@ -50,8 +50,8 @@ func TestRecipientRetirementIdentityMatchesIndependentLiterals(t *testing.T) {
 		identity string
 		plan     string
 	}{
-		{false, "26e189c59ef18327302e937fb0da1c3368c329899704247e1f72735e2cef8a7d", "cd6b9c51fc4e016d3aa1f5d6d4947fe60943d35b71506007188a82e18856ab10"},
-		{true, "fcaa425a87e81fe9a6d475afc9e7f6c98a8a8d27e97f5183b8a8bdbfa08e18b8", "63aedd8ecbe347ea73ff4c6cba5382c235d9483870d9d8d820ec72152f77dee9"},
+		{false, "98796ea33d18c7740dec7229d3331c10b766caa1d192f53fd5af21ecab8a9f30", "cd6b9c51fc4e016d3aa1f5d6d4947fe60943d35b71506007188a82e18856ab10"},
+		{true, "cfa46bb17560da2c54674e9d40ecc2d55a5eb27eca92e746f34da181cf777ec2", "63aedd8ecbe347ea73ff4c6cba5382c235d9483870d9d8d820ec72152f77dee9"},
 	} {
 		p := recipientRetirementIdentityFixture(t, tc.fresh)
 		identity, err := DeriveRecipientRetirementIdentity(p)

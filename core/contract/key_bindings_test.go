@@ -32,10 +32,10 @@ func TestGCPKMSIndependenceUsesUnambiguousLiteralParents(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			left := kmsIndependenceBinding(GCP, tc.left, "left")
 			right := kmsIndependenceBinding(GCP, tc.right, "right")
-			if got := IndependentKMSBindings(left, right); got != tc.want {
+			if got := ReleasedKMSBindingsIndependent(left, right); got != tc.want {
 				t.Fatalf("forward independence=%v want=%v", got, tc.want)
 			}
-			if got := IndependentKMSBindings(right, left); got != tc.want {
+			if got := ReleasedKMSBindingsIndependent(right, left); got != tc.want {
 				t.Fatalf("reverse independence=%v want=%v", got, tc.want)
 			}
 		})
@@ -64,7 +64,7 @@ func TestGCPKMSIndependenceRejectsMalformedSelectors(t *testing.T) {
 	} {
 		left := kmsIndependenceBinding(GCP, selector, "left")
 		right := kmsIndependenceBinding(GCP, valid, "right")
-		if IndependentKMSBindings(left, right) || IndependentKMSBindings(right, left) {
+		if ReleasedKMSBindingsIndependent(left, right) || ReleasedKMSBindingsIndependent(right, left) {
 			t.Fatalf("malformed selector proved separation: %q", selector)
 		}
 	}
@@ -77,7 +77,7 @@ func TestGCPKMSIndependenceKeepsSelectorBounds(t *testing.T) {
 	ring, key, version := strings.Repeat("r", 63), strings.Repeat("k", 63), "9223372036854775807"
 	left := gcpKMSSelector(projectA, "us-central1", ring, key, version)
 	right := gcpKMSSelector(projectB, "us-central1", ring, key, version)
-	if !IndependentKMSBindings(kmsIndependenceBinding(GCP, left, "left"), kmsIndependenceBinding(GCP, right, "right")) {
+	if !ReleasedKMSBindingsIndependent(kmsIndependenceBinding(GCP, left, "left"), kmsIndependenceBinding(GCP, right, "right")) {
 		t.Fatal("maximum valid project/ring/key/version shapes did not prove separation")
 	}
 
@@ -92,7 +92,7 @@ func TestGCPKMSIndependenceKeepsSelectorBounds(t *testing.T) {
 	}
 	left = gcpKMSSelector("fixture-project", "us-central1", "ring", "key", "1") + strings.Repeat("a", MaxKeySelector)
 	right = gcpKMSSelector("second-project", "us-central1", "ring", "other-key", "2")
-	if IndependentKMSBindings(kmsIndependenceBinding(GCP, left, "left"), kmsIndependenceBinding(GCP, right, "right")) {
+	if ReleasedKMSBindingsIndependent(kmsIndependenceBinding(GCP, left, "left"), kmsIndependenceBinding(GCP, right, "right")) {
 		t.Fatal("oversized selector proved separation")
 	}
 }
@@ -102,7 +102,7 @@ func TestAWSKMSIndependenceKeepsMultiRegionRules(t *testing.T) {
 	left := kmsIndependenceBinding(AWS, "arn:aws:kms:us-east-1:123456789012:key/mrk-shared", "left")
 	sameMRK := kmsIndependenceBinding(AWS, "arn:aws:kms:us-west-2:123456789012:key/mrk-shared", "right")
 	differentMRK := kmsIndependenceBinding(AWS, "arn:aws:kms:us-west-2:123456789012:key/mrk-other", "right")
-	if IndependentKMSBindings(left, sameMRK) || !IndependentKMSBindings(left, differentMRK) {
+	if ReleasedKMSBindingsIndependent(left, sameMRK) || !ReleasedKMSBindingsIndependent(left, differentMRK) {
 		t.Fatal("AWS multi-Region independence changed")
 	}
 }

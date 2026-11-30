@@ -149,7 +149,7 @@ func TestGCReconstructionRefusesMissingPlan(t *testing.T) {
 			private := 0
 			var reader *constructedReadProbe
 			engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-				Candidate: candidateProbeForSelected(t, env, selected), Normal: &candidateQualifierProbe{},
+				Candidate: candidateProbeForSelected(t, env, selected), Normal: candidateQualifier(env),
 				Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					reader = &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration, missingKey: mustKey(t, store.desc.Prefix, planRef)}
 					return reader, Result{}
@@ -181,7 +181,7 @@ func TestGCReconstructionAnchorRequiresExactSignedSubject(t *testing.T) {
 	env, selected, _, _ := gcReconstructionFixture(t, false)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	qualifier := &candidateQualifierProbe{}
+	qualifier := candidateQualifier(env)
 	anchor, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, selected), env.Domain, qualifier, nil)
 	if result != (Result{}) || qualifier.calls != 1 || anchor.head.Core != selected.head.Core || anchor.anchor.role != contract.NormalSigningRole {
 		t.Fatal("valid selected GC authorization did not establish its public anchor", result, qualifier.calls)
@@ -227,7 +227,7 @@ func TestGCReconstructionAnchorRequiresExactSignedSubject(t *testing.T) {
 					t.Fatal("binding signature is not a canonical signature field", err)
 				}
 			}
-			qualifier := &candidateQualifierProbe{}
+			qualifier := candidateQualifier(env)
 			constructed, private := 0, 0
 			engine, err := NewInstalledReconstruction(ReconstructionInstallation{
 				Candidate: probe, Normal: qualifier, ExpectedDomain: env.Domain,

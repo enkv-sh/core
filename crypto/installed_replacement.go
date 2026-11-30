@@ -50,6 +50,13 @@ func newReplacementCustody(r *Runtime, install func() (*accessAdmission, error))
 	return &ReplacementCustody{runtime: r, admission: a}, nil
 }
 
+func (c *ReplacementCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.runtime == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.runtime.QualificationProfile()
+}
+
 func (c *ReplacementCustody) InstanceID() contract.ID {
 	if c == nil || c.runtime == nil {
 		return contract.ID{}

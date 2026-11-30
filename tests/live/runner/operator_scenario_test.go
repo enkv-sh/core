@@ -88,31 +88,29 @@ func (r *operatorRefusingOldTrust) Sign(context.Context, contract.SignRequest) c
 
 // full_only: false
 func TestOperatorFreshCurrentBasisUsesSelectedSuccessorWithoutOldSigner(t *testing.T) {
-	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
-		t.Run(map[contract.Family]string{contract.AWS: "aws", contract.GCP: "gcp"}[family], func(t *testing.T) {
-			fixture := newCurrentBasisFixture(t, family, true)
-			old := &operatorRefusingOldTrust{Trust: fixture.env.Trust}
-			backend := &liveBackend{Store: fixture.env.Store, Trust: old, PublicKey: bytes.Clone(fixture.old.admission.publicKey)}
-			basis := successionBasisTransport(fixture.current.admission.current)
-			facts := freshFacts{Domain: fixture.current.admission.domain, CurrentBasis: &basis}
-			admission := liveFreshAdmission(facts, fixture.control, backend)
-			if !bytes.Equal(admission.admission.publicKey, fixture.control.NormalSigning.SPKI) ||
-				bytes.Equal(admission.admission.publicKey, backend.PublicKey) {
-				t.Fatal("fresh current admission retained the old Normal verifier")
-			}
-			selected, result := Open(context.Background(), admission, backend.Store)
-			if selected == nil || result.Outcome != ObservedCurrent || old.signCalls != 0 {
-				t.Fatal("fresh successor public read used the old Normal signing route", result, old.signCalls)
-			}
-			wrong := fixture.control
-			wrong.NormalSigning.SPKI = bytes.Clone(backend.PublicKey)
-			wrongAdmission := liveFreshAdmission(facts, wrong, backend)
-			if other, result := Open(context.Background(), wrongAdmission, backend.Store); other != nil ||
-				result.Outcome == ObservedCurrent || old.signCalls != 0 {
-				t.Fatal("old Normal verifier was accepted for the signed successor", result, old.signCalls)
-			}
-		})
-	}
+	t.Run(liveProvider(), func(t *testing.T) {
+		fixture := newCurrentBasisFixture(t, liveFamily, true)
+		old := &operatorRefusingOldTrust{Trust: fixture.env.Trust}
+		backend := &liveBackend{Store: fixture.env.Store, Trust: old, PublicKey: bytes.Clone(fixture.old.admission.publicKey)}
+		basis := successionBasisTransport(fixture.current.admission.current)
+		facts := freshFacts{Domain: fixture.current.admission.domain, CurrentBasis: &basis}
+		admission := liveFreshAdmission(facts, fixture.control, backend)
+		if !bytes.Equal(admission.admission.publicKey, fixture.control.NormalSigning.SPKI) ||
+			bytes.Equal(admission.admission.publicKey, backend.PublicKey) {
+			t.Fatal("fresh current admission retained the old Normal verifier")
+		}
+		selected, result := Open(context.Background(), admission, backend.Store)
+		if selected == nil || result.Outcome != ObservedCurrent || old.signCalls != 0 {
+			t.Fatal("fresh successor public read used the old Normal signing route", result, old.signCalls)
+		}
+		wrong := fixture.control
+		wrong.NormalSigning.SPKI = bytes.Clone(backend.PublicKey)
+		wrongAdmission := liveFreshAdmission(facts, wrong, backend)
+		if other, result := Open(context.Background(), wrongAdmission, backend.Store); other != nil ||
+			result.Outcome == ObservedCurrent || old.signCalls != 0 {
+			t.Fatal("old Normal verifier was accepted for the signed successor", result, old.signCalls)
+		}
+	})
 }
 
 func operatorCLIReservation(selected *StateSession, command string, afterCount uint16, afterBytes uint64) (budgetReservation, bool) {
@@ -701,7 +699,7 @@ func TestOperatorReopenCurrentPreservesSelectionAndUsesCurrentSigner(t *testing.
 		t.Run(test.name, func(t *testing.T) {
 			restore, disabled := test.restore, test.disabled
 			ctx := t.Context()
-			env, _ := genesisEnvironment(t, contract.GCP, !disabled)
+			env, _ := genesisEnvironment(t, liveFamily, !disabled)
 			env = syntheticAuthorityScenarioEnvironment(t, env)
 			defer env.Custody.RetireGenerated()
 			seed := newEnvironmentFixture(t, ctx, env, nil, false).session
@@ -843,4 +841,16 @@ func TestOperatorReopenCurrentPreservesSelectionAndUsesCurrentSigner(t *testing.
 			}
 		})
 	}
+}
+
+func (r *operatorRefusingOldTrust) UsageProfile() contract.TrustUsageProfile {
+	if trust, ok := r.Trust.(contract.ScopedTrust); ok {
+		return trust.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (r *operatorRefusingOldTrust) SignScoped(ctx context.Context, request contract.SignRequest, _ contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	out := r.Sign(ctx, request)
+	out.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning}}}
+	return out
 }

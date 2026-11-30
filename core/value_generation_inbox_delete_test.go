@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"testing"
 	"time"
 
@@ -81,7 +83,7 @@ func (s *generatedInboxDeleteStore) DeleteIfToken(_ context.Context, key string,
 func TestGeneratedInboxDeleteRequiresExactObservedHandoff(t *testing.T) {
 	t.Run("store without conditional deletion", func(t *testing.T) {
 		s, a, release := generatedInboxReleaseState(t, 0, contract.GeneratedReleasePending)
-		descriptor := contract.Descriptor{Family: contract.AWS, Prefix: "fixture"}
+		descriptor := contract.Descriptor{Checks: qualifiedcell.Checks(contract.AWS), Contracts: providercell.Contracts(contract.AWS), Family: contract.AWS, Prefix: "fixture"}
 		store := &generatedInboxDeleteStore{descriptor: descriptor, read: contract.ReadResult{Status: contract.ReadOK, Body: a.result, Token: contract.Token{Family: contract.AWS, Value: `"inbox-etag"`}}}
 		s.store, s.admission.store = struct{ contract.Store }{store}, descriptor
 		if got := s.deleteGeneratedInbox(context.Background(), release.InboxID); got != generatedInboxDeleteNotSent || store.deleteCalls != 0 {
@@ -126,7 +128,7 @@ func TestGeneratedInboxDeleteRequiresExactObservedHandoff(t *testing.T) {
 			t.Run(map[uint8]string{contract.GeneratedReleasePending: "pending/", contract.GeneratedReleaseUnknown: "unknown/"}[state]+tc.name, func(t *testing.T) {
 				s, a, release := generatedInboxReleaseState(t, 0, state)
 				token := contract.Token{Family: contract.AWS, Value: `"inbox-etag"`}
-				descriptor := contract.Descriptor{Family: contract.AWS, Prefix: "fixture"}
+				descriptor := contract.Descriptor{Checks: qualifiedcell.Checks(contract.AWS), Contracts: providercell.Contracts(contract.AWS), Family: contract.AWS, Prefix: "fixture"}
 				store := &generatedInboxDeleteStore{descriptor: descriptor, read: tc.read(a.result, token), deleted: tc.deleted}
 				s.store, s.admission.store = store, descriptor
 				if got := s.deleteGeneratedInbox(context.Background(), release.InboxID); got != tc.want || store.deleteCalls != tc.wantCalls {

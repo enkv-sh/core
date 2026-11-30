@@ -28,12 +28,19 @@ func NormalOutputBindingDeclarationLength(v NormalOutputBinding) (int, error) {
 }
 
 func normalOutputBinding(v NormalOutputBinding, encode bool) (outputWriter, int, error) {
+	return normalOutputBindingSchema(v, encode, 4)
+}
+
+func normalOutputBindingSchema(v NormalOutputBinding, encode bool, schema uint16) (outputWriter, int, error) {
 	invalid := func(err error) (outputWriter, int, error) { return outputWriter{}, 0, err }
 	if !outputIdentifierValid(v.DestinationID) || len(v.Targets) > MaxOutputTargetsPerBinding {
 		return invalid(ErrRecord)
 	}
 	w := newOutputWriter(encode, 256)
-	w.u16(2)
+	w.u16(schema)
+	if schema == 2 {
+		w.schema = 5
+	}
 	w.text(v.DestinationID)
 	destinationLength, err := OutputDestinationLength(v.Destination)
 	if err != nil {
@@ -59,6 +66,7 @@ func normalOutputBinding(v NormalOutputBinding, encode bool) (outputWriter, int,
 			return invalid(ErrRecord)
 		}
 		target := newOutputWriter(false, 0)
+		target.schema = w.schema
 		if err := writeOutputTargetFactsTo(t, &target); err != nil {
 			return invalid(err)
 		}
@@ -96,7 +104,7 @@ func InspectNormalOutputBinding(body []byte) (NormalOutputBinding, error) {
 	destination := r.blob(MaxOutputDeclarationBytes)
 	d := outputImageReader{source: bytes.NewReader(destination), remaining: len(destination), section: -1}
 	v.Destination = d.destination(true)
-	if d.err != nil || d.remaining != 0 || schema != 2 {
+	if d.err != nil || d.remaining != 0 || (schema != 2 && schema != 4) {
 		return NormalOutputBinding{}, ErrRecord
 	}
 	count := int(r.u16())
@@ -122,8 +130,14 @@ func InspectNormalOutputBinding(body []byte) (NormalOutputBinding, error) {
 		target.TargetData = append([]byte(nil), t.blob(MaxOutputTargetDataBytes)...)
 		target.PayloadEncoding = t.u8()
 		target.Capabilities = OutputActionCapabilities(t.u8())
-		flag := t.u8()
-		target.LocatorRequiresCreation = flag == 1
+		flag := uint8(0)
+		if schema == 2 {
+			flag = t.u8()
+			target.LocatorRequiresCreation = flag == 1
+		} else {
+			readOutputTargetSections(&t, &target)
+			target.LocatorRequiresCreation = target.ConsumerLocator == ""
+		}
 		target.CreateValueBounds = OutputPayloadBounds{Minimum: t.u32(), Maximum: t.u32()}
 		target.WriteValueBounds = OutputPayloadBounds{Minimum: t.u32(), Maximum: t.u32()}
 		policy, err := InspectOutputPolicy(t.blob(MaxOutputPolicyRecordBytes))
@@ -136,8 +150,8 @@ func InspectNormalOutputBinding(body []byte) (NormalOutputBinding, error) {
 	if r.end() != nil {
 		return NormalOutputBinding{}, ErrRecord
 	}
-	encoded, err := EncodeNormalOutputBinding(v)
-	if err != nil || !bytes.Equal(encoded, body) {
+	encoded, _, err := normalOutputBindingSchema(v, true, schema)
+	if err != nil || !bytes.Equal(encoded.b, body) {
 		return NormalOutputBinding{}, ErrRecord
 	}
 	return v, nil

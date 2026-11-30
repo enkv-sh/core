@@ -1,6 +1,7 @@
 package compositionfull
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -69,7 +70,10 @@ func TestPrepareFinalHEADRestartsBeforePairDelivery(t *testing.T) {
 				}
 				return core.NewInstalledReconstruction(core.ReconstructionInstallation{Candidate: selected, Normal: selected,
 					Construct: func(_ context.Context, configuration contract.StoreConfiguration) (core.PublicSelectedReader, core.Result) {
-						if configuration != selected.configuration || len(readers) != 0 && readers[len(readers)-1].closes != 1 {
+						offered, offeredErr := contract.EncodeStoreConfiguration(configuration)
+						expected, expectedErr := contract.EncodeStoreConfiguration(selected.configuration)
+						_, decoded := selected.descriptor.Checks.DecodeStoreConfiguration(configuration)
+						if offeredErr != nil || expectedErr != nil || !bytes.Equal(offered, expected) || !decoded || len(readers) != 0 && readers[len(readers)-1].closes != 1 {
 							t.Fatal("restart changed Store or entered before prior reader joined")
 						}
 						reader := &prepareFinalHEADReader{configurationReconstructionArchive: selected, change: len(readers) < changes}
@@ -99,7 +103,7 @@ func TestPrepareFinalHEADRestartsBeforePairDelivery(t *testing.T) {
 			if changes == 1 {
 				requirements := []PrepareDependencyRequirement{}
 				for i, profile := range readerFixtureProfiles() {
-					requirements = append(requirements, PrepareDependencyRequirement{Role: "output", Subjects: []uint16{uint16(i)}, Contract: readerFixtureDestination(profile).ConfigContractID, ProtocolVersion: 6, Status: "missing", Reason: "selection-required"})
+					requirements = append(requirements, PrepareDependencyRequirement{Role: "output", Subjects: []uint16{uint16(i)}, Contract: readerFixtureDestination(profile).ConfigContractID, ProtocolVersion: 8, Status: "missing", Reason: "selection-required"})
 				}
 				slices.SortFunc(requirements, func(a, b PrepareDependencyRequirement) int { return strings.Compare(a.Contract, b.Contract) })
 				wantDependencies := PrepareDependencyAssessment{Assessment: "complete", MinimumAdministrativeReady: true, Requirements: requirements, Installations: []plugininstallation.Installation{}}

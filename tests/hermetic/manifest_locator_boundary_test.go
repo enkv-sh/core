@@ -214,8 +214,12 @@ func opaqueManifestFixture(t *testing.T, mode string) (*ReaderEngine, publicSele
 		}
 		opened = f.session
 	}
-	if mode == "encoding-change" {
-		output.bindings[0].targets[0].target.PayloadEncoding = contract.OutputEncodingBase64
+	if mode == "encoding-change" || mode == "consumer-parameters-change" {
+		if mode == "encoding-change" {
+			output.bindings[0].targets[0].target.PayloadEncoding = contract.OutputEncodingBase64
+		} else {
+			output.bindings[0].targets[0].target.ConsumerParameters = []byte(`{"value_type":"string"}`)
+		}
 		f.session = selectAdmittedOutputConfiguration(t, t.Context(), opened, env, env.Custody, entries, output)
 		f.admission = OpenContext{admission: &f.session.admission}
 		if f.session.root.OutputConfiguration.ConfigurationDigest == configurationDigest {
@@ -292,14 +296,14 @@ func TestPublicationReservesSpaceForAssignedLocator(t *testing.T) {
 
 // full_only: false
 func TestManifestOpaqueServiceBoundaryRequiresOnlyAssignedCreationProof(t *testing.T) {
-	for _, mode := range []string{"deterministic", "qualified", "readded-without-delete", "encoding-change", "unknown-delete", "deleted-readded", "delete-ack-same-binding", "new-birth-after-delete", "no-birth", "unknown-create", "unselected-close", "bad-resource"} {
+	for _, mode := range []string{"deterministic", "qualified", "readded-without-delete", "encoding-change", "consumer-parameters-change", "unknown-delete", "deleted-readded", "delete-ack-same-binding", "new-birth-after-delete", "no-birth", "unknown-create", "unselected-close", "bad-resource"} {
 		t.Run(mode, func(t *testing.T) {
 			engine, selected, f, env := opaqueManifestFixture(t, mode)
 			creates, cas := f.store.creates, f.store.cas
 			public, private := env.Custody.Calls()
 			service := "opaque-output"
 			got, failure := manifestSelectionForTest(env.operationContext(), selected, contract.ManifestRequest{TargetMode: manifestsdk.ExactRecipient, EntryMode: manifestsdk.ExactNames, TargetRecipientID: f.session.admission.recipient, EntryNames: []string{"TOKEN"}, ServiceFilter: &service})
-			valid := mode == "deterministic" || mode == "qualified" || mode == "encoding-change" || mode == "new-birth-after-delete" || mode == "bad-resource"
+			valid := mode == "deterministic" || mode == "qualified" || mode == "encoding-change" || mode == "consumer-parameters-change" || mode == "new-birth-after-delete" || mode == "bad-resource"
 			if valid {
 				want := "consumer:opaque-created-resource-17/current"
 				if mode == "bad-resource" {
@@ -316,6 +320,9 @@ func TestManifestOpaqueServiceBoundaryRequiresOnlyAssignedCreationProof(t *testi
 				}
 				if mode == "encoding-change" && got.Entries[0].Destinations[0].PayloadEncoding != contract.OutputEncodingBase64 {
 					t.Fatal("current encoding lost through frozen birth")
+				}
+				if mode == "consumer-parameters-change" && !bytes.Equal(got.Entries[0].Destinations[0].ConsumerParameters, []byte(`{"value_type":"string"}`)) {
+					t.Fatal("current value type lost through frozen birth")
 				}
 			} else if got != nil || failure.diagnostic != contract.ReasonLocatorUnusable {
 				t.Fatal("unselected/unqualified creation emitted artifact", got, failure)
@@ -343,7 +350,7 @@ func TestManifestOpaqueServiceBoundaryRequiresOnlyAssignedCreationProof(t *testi
 						t.Fatal("unknown delete proved absence or replaced historical ownership", coordinate, marker)
 					}
 				}
-				engine.validator = NewPublicConfigurationValidator(f.session.admission.outputInterpreter)
+				engine.validator = NewPublicConfigurationValidator(testPublicProviderSelection, f.session.admission.outputInterpreter)
 				actual, failed := engine.projectPublicConfiguration(env.operationContext(), selected)
 				if failed.Outcome != 0 || !actual.Valid || !actual.Complete {
 					t.Fatal("public declaration before binding preview", failed)
@@ -360,7 +367,7 @@ func TestManifestOpaqueServiceBoundaryRequiresOnlyAssignedCreationProof(t *testi
 					t.Fatal("preview lost unresolved deletion or possible remote ownership", preview.Entries[0])
 				}
 				issuer, _, _ := readerEngineFixture(t, env, f.session)
-				issuer.validator = NewPublicConfigurationValidator(f.session.admission.outputInterpreter)
+				issuer.validator = NewPublicConfigurationValidator(testPublicProviderSelection, f.session.admission.outputInterpreter)
 				issued := issuer.Manifest(env.operationContext(), fixtureID(env.Domain, "binding manifest issuance"), hermeticManifestRequest(contract.ManifestRequest{TargetMode: manifestsdk.ExactRecipient, EntryMode: manifestsdk.ExactNames, TargetRecipientID: f.session.admission.recipient, EntryNames: []string{"TOKEN"}}))
 				if mode == "qualified" {
 					if issued.StateResult != contract.ReaderSuccess || issued.Artifact == nil {

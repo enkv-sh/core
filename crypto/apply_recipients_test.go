@@ -48,6 +48,9 @@ type applyRecipientQualifier struct {
 	calls   int
 }
 
+func (q *applyRecipientQualifier) QualificationProfile() contract.KeyQualificationProfile {
+	return testQualificationProfile(q.binding.Provider)
+}
 func (q *applyRecipientQualifier) Family() contract.Family { return q.binding.Provider }
 func (q *applyRecipientQualifier) CredentialRoute() contract.ID {
 	return consumerID("creation public route")
@@ -57,7 +60,11 @@ func (q *applyRecipientQualifier) Qualify(_ context.Context, binding contract.KM
 	if !sameApplyBinding(binding, q.binding) {
 		return KeyResult{Status: KeyInvalid}
 	}
-	return q.result
+	result := q.result
+	if result.Status == KeyOK {
+		result.Facts = testQualificationFacts(binding)
+	}
+	return result
 }
 
 func prepareApplyRecipient(t *testing.T, f *applyTestFixture) contract.ID {

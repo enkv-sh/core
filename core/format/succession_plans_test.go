@@ -121,7 +121,7 @@ func TestSuccessionConditionalPlanHasOnlyHeadDigestHole(t *testing.T) {
 			})
 		}
 		for _, change := range []func(*ConditionalPlan){
-			func(p *ConditionalPlan) { p.Store = fid(99) }, func(p *ConditionalPlan) { p.Coordinate = fid(99) }, func(p *ConditionalPlan) { p.NonBody = fid(99) }, func(p *ConditionalPlan) { p.HeadCoreLength++ },
+			func(p *ConditionalPlan) { p.Store = fid(99) }, func(p *ConditionalPlan) { p.Coordinate = fid(99) }, func(p *ConditionalPlan) { p.NonBody = fid(99) }, func(p *ConditionalPlan) { p.HeadCoreLength += 32 },
 			func(p *ConditionalPlan) {
 				v := head.PreviousToken
 				if v.Family == contract.GCP {
@@ -130,6 +130,7 @@ func TestSuccessionConditionalPlanHasOnlyHeadDigestHole(t *testing.T) {
 					v.Value = `"other"`
 				}
 				p.Condition = conditionFixture(v)
+				p.HeadCoreLength = 418 + uint32(len(v.Value))
 			},
 		} {
 			p := plan

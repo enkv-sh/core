@@ -34,10 +34,31 @@ func (s *lateSuccessionSuccess) QualifySigningBinding(ctx context.Context, b con
 	return result
 }
 
+func (s *lateSuccessionSuccess) QualifySigningBindingScoped(ctx context.Context, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	s.qualifications++
+	result := s.QualifyingTrust.QualifySigningBindingScoped(ctx, b, scope)
+	if s.delayQualify {
+		s.waitUntilExpired()
+	}
+	// Deliberately return a completed, valid reply after cancellation. The
+	// caller must reject late evidence even when its adapter ignores the signal.
+	return result
+}
+
 func (s *lateSuccessionSuccess) Sign(ctx context.Context, q contract.SignRequest) contract.SignResult {
 	s.signs++
 	s.lateSign = s.lateSign || !time.Now().Before(s.deadline)
 	result := s.QualifyingTrust.Sign(ctx, q)
+	if !s.delayQualify && q.Purpose() == contract.SuccessorSignerProbePurpose {
+		s.waitUntilExpired()
+	}
+	return result
+}
+
+func (s *lateSuccessionSuccess) SignScoped(ctx context.Context, q contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	s.signs++
+	s.lateSign = s.lateSign || !time.Now().Before(s.deadline)
+	result := s.QualifyingTrust.SignScoped(ctx, q, binding, scope)
 	if !s.delayQualify && q.Purpose() == contract.SuccessorSignerProbePurpose {
 		s.waitUntilExpired()
 	}

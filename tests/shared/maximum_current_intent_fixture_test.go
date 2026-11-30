@@ -62,12 +62,14 @@ func configurationRecoveryMaximumCurrentIntents(t *testing.T, env fixtureEnviron
 	if current.root.ValueEntryCount != 128 || current.root.SecretCount != 128 || g.GeneratedCurrent != 128 || !g.ActiveOwner.IsZero() || g.Duties != 0 || g.Hazards != 0 || g.Retiring != 0 || g.Attempts != 0 || g.Results != 0 || g.Materials != 0 || g.Graphs.Count != 0 || g.PendingReleases != 0 {
 		t.Fatal("maximum fixture retained live generated work")
 	}
-	binding, eligible := candidateSelectionSignature(current.head, current.root, contract.NormalSigningRole)
+	binding, eligible := candidateSelectionSignature(current.head, current.root, current.admission.store.Contracts, current.admission.store.Checks, contract.NormalSigningRole)
 	if !eligible || binding.Binding.Trust != publicationLossTrustID(contract.AWS, contract.NormalSigningRole) {
 		t.Fatal("maximum fixture public candidate proof differs")
 	}
-	configuration := store.configuration
-	location := contract.StoreLocation{Provider: configuration.Provider, Region: configuration.Region, Bucket: configuration.Bucket, PrefixBeforeHEAD: configuration.PrefixBeforeHEAD, ExpectedOwner: configuration.ExpectedOwner}
+	location, ok := store.desc.Checks.DecodeStoreConfiguration(store.configuration)
+	if !ok {
+		t.Fatal("maximum fixture Store configuration")
+	}
 	archive := configurationRecoveryArchiveMetadata(t, env, current, location)
 	keys := map[string]uint32{store.desc.HeadKey: contract.MaxHeadLength}
 	helper, err := contract.StoreConfigurationKeyForID(contract.AWS, store.desc.Prefix, env.Domain, current.head.Core.Store)

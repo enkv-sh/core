@@ -20,7 +20,9 @@ import (
 	"enkv.sh/telemetry"
 )
 
-type SetOptions struct{ Confidential, Base64 bool }
+type SetOptions struct {
+	Confidential, Base64 bool
+}
 
 type SetError struct {
 	reason string
@@ -101,7 +103,14 @@ func setConfiguration(ctx context.Context, path string, format configuration.For
 	}
 	var envelope, plain []byte
 	if options.Confidential {
-		envelope, err = enkvcrypto.SealConfigurationInput(ctx, prepared.target, owner, enkvcrypto.ConfigurationInputOptions{Base64: options.Base64, MaximumRawLength: prepared.maximumRaw})
+		var privateInput io.ReadCloser = owner
+		if terminal, ok := input.(enkvcrypto.ConfigurationInputTerminal); ok {
+			privateInput = struct {
+				io.ReadCloser
+				enkvcrypto.ConfigurationInputTerminal
+			}{owner, terminal}
+		}
+		envelope, err = enkvcrypto.SealConfigurationInput(ctx, prepared.target, privateInput, enkvcrypto.ConfigurationInputOptions{Base64: options.Base64, MaximumRawLength: prepared.maximumRaw})
 	} else {
 		plain, err = readSetPlain(ctx, owner, options.Base64, prepared.maximumRaw)
 		if closeErr := owner.Close(); closeErr != nil {
@@ -114,7 +123,7 @@ func setConfiguration(ctx context.Context, path string, format configuration.For
 	if options.Confidential {
 		view, inspectErr := contract.InspectSealedInputEnvelope(envelope)
 		target := prepared.target
-		if inspectErr != nil || view.Core.DomainID != target.DomainID || view.Core.FileIdentity != target.FileIdentity || view.Core.FilePredecessorDigest != target.FilePredecessorDigest || !bytes.Equal(view.Core.Name, []byte(target.Name)) || view.Core.IntendedRecipientBindingSetDigest != prepared.recipientImage || view.Core.CompatibilityID != contract.CompatibilityID() || view.Core.CryptoSupportID != contract.CryptoSupportID() {
+		if inspectErr != nil || view.Core.DomainID != target.DomainID || view.Core.FileIdentity != target.FileIdentity || view.Core.FilePredecessorDigest != target.FilePredecessorDigest || !bytes.Equal(view.Core.Name, []byte(target.Name)) || view.Core.IntendedRecipientBindingSetDigest != prepared.recipientImage || view.Core.CompatibilityID != contract.CompatibilityID() || view.Core.CryptoSupportID != target.Contracts.CryptoSupportID() {
 			return nil, setError("candidate-target", inspectErr)
 		}
 		identity := ArtifactRequestIdentity{InputFileID: target.FileIdentity, PredecessorDigest: target.FilePredecessorDigest, Target: SetArtifactTarget{target.DomainID, strings.Clone(target.Name)}, RecipientImageDigest: prepared.recipientImage, SealedArtifactDigest: contract.Hash(envelope), RequestNonce: outcome.RequestNonce}
@@ -248,7 +257,7 @@ func prepareConfigurationSet(ctx context.Context, pair *configuration.Pair, name
 	if _, err := edit.MaximumPairBytes(maximum); err != nil {
 		return configurationSetPreparation{}, setError("candidate-bounds", err)
 	}
-	target := enkvcrypto.ConfigurationInputTarget{DomainID: m.DomainID, FileIdentity: m.FileID, FilePredecessorDigest: contract.ID(pair.Editable.Digest()), Name: name, AuthorityRecipientID: m.Authority.ID}
+	target := enkvcrypto.ConfigurationInputTarget{Contracts: stateProviderContracts(m.Provider), DomainID: m.DomainID, FileIdentity: m.FileID, FilePredecessorDigest: contract.ID(pair.Editable.Digest()), Name: name, AuthorityRecipientID: m.Authority.ID}
 	if confidential {
 		target.Bindings = append(target.Bindings, contract.BindingTableRow{SubjectKind: contract.OrdinaryWrapSubject, SubjectID: m.Authority.ID, Binding: authority})
 		for _, ref := range selectedRecipients {

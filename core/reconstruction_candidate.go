@@ -19,9 +19,8 @@ type PublicCandidateReader interface {
 
 type candidateReadSource = PublicCandidateReader
 
-// AWS can begin with an independently supplied owner. Otherwise Core calls
-// this only with the owner from a verified StoreConfiguration. The provider
-// applies the guard; it does not decide whether Core authenticated the owner.
+// A provider that requires an owner guard rereads HEAD using the canonical
+// owner from the authenticated Store configuration.
 type guardedCandidateHEADSource interface {
 	candidateReadSource
 	ReadHEADGuarded(context.Context, string) contract.ReadResult

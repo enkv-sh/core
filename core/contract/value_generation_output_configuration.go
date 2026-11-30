@@ -195,7 +195,7 @@ func (v *GeneratedOutputTransition) configurationParts(before PublicState) ([][]
 			part.SliceCount != descriptor.SliceCount || part.TotalLength != descriptor.TotalLength || parts[part.SliceIndex] != nil {
 			return nil, ErrRecord
 		}
-		id, err := OutputConfigurationSliceID(before.Domain, descriptor.ConfigurationDigest, part.SliceIndex)
+		id, err := OutputConfigurationSliceIDForSchema(descriptor.Schema, before.Domain, descriptor.ConfigurationDigest, part.SliceIndex)
 		if err != nil || id != row.RecordID {
 			return nil, ErrRecord
 		}

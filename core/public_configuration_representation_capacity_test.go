@@ -75,7 +75,7 @@ func TestPublicConfigurationMaximumBase64Capacity(t *testing.T) {
 			entry.Class, entry.InputEncoding, entry.OutputEncoding, entry.PlainValue = publicPresent(contract.Plain), publicPresent(contract.InputEncodingBase64), publicPresent(contract.OutputEncodingRaw), publicPresent(body)
 			input.Entries.Value[at] = entry
 		}
-		v := NewPublicConfigurationValidator(nil)
+		v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 		got := v.Validate(t.Context(), input)
 		if !got.Valid || !got.Complete || !got.DiagnosticsComplete || len(got.Diagnostics) != 0 || len(got.Configuration.Entries.Value) != 512 {
 			t.Fatal("exact retained-set maximum refused", got.Diagnostics)

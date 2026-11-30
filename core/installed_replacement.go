@@ -59,7 +59,7 @@ func newInstalledReplacement(i ReplacementInstallation, target ReplacementTarget
 		goal.ApprovalRole != contract.NormalSigningRole && goal.ApprovalRole != contract.RecoverySigningRole || goal.SigningSelector == "" && goal.EncryptionSelector == "" {
 		return nil, contract.ErrRecord
 	}
-	if !replacementSelector(i.ExpectedStore.Family, goal.SigningSelector, true) || !replacementSelector(i.ExpectedStore.Family, goal.EncryptionSelector, false) {
+	if !replacementSelector(i.ExpectedStore.Checks, goal.SigningSelector, true) || !replacementSelector(i.ExpectedStore.Checks, goal.EncryptionSelector, false) {
 		return nil, contract.ErrRecord
 	}
 	if goal.EncryptionSelector == "" {
@@ -97,19 +97,8 @@ func newInstalledReplacement(i ReplacementInstallation, target ReplacementTarget
 	return &installedReplacement{installation: i, target: target, goal: goal, recipient: recipient, recipientRow: row, entropy: rand.Reader}, nil
 }
 
-func replacementSelector(family contract.Family, selector string, signing bool) bool {
-	if selector == "" {
-		return true
-	}
-	if family == contract.GCP {
-		_, ok := contract.ParseGCPKeySelector(selector, signing)
-		return ok
-	}
-	if family == contract.AWS {
-		_, ok := contract.ParseAWSKeySelector(selector, signing)
-		return ok
-	}
-	return false
+func replacementSelector(checks contract.ProviderChecks, selector string, signing bool) bool {
+	return selector == "" || checks.AcceptsKeySelector(selector, signing)
 }
 
 func ownReplacementRecipients(rows []ReplacementRecipientFact) ([]ReplacementRecipientFact, error) {

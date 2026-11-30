@@ -245,7 +245,7 @@ func parseDomain(p *parser, m *Model) {
 			}
 		case "store":
 			seen |= 2
-			parseStore(p, &m.Store)
+			parseStore(p, m)
 		case "authority":
 			seen |= 4
 			parseRole(p, &m.Authority, false, nil)
@@ -259,37 +259,23 @@ func parseDomain(p *parser, m *Model) {
 	required(p, seen, 31)
 	m.Store.Provider = m.Provider
 }
-func parseStore(p *parser, s *contract.StoreLocation) {
+func parseStore(p *parser, m *Model) {
 	span := p.mark(SpanDomain, 1)
 	defer func() { p.record(span) }()
-	seen := 0
-	var ownerToken Span
-	p.object(4, func(k string) {
-		switch k {
-		case "region":
-			seen |= 1
-			s.Region = p.text(64, false, false)
-		case "bucket":
-			seen |= 2
-			s.Bucket = p.text(222, false, false)
-		case "prefix":
-			seen |= 4
-			s.PrefixBeforeHEAD = p.text(contract.MaxStorePrefixLength, false, false)
-		case "expected_owner":
-			seen |= 8
-			ownerToken = p.mark(0, 0)
-			s.ExpectedOwner = p.text(12, false, false)
-		default:
-			p.failMember("unknown-field")
+	fields := make(map[string]string)
+	tokens := make(map[string]Span)
+	p.object(64, func(key string) {
+		if _, duplicate := fields[key]; duplicate {
+			p.failMember("duplicate-key")
+			return
 		}
+		fields[key] = p.text(contract.MaxStoreConfigurationLength, false, false)
+		tokens[key] = p.token
 	})
-	if seen&7 != 7 {
-		p.failContext("missing-required-field")
-	}
-	if seen&8 != 0 && s.ExpectedOwner == "" {
-		p.failFieldValue("invalid-owner", "expected_owner", ownerToken)
-	}
+	m.storeFields = fields
+	m.storeFieldTokens = tokens
 }
+
 func parseRole(p *parser, r *Role, recovery bool, enabled *bool) {
 	span := p.mark(SpanRole, 0)
 	defer func() { p.record(span) }()
@@ -575,21 +561,30 @@ func spanDiagnostic(m *Model, index uint32, field, reason string, cause error) *
 	return d
 }
 func validateEditable(m *Model) error {
-	if !contract.StoreLocationValid(m.Store) || m.Provider == contract.AWS && m.Store.ExpectedOwner == "" {
-		return sourceError("domain.store", "invalid-store")
+	canonical, field, reason := parseStoreFields(m.Provider, m.storeFields)
+	if reason != "" {
+		path := "domain.store"
+		if field != "" {
+			path += "." + field
+		}
+		token := m.storeFieldTokens[field]
+		return &Diagnostic{Field: path, Reason: reason, Offset: token.Offset, Line: token.Line, Column: token.Column}
 	}
+	m.Store = canonical
+	m.storeFields = nil
+	m.storeFieldTokens = nil
 	roles := []Role{m.Authority}
 	if m.RecoveryEnabled {
 		roles = append(roles, m.Recovery)
 	}
 	for _, r := range roles {
-		if !contract.PublicKeySelectorValid(m.Provider, r.SigningSelector, true) || !contract.PublicKeySelectorValid(m.Provider, r.EncryptionSelector, false) {
+		if !contract.PublicKeySelectorShapeValid(r.SigningSelector) || !contract.PublicKeySelectorShapeValid(r.EncryptionSelector) {
 			return sourceError("domain", "invalid-key-selector")
 		}
 	}
 	known := make(map[string]bool, len(m.Recipients))
 	for _, r := range m.Recipients {
-		if !contract.PublicKeySelectorValid(m.Provider, r.Selector, false) {
+		if !contract.PublicKeySelectorShapeValid(r.Selector) {
 			return sourceError("recipients", "invalid-key-selector")
 		}
 		known[r.Reference] = true

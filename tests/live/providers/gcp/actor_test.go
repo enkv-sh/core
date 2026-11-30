@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -273,7 +274,15 @@ func TestGCPActorBackendPreservesStoreConfiguration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := contract.StoreConfiguration{Provider: contract.GCP, ConstructionProfile: contract.StoreConstructionProfile, DomainID: env.Domain, Region: "us-central1", Bucket: "test-bucket", PrefixBeforeHEAD: prefix}
+			var location []byte
+			for _, field := range []string{"us-central1", "test-bucket", prefix} {
+				location = binary.BigEndian.AppendUint32(location, uint32(len(field)))
+				location = append(location, field...)
+			}
+			want := contract.StoreConfiguration{Provider: contract.GCP, ConstructionProfile: contract.StoreConstructionProfile, StoreContractID: gcp.Contracts().Store,
+				DomainID: env.Domain, Location: string(location), Region: "us-central1", Bucket: "test-bucket", PrefixBeforeHEAD: prefix}
+			canonical := want
+			canonical.Region, canonical.Bucket, canonical.PrefixBeforeHEAD, canonical.ExpectedOwner = "", "", "", ""
 			reader := backend.Store.(*gcpActorReadStore)
 			if reader.readStore.Descriptor() != reader.Store.Descriptor() {
 				t.Fatal("reader construction changed the Store descriptor")
@@ -288,7 +297,7 @@ func TestGCPActorBackendPreservesStoreConfiguration(t *testing.T) {
 					continue
 				}
 				decoded, err := contract.DecodeStoreConfiguration(body)
-				if err != nil || decoded != want || contract.Hash(body) != backend.Store.Descriptor().Identity {
+				if err != nil || decoded != canonical || contract.Hash(body) != backend.Store.Descriptor().Identity {
 					t.Error("constructed Store configuration does not round-trip to its descriptor", err)
 				}
 			}

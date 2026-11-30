@@ -17,8 +17,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	records "enkv.sh/core/internal/testrecords"
 )
 
 const golangciLintVersion = "2.14.0"
@@ -363,10 +361,8 @@ type lintSource struct {
 
 func lintModuleFlags(root, module string) []string {
 	flags := []string{"-mod=readonly"}
-	if module == "core" {
-		flags = append(flags, "-modfile="+assemblyModfile(root, "hermetic", "memory"))
-	} else if module == "crypto" || module == "providers/aws" || module == "providers/gcp" {
-		flags = append(flags, "-modfile="+filepath.Join(root, module, "telemetry_test.mod"))
+	if input := moduleTestModfile(root, module); input != "" {
+		flags = append(flags, "-modfile="+input)
 	}
 	return flags
 }
@@ -533,7 +529,16 @@ func lintSourcePathsForModules(ctx context.Context, root string, unavailable, fa
 	sums := []string{"tests/hermetic/hermetic.sum", "crypto/telemetry_test.sum", "providers/aws/telemetry_test.sum", "providers/gcp/telemetry_test.sum"}
 	for _, module := range moduleRoots {
 		sums = append(sums, module+"/go.sum")
+		if input := moduleTestModfile(root, module); input != "" {
+			name, err := sourceLabel(root, input)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, name)
+			sums = append(sums, strings.TrimSuffix(name, ".mod")+".sum")
+		}
 	}
+
 	for _, name := range sums {
 		physical, err := sourcePath(root, name)
 		if err != nil {
@@ -575,9 +580,9 @@ func lintReplacements(root string) (map[string]string, error) {
 		return nil, err
 	}
 	for _, item := range []struct{ source, target string }{
-		{"records", "testrecords"}, {"catalog", "testcatalog"},
+		{"tests/shared/records", "testrecords"}, {qualificationRecordsSource, "testrecords"}, {"tests/shared/catalog", "testcatalog"},
 	} {
-		directory, err := records.SafePath(root, "tests/shared/"+item.source)
+		directory, err := sourcePath(root, item.source)
 		if err != nil {
 			return nil, errors.New("lint dependency source path refused")
 		}
@@ -590,7 +595,7 @@ func lintReplacements(root string) (map[string]string, error) {
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
 				continue
 			}
-			source, err := records.SafePath(root, filepath.Join("tests/shared", item.source, entry.Name()))
+			source, err := sourcePath(root, filepath.ToSlash(filepath.Join(item.source, entry.Name())))
 			if err != nil {
 				return nil, errors.New("lint dependency source path refused")
 			}
@@ -628,6 +633,15 @@ func buildLintAssemblyWithFailures(ctx context.Context, root, directory string, 
 	assemblyRoot := filepath.Join(directory, "source")
 	if err := os.Mkdir(assemblyRoot, 0700); err != nil {
 		return "", nil, err
+	}
+	for _, source := range sourceOwners() {
+		owner, err := moduleSourceDirectory(assemblyRoot, source)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := os.MkdirAll(owner, 0700); err != nil {
+			return "", nil, err
+		}
 	}
 	sources := make([]lintSource, 0, len(files))
 	for _, name := range files {

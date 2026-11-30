@@ -43,7 +43,7 @@ func anchorBinding(role uint8, arn string, der []byte, trust contract.ID) contra
 		SigningProfile: contract.P256SigningProfile, BindingID: id, KeySelector: arn,
 		SPKI: der, Fingerprint: fingerprint,
 		Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id,
-			Trust: trust, PublicKey: fingerprint, Interpretation: contract.InterpretationID(),
+			Trust: trust, PublicKey: fingerprint, Interpretation: Contracts().InterpretationID(),
 			ControlIncarnationID: id, Epoch: 1},
 	}
 }
@@ -136,7 +136,22 @@ func TestPublicSigningAnchorPinsOneResourceAndHasNoSign(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := anchor.QualifySigningBinding(context.Background(), binding)
+			scope, err := contract.NewTrustUsageScope(binding.BindingID, Contracts().Trust, binding, contract.OrdinaryWrapSubject, binding.Binding.ControlIncarnationID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := anchor.QualifySigningBindingScoped(context.Background(), binding, scope)
+			if got.Usage == nil || contract.ValidateTrustUsage(scope, anchor.UsageProfile(), *got.Usage, true) != nil {
+				t.Fatal("scoped public use missing or invalid", got)
+			}
+			wantUses := uint32(1)
+			if role == contract.RecoverySigningRole {
+				wantUses = 2
+			}
+			if len(got.Usage.Uses) != 1 || got.Usage.Uses[0].Counts != (contract.UseCounts{Completed: wantUses}) {
+				t.Fatal("public qualification reported different actual calls", got.Usage)
+			}
+			got.Usage = nil
 			wantRole := contract.NormalSignerTarget
 			wantOperations := []string{"TrentService.GetPublicKey"}
 			if role == contract.RecoverySigningRole {

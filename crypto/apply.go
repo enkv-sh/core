@@ -25,6 +25,7 @@ type applyAdmission struct {
 	routeID                                contract.ID
 	registryChanged                        bool
 	recipientPublic                        map[contract.ID]PublicKeyQualifier
+	qualificationProfiles                  map[contract.ID]contract.KeyQualificationProfile
 	authorityIndex                         int
 	sealedInputCores                       []contract.SealedInputCore
 	equalOnlySources                       []string
@@ -94,7 +95,7 @@ func (r *Runtime) admitApplyOperationOwned(operation uint16, retiredSlot *uint16
 	if _, err := contract.EncodeApplyContext(q.Context); err != nil {
 		return nil, ErrAdmission
 	}
-	if _, err := contract.ControlCoreLength(control); err != nil || control.Provider != r.family || control.DomainID != q.Context.DomainID || control.CompatibilityID != q.Context.CompatibilityID || control.CryptoSupportID != contract.CryptoSupportID() {
+	if _, err := contract.ControlCoreLength(control); err != nil || control.Provider != r.family || control.DomainID != q.Context.DomainID || control.CompatibilityID != q.Context.CompatibilityID || control.CryptoSupportID != r.contracts.CryptoSupportID() {
 		return nil, ErrAdmission
 	}
 	// The private parent fixes the unchanged receipt projection independently of
@@ -163,7 +164,7 @@ func (r *Runtime) admitApplyOperationOwned(operation uint16, retiredSlot *uint16
 	if authority < 0 || ordinary != expectedOrdinary || ordinary > contract.CryptoMaxRecipients || !sameApplyBinding(q.Bindings[authority].Binding, control.AuthorityKMSBinding) {
 		return nil, ErrAdmission
 	}
-	if control.Recovery != nil && (recovery < 0 || !sameApplyBinding(q.Bindings[recovery].Binding, control.Recovery.KMS) || !contract.IndependentKMSBindings(control.AuthorityKMSBinding, control.Recovery.KMS)) {
+	if control.Recovery != nil && (recovery < 0 || !sameApplyBinding(q.Bindings[recovery].Binding, control.Recovery.KMS) || !contract.IndependentQualifiedKMSBindings(control.AuthorityKMSBinding, control.Recovery.KMS, r.contracts.KMS, r.identities)) {
 		return nil, ErrAdmission
 	}
 	for _, before := range plainBefore {
@@ -320,7 +321,15 @@ func (r *Runtime) admitApplyOperationOwned(operation uint16, retiredSlot *uint16
 			return nil, ErrAdmission
 		}
 	}
-	a := &applyAdmission{stage: contract.CryptoCompare, request: owned, requestDigest: contract.Hash(body), requestLength: len(body), control: ownedControl, operationKind: operation, routeID: routeID, registryChanged: registryChanged, recipientPublic: recipientPublic, authorityIndex: authority, sealedInputCores: cores, equalOnlySources: equalOnlySources, plainBefore: beforeCopy, requiredSupport: support, receiptRequired: receiptRequired, supportTransition: pinned}
+	profiles := make(map[contract.ID]contract.KeyQualificationProfile, len(recipientPublic))
+	for id, route := range recipientPublic {
+		profile := route.QualificationProfile()
+		if !profile.Valid() || profile.ContractID != r.contracts.KMS {
+			return nil, ErrAdmission
+		}
+		profiles[id] = profile
+	}
+	a := &applyAdmission{qualificationProfiles: profiles, stage: contract.CryptoCompare, request: owned, requestDigest: contract.Hash(body), requestLength: len(body), control: ownedControl, operationKind: operation, routeID: routeID, registryChanged: registryChanged, recipientPublic: recipientPublic, authorityIndex: authority, sealedInputCores: cores, equalOnlySources: equalOnlySources, plainBefore: beforeCopy, requiredSupport: support, receiptRequired: receiptRequired, supportTransition: pinned}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed || r.slot != nil {

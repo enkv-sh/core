@@ -383,7 +383,7 @@ func (s *StateSession) compareWithOutputObserved(ctx context.Context, input []Ap
 			return nil, refused(AdmissionInvalid)
 		}
 		parent.used = true
-		op := &cryptoOperation{observation: parent.observation, source: exchangeSource(q.Context), adapter: parent.crypto, instance: parent.instance, context: q.Context, deadline: parent.deadline, bindings: q.Bindings, authority: s.admission.recipient, sourceCount: comparisonPrivateSourceCount(q), qualificationCounts: c.qualificationCounts()}
+		op := &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: parent.observation, source: exchangeSource(q.Context), adapter: parent.crypto, instance: parent.instance, context: q.Context, deadline: parent.deadline, bindings: q.Bindings, authority: s.admission.recipient, sourceCount: comparisonPrivateSourceCount(q), qualificationCounts: c.qualificationCounts(cryptoPublicReadLimit(parent.crypto, s.admission.store.Contracts.KMS))}
 		reply, result := op.exchange(ctx, contract.CryptoCompare, body)
 		if result.Outcome != 0 {
 			return nil, result

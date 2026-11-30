@@ -324,7 +324,7 @@ func parseKey(p *parser, selector string, signing bool) Key {
 			seen |= 1
 			actual := p.text(1024, false, false)
 			k.Selector = actual
-			if !contract.PublicKeySelectorValid(p.provider, actual, signing) {
+			if !contract.PublicKeySelectorShapeValid(actual) {
 				p.failValue("invalid-key-selector")
 			}
 			if selector != "" && actual != selector {
@@ -523,7 +523,8 @@ func join(m *Model) error {
 	}
 	if m.Observation != nil {
 		s, e := contract.DecodeStoreConfiguration(m.Observation.StoreConfiguration)
-		if e != nil || s.DomainID != m.DomainID || s.Provider != m.Provider || s.Region != m.Store.Region || s.Bucket != m.Store.Bucket || s.PrefixBeforeHEAD != m.Store.PrefixBeforeHEAD || s.ExpectedOwner != m.Store.ExpectedOwner {
+		location, valid := DecodeStoreLocation(s)
+		if e != nil || !valid || s.DomainID != m.DomainID || s.Provider != m.Provider || location.Location != m.Store.Location || location.Owner != m.Store.Owner {
 			return sourceError("observation.store_configuration", "store-mismatch")
 		}
 	}

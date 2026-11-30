@@ -126,7 +126,7 @@ func TestSignedGenesisWrongConfigurationLengthRefusesCompleteReconstruction(t *t
 	candidate := candidateProbeForSelected(t, env, f.session)
 	candidate.head.Body = bytes.Clone(headBody)
 	candidate.head.Token = store.objects[store.desc.HeadKey].Token
-	public, result := anchorPublicCandidate(ctx, candidate, env.Domain, &candidateQualifierProbe{}, nil)
+	public, result := anchorPublicCandidate(ctx, candidate, env.Domain, candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("independently qualified signed candidate refused before closure", result)
 	}

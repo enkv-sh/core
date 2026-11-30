@@ -114,8 +114,9 @@ func configurationNormalizePluginsWithOutputValidator(ctx context.Context, trust
 		}
 	}
 	type destinationNormalizer struct {
-		id        string
-		validator *outputhost.PublicValidator
+		configContractID string
+		id               string
+		validator        *outputhost.PublicValidator
 	}
 	byDestination := make([]destinationNormalizer, 0, len(model.Outputs))
 	for i := range model.Outputs {
@@ -158,7 +159,7 @@ func configurationNormalizePluginsWithOutputValidator(ctx context.Context, trust
 				return nil, nil, err
 			}
 		}
-		byDestination = append(byDestination, destinationNormalizer{id: binding.DestinationID, validator: validator})
+		byDestination = append(byDestination, destinationNormalizer{id: binding.DestinationID, validator: validator, configContractID: binding.Binding.Destination.ConfigContractID})
 		if err := checkSource(ctx); err != nil {
 			return nil, nil, err
 		}
@@ -191,7 +192,20 @@ func configurationNormalizePluginsWithOutputValidator(ctx context.Context, trust
 	if err := configurationProjectNormalized(model, proposed); err != nil {
 		return nil, nil, err
 	}
-	validator := core.NewPublicConfigurationValidator(interpret)
+	qualifyContinuity := core.PublicOutputContinuityQualifier(func(callCtx context.Context, destinationID, configContractID string, request output.ResourceContinuityRequest) error {
+		index := slices.IndexFunc(byDestination, func(row destinationNormalizer) bool { return row.id == destinationID })
+		if index < 0 || byDestination[index].configContractID != configContractID {
+			return outputhost.ErrArtifactMissing
+		}
+		if err := checkSource(callCtx); err != nil {
+			return err
+		}
+		if _, err := byDestination[index].validator.QualifyResourceContinuity(callCtx, request); err != nil {
+			return err
+		}
+		return checkSource(callCtx)
+	})
+	validator := core.NewPublicConfigurationValidator(publicProviderSelection, interpret).WithOutputContinuity(qualifyContinuity)
 	check := validator.Validate
 	if proposed {
 		check = validator.ValidateProposed
@@ -351,10 +365,10 @@ func configurationProtocolDestination(v contract.OutputDestination) output.Desti
 	return output.Destination{ConfigContractID: v.ConfigContractID, ServiceContractID: v.ServiceContractID, CanonicalSettings: v.CanonicalSettings, Policy: output.Policy{ContractID: v.Policy.ContractID, Data: v.Policy.Data}, Capabilities: output.ActionCapabilities(v.Capabilities)}
 }
 func configurationOutputTarget(v output.Target, policy contract.OutputPolicy) contract.OutputTarget {
-	return contract.OutputTarget{ServiceContractID: v.ServiceContractID, TargetContractID: v.TargetContractID, CanonicalTarget: v.CanonicalTarget, ConsumerLocator: v.ConsumerLocator, TargetData: v.TargetData, PayloadEncoding: v.PayloadEncoding, LocatorRequiresCreation: v.LocatorRequiresCreation, Capabilities: contract.OutputActionCapabilities(v.Capabilities), CreateValueBounds: contract.OutputPayloadBounds(v.CreateValueBounds), WriteValueBounds: contract.OutputPayloadBounds(v.WriteValueBounds), Policy: contract.OutputPolicy{ContractID: policy.ContractID, Data: policy.Data}}
+	return contract.OutputTarget{ServiceContractID: v.ServiceContractID, TargetContractID: v.TargetContractID, CanonicalTarget: v.CanonicalTarget, ConsumerLocator: v.ConsumerLocator, TargetData: v.TargetData, PayloadEncoding: v.PayloadEncoding, WriteSettings: v.WriteSettings, ConsumerParameters: v.ConsumerParameters, WriteSemanticsID: v.WriteSemanticsID, LocatorRequiresCreation: v.LocatorRequiresCreation, Capabilities: contract.OutputActionCapabilities(v.Capabilities), CreateValueBounds: contract.OutputPayloadBounds(v.CreateValueBounds), WriteValueBounds: contract.OutputPayloadBounds(v.WriteValueBounds), Policy: contract.OutputPolicy{ContractID: policy.ContractID, Data: policy.Data}}
 }
 func configurationCanonicalTarget(v contract.PublicOutputTarget) contract.OutputTarget {
-	return contract.OutputTarget{ServiceContractID: v.ServiceContractID.Value, TargetContractID: v.TargetContractID.Value, CanonicalTarget: v.CanonicalTarget.Value, ConsumerLocator: v.ConsumerLocator.Value, TargetData: v.TargetData.Value, PayloadEncoding: v.PayloadEncoding.Value, LocatorRequiresCreation: v.LocatorRequiresCreation.Value, Capabilities: v.Capabilities.Value, CreateValueBounds: v.CreateValueBounds.Value, WriteValueBounds: v.WriteValueBounds.Value, Policy: contract.OutputPolicy{ContractID: v.ConsumerPolicy.Value.ContractID, Data: v.ConsumerPolicy.Value.Data}}
+	return contract.OutputTarget{ServiceContractID: v.ServiceContractID.Value, TargetContractID: v.TargetContractID.Value, CanonicalTarget: v.CanonicalTarget.Value, ConsumerLocator: v.ConsumerLocator.Value, TargetData: v.TargetData.Value, PayloadEncoding: v.PayloadEncoding.Value, WriteSettings: v.WriteSettings.Value, ConsumerParameters: v.ConsumerParameters.Value, WriteSemanticsID: v.WriteSemanticsID.Value, LocatorRequiresCreation: v.LocatorRequiresCreation.Value, Capabilities: v.Capabilities.Value, CreateValueBounds: v.CreateValueBounds.Value, WriteValueBounds: v.WriteValueBounds.Value, Policy: contract.OutputPolicy{ContractID: v.ConsumerPolicy.Value.ContractID, Data: v.ConsumerPolicy.Value.Data}}
 }
 
 type configurationNormalizationError struct {

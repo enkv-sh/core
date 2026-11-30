@@ -132,7 +132,7 @@ func (a *generatedAdmission) admitCanonical(entry contract.GeneratorDeclarationE
 	}
 	selected := input[index]
 	s := selected.Selection
-	wrapIndex, _, valid := checkConsumerSelection(s, a.control.Provider)
+	wrapIndex, _, valid := checkConsumerSelection(s, a.control.Provider, a.control.CryptoSupportID)
 	if !valid || !generatedCanonicalEntryMatches(selected) || s.Core != core || s.EntryDigest != entryDigest ||
 		s.DomainID != a.request.Context.DomainID || s.HEADDigest != a.request.Context.PredecessorHEADDigest || s.AccessRoot != a.request.Context.CurrentAccessRoot ||
 		s.Binding.SubjectID != a.control.AuthorityRecipientID || !sameGeneratedBinding(s.Binding.Binding, a.control.AuthorityKMSBinding) ||
@@ -476,7 +476,7 @@ func (r *Runtime) admitGeneratedConsumer(id, purpose, sinkID, routeID contract.I
 	if r == nil || id.IsZero() || purpose.IsZero() || sinkID.IsZero() || routeID.IsZero() || sink == nil || !validDeadline(deadline) || sink.Identity() != sinkID {
 		return ErrAdmission
 	}
-	index, packet, ok := checkConsumerSelection(selected.Selection, r.family)
+	index, packet, ok := checkConsumerSelection(selected.Selection, r.family, r.contracts.CryptoSupportID())
 	if !ok || !generatedCanonicalEntryMatches(selected) || !generatedCanonicalOwnerMatches(selected) {
 		return ErrAdmission
 	}

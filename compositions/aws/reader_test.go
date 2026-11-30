@@ -43,7 +43,7 @@ func readerConfig(t *testing.T) ReaderConfig {
 	if _, err := (core.PublicBasis{Descriptor: basisImage.Descriptor}).ControlCore(cell.Store.Domain, store.Descriptor()); err != nil {
 		t.Fatal("independent complete basis refused", err)
 	}
-	validator := core.NewPublicConfigurationValidator(nil)
+	validator := core.NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	return ReaderConfig{Candidate: awsprovider.CandidateReadConfig{Region: cell.Store.Region, Bucket: cell.Store.Bucket, Prefix: cell.Store.Prefix, ExpectedBucketOwner: cell.Store.ExpectedBucketOwner, CredentialRoute: cell.Store.CredentialRoute, Credentials: cell.Store.Credentials, Transport: cell.Store.Transport, Timeout: cell.Store.Timeout}, ExpectedDomain: cell.Store.Domain, ExpectedStore: store.Descriptor(), PublicBasis: core.PublicBasis{Descriptor: basisImage.Descriptor}, Validator: validator}
 }
 

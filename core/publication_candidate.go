@@ -85,7 +85,7 @@ func (plan *publicationPlan) publicationSelectedProgressMatches(selected selecte
 		return false
 	}
 	coordinate := selected.coordinates[p.coordinate]
-	if coordinate.LastBindingIncarnationID != p.binding || coordinate.LastEntryIncarnationID != p.target.EntryIncarnationID || coordinate.DeletionTargetRowDigest != p.targetDigest || coordinate.OwnedBirthAttemptID != p.attempts[0] {
+	if coordinate.LastBindingIncarnationID != p.binding || coordinate.LastEntryIncarnationID != p.target.EntryIncarnationID || coordinate.OwnedBirthAttemptID != p.attempts[0] {
 		return false
 	}
 	for i := 0; i < position; i++ {
@@ -269,7 +269,13 @@ func (plan *publicationPlan) preparePublicationReservation(ctx context.Context, 
 		}
 		birth = &b
 	}
-	facts, err := private.Check(ctx, publicationActionCheckInput{DestinationID: p.destination, ConfigContractID: p.configContractID, DomainID: s.root.Domain, Action: action, Target: p.target, Coordinate: coordinate, Birth: birth, UncertainCreate: uncertain, ExclusiveNamespaceDigest: p.exclusive, PayloadLength: publicationActionLength(action, p.payloadLength), Deadline: plan.input.deadline})
+	if p.continuityOriginal != nil {
+		original, present := selected.markers[p.continuityOriginal.AttemptID]
+		if !present || original != *p.continuityOriginal || !contract.PublicationContinuityOriginalMatches(coordinate, p.target, p.destination, original) {
+			return nil, nil, refused(DifferentSelection)
+		}
+	}
+	facts, err := private.Check(ctx, publicationActionCheckInput{DestinationID: p.destination, ConfigContractID: p.configContractID, DomainID: s.root.Domain, Action: action, Target: p.target, Coordinate: coordinate, Birth: birth, ContinuityOriginal: p.continuityOriginal, UncertainCreate: uncertain, ExclusiveNamespaceDigest: p.exclusive, PayloadLength: publicationActionLength(action, p.payloadLength), Deadline: plan.input.deadline})
 	if err != nil || !publicationFactsMatch(p, action, facts) {
 		return nil, nil, refused(InvalidIntent)
 	}
@@ -314,7 +320,13 @@ func (plan *publicationPlan) preparePublicationReservation(ctx context.Context, 
 	if err != nil {
 		return nil, nil, refused(InvalidIntent)
 	}
-	marker := contract.PublicationMarker{Schema: 5, DomainID: s.root.Domain, OperationID: plan.operation, AttemptID: attempt, CoordinateID: p.coordinate, PublicationIncarnationID: coordinate.CurrentPublicationIncarnationID, AdmissionOrdinal: coordinate.LastAdmissionOrdinal, Projection: projection, ProjectionCommitment: commitment, ExecutorID: hex.EncodeToString(p.facts.ExecutorID[:]), CredentialRouteID: hex.EncodeToString(p.facts.CredentialRouteID[:]), BlockerCount: uint16(len(blockers)), State: contract.PublicationMayHaveEntered, LateEffectRisk: coordinate.LateEffectRisk, Evidence: contract.PublicationEvidence{Schema: 3, Entry: contract.PublicationMayHaveEnteredEntry, Class: contract.PublicationUnproved, ResponseContractDigest: response}}
+	if action == contract.PublicationCreateEmpty || action == contract.PublicationCreateWithValue {
+		coordinate, err = publicationCreationCoordinate(coordinate, p)
+		if err != nil {
+			return nil, nil, refused(InvalidRelation)
+		}
+	}
+	marker := contract.PublicationMarker{Schema: contract.PublicationMarkerSchema, DomainID: s.root.Domain, OperationID: plan.operation, AttemptID: attempt, CoordinateID: p.coordinate, PublicationIncarnationID: coordinate.CurrentPublicationIncarnationID, AdmissionOrdinal: coordinate.LastAdmissionOrdinal, Projection: projection, ProjectionCommitment: commitment, ExecutorID: hex.EncodeToString(p.facts.ExecutorID[:]), CredentialRouteID: hex.EncodeToString(p.facts.CredentialRouteID[:]), BlockerCount: uint16(len(blockers)), State: contract.PublicationMayHaveEntered, LateEffectRisk: coordinate.LateEffectRisk, Evidence: contract.PublicationEvidence{Schema: 3, Entry: contract.PublicationMayHaveEnteredEntry, Class: contract.PublicationUnproved, ResponseContractDigest: response}}
 	if len(blockers) > 0 || s.publicationDomainWideWarning() != 0 {
 		marker.LateEffectRisk = 1
 	}
@@ -324,6 +336,7 @@ func (plan *publicationPlan) preparePublicationReservation(ctx context.Context, 
 	}
 	if action == contract.PublicationCreateEmpty || action == contract.PublicationCreateWithValue {
 		marker.BirthServiceContractID, marker.BirthTargetContractID = p.target.ServiceContractID, p.target.TargetContractID
+		marker.DeletionTargetDigest = coordinate.DeletionTargetDigest
 	}
 	reserve := contract.OutputReserveSubject{Schema: 5, Action: action, DomainID: s.root.Domain, OperationID: plan.operation, AttemptID: attempt, PredecessorRevisionID: s.head.Core.Revision, PredecessorFullHEADDigest: contract.Hash(s.body), PredecessorToken: s.token, CurrentAccessRoot: s.root.CurrentAccess.AccessRoot, ConfigurationDigest: s.root.OutputConfiguration.ConfigurationDigest, CoordinateID: p.coordinate, PublicationIncarnationID: coordinate.CurrentPublicationIncarnationID, AdmissionOrdinal: coordinate.LastAdmissionOrdinal, BindingIncarnationID: projection.BindingIncarnationID, EntryIncarnationID: projection.EntryIncarnationID, TargetRowDigest: projection.TargetRowDigest, OwnedBirthAttemptID: projection.OwnedBirthAttemptID, UncertainCreateAttemptID: projection.UncertainCreateAttemptID, ExclusiveNamespaceDigest: projection.ExclusiveNamespaceDigest, ValueBasisDigest: projection.ValueBasisDigest, PolicyDigest: projection.PolicyDigest, RequestContractDigest: projection.RequestContractDigest, BlockerCount: marker.BlockerCount, BlockerDigest: marker.BlockerDigest}
 	if birth != nil {
@@ -343,27 +356,7 @@ func (plan *publicationPlan) preparePublicationReservation(ctx context.Context, 
 		if coordinate.OwnerState == contract.PublicationOwnerQualified {
 			return nil, nil, refused(InvalidRelation)
 		}
-		if coordinate.DeletionTargetRowDigest.IsZero() {
-			if coordinate.OwnerState != contract.PublicationOwnerNone || coordinate.PossibleRemoteObject != 0 || coordinate.LateEffectRisk != 0 {
-				return nil, nil, refused(InvalidRelation)
-			}
-			coordinate.LastBindingIncarnationID = p.binding
-			coordinate.LastEntryIncarnationID = p.target.EntryIncarnationID
-			coordinate.DeletionTargetRowDigest = p.targetDigest
-			coordinate.DeletionDestinationID = p.destination
-			coordinate.DeletionConsumerLocator = p.target.ConsumerLocator
-			coordinate.DeletionTargetContractID = p.target.TargetContractID
-			coordinate.DeletionConfigContractID = p.configContractID
-			coordinate.DeletionTargetData = bytes.Clone(p.target.TargetData)
-			coordinate.DeletionCredentialRouteContractID = p.facts.CredentialRouteContractID
-			coordinate.LocatorRequiresCreation = p.target.LocatorRequiresCreation
-			coordinate.DeletionPayloadEncoding = p.target.PayloadEncoding
-		} else if coordinate.LastBindingIncarnationID != p.binding || coordinate.LastEntryIncarnationID != p.target.EntryIncarnationID ||
-			coordinate.DeletionTargetRowDigest != p.targetDigest || coordinate.DeletionDestinationID != p.destination ||
-			(!p.target.LocatorRequiresCreation && coordinate.DeletionConsumerLocator != p.target.ConsumerLocator) || coordinate.DeletionTargetContractID != p.target.TargetContractID ||
-			coordinate.DeletionConfigContractID != p.configContractID || !bytes.Equal(coordinate.DeletionTargetData, p.target.TargetData) || coordinate.LocatorRequiresCreation != p.target.LocatorRequiresCreation || coordinate.DeletionPayloadEncoding != p.target.PayloadEncoding {
-			return nil, nil, refused(InvalidRelation)
-		}
+
 		coordinate.OwnerState, coordinate.PossibleRemoteObject = contract.PublicationOwnerUncertainCreate, 1
 	}
 	selected.coordinates[p.coordinate], selected.markers[attempt] = coordinate, marker
@@ -395,7 +388,7 @@ func (plan *publicationPlan) preparePublicationReservation(ctx context.Context, 
 	if err != nil {
 		return nil, nil, refused(InvalidProof)
 	}
-	owner, err := private.NewOwner(ctx, publicationOwnerInput{Projection: projection, DestinationID: p.destination, ConfigContractID: p.configContractID, Target: p.target, Coordinate: selected.coordinates[p.coordinate], Birth: birth, UncertainCreate: uncertain, ActionCheck: facts, Deadline: plan.input.deadline})
+	owner, err := private.NewOwner(ctx, publicationOwnerInput{Projection: projection, DestinationID: p.destination, ConfigContractID: p.configContractID, Target: p.target, Coordinate: selected.coordinates[p.coordinate], Birth: birth, ContinuityOriginal: p.continuityOriginal, UncertainCreate: uncertain, ActionCheck: facts, Deadline: plan.input.deadline})
 	if owner == nil {
 		return nil, nil, refused(CustodyUnavailable)
 	}

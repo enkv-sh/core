@@ -16,7 +16,7 @@ func publicConfigurationBackingBounded(v contract.PublicConfiguration) bool {
 	typed += uint64(len(v.Recipients.Value)) * uint64(unsafe.Sizeof(contract.PublicRecipient{}))
 	typed += uint64(len(v.OutputBindings.Value)) * uint64(unsafe.Sizeof(contract.PublicOutputBinding{}))
 	typed += uint64(len(v.Routing.Value)) * uint64(unsafe.Sizeof(contract.PublicRoutingRule{}))
-	sources := uint64(32 + 6*len(v.Entries.Value) + 7*len(v.Recipients.Value) + 2*len(v.OutputBindings.Value) + len(v.Routing.Value))
+	sources := uint64(35 + 6*len(v.Entries.Value) + 7*len(v.Recipients.Value) + 2*len(v.OutputBindings.Value) + len(v.Routing.Value))
 	for _, entry := range v.Entries.Value {
 		typed += uint64(32 * len(entry.Memberships.Value))
 		if entry.Generated != nil {
@@ -27,7 +27,7 @@ func publicConfigurationBackingBounded(v contract.PublicConfiguration) bool {
 	for _, binding := range v.OutputBindings.Value {
 
 		typed += uint64(len(binding.Targets.Value)) * uint64(unsafe.Sizeof(contract.PublicOutputTarget{}))
-		sources += uint64(11 * len(binding.Targets.Value))
+		sources += uint64(14 * len(binding.Targets.Value))
 	}
 	for _, group := range v.Groups.Value {
 		typed += uint64(unsafe.Sizeof(group)) + uint64(len(group))*uint64(unsafe.Sizeof(""))

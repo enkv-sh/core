@@ -34,7 +34,7 @@ type publicationCheckedValue struct {
 	rawLength     uint32
 }
 
-func checkPublicationValue(projection contract.PublicationProjection, selected *publicationSelectedValue, family contract.Family) (publicationCheckedValue, contract.PublicationValueBasis, error) {
+func checkPublicationValue(projection contract.PublicationProjection, selected *publicationSelectedValue, family contract.Family, support contract.ID) (publicationCheckedValue, contract.PublicationValueBasis, error) {
 	if selected == nil {
 		return publicationCheckedValue{}, contract.PublicationValueBasis{}, errPublicationPayload
 	}
@@ -60,7 +60,7 @@ func checkPublicationValue(projection contract.PublicationProjection, selected *
 				ContentLength: entry.ContentLength, InputEncoding: entry.InputEncoding, RetainedLength: entry.RetainedLength, ConfidentialityClass: contract.Plain, SemanticCommitment: digest}, nil
 	}
 	secret := selected.Secret
-	index, packet, valid := checkConsumerSelection(*secret, family)
+	index, packet, valid := checkConsumerSelection(*secret, family, support)
 	if !valid || secret.DomainID != projection.DomainID || secret.Binding.SubjectID != projection.ActingRecipientID ||
 		secret.Entry.ConfidentialityClass != contract.Secret {
 		return publicationCheckedValue{}, contract.PublicationValueBasis{}, errPublicationPayload
@@ -79,7 +79,7 @@ type publicationDeletionSelection struct {
 }
 
 func publicationDeletionTargetMatches(projection contract.PublicationProjection, destinationID string, target contract.OutputTarget, deletion *publicationDeletionSelection) bool {
-	if deletion == nil || target.Policy.ContractID != "" || len(target.Policy.Data) != 0 {
+	if deletion == nil || target.Policy.ContractID != "" || len(target.Policy.Data) != 0 || len(target.WriteSettings) != 0 || len(target.ConsumerParameters) != 0 || target.WriteSemanticsID != "" {
 		return false
 	}
 	c := deletion.Coordinate
@@ -112,7 +112,7 @@ func publicationDeletionTargetMatches(projection contract.PublicationProjection,
 	}
 	if marker.DomainID != projection.DomainID || marker.CoordinateID != projection.CoordinateID ||
 		(marker.Projection.Action != contract.PublicationCreateEmpty && marker.Projection.Action != contract.PublicationCreateWithValue) ||
-		marker.Projection.BindingIncarnationID != projection.BindingIncarnationID || marker.Projection.EntryIncarnationID != projection.EntryIncarnationID || marker.Projection.TargetRowDigest != projection.TargetRowDigest || marker.BirthServiceContractID != target.ServiceContractID || marker.BirthTargetContractID != target.TargetContractID {
+		marker.Projection.BindingIncarnationID != projection.BindingIncarnationID || marker.Projection.EntryIncarnationID != projection.EntryIncarnationID || !contract.PublicationRetainedCreationMatches(c, *marker) {
 		return false
 	}
 	if projection.Action == contract.PublicationDeleteOwned {
@@ -164,7 +164,7 @@ func publicationTargetMatches(projection contract.PublicationProjection, destina
 // zero-length selected value returns a distinct owned, nonnil empty payload.
 func preparePublicationValue(ctx context.Context, projection contract.PublicationProjection, destinationID string,
 	target contract.OutputTarget, deletion *publicationDeletionSelection, selected *publicationSelectedValue, route KeyAccess,
-	minimum, maximum int) ([]byte, []contract.KeyUseRow, contract.CryptoResultCode) {
+	minimum, maximum int, support contract.ID) ([]byte, []contract.KeyUseRow, contract.CryptoResultCode) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, nil, contract.CryptoCancelled
 	}
@@ -186,7 +186,7 @@ func preparePublicationValue(ctx context.Context, projection contract.Publicatio
 	if route != nil {
 		family = route.Family()
 	}
-	checked, value, err := checkPublicationValue(projection, selected, family)
+	checked, value, err := checkPublicationValue(projection, selected, family, support)
 	if err != nil || value.EntryIncarnationID != target.EntryIncarnationID || checked.entry.OutputEncoding != target.PayloadEncoding {
 		return nil, nil, contract.CryptoInvalidAdmission
 	}
@@ -339,7 +339,7 @@ func (r *Runtime) preparePublicationOwned(ctx context.Context, id, sinkID, route
 	defer stop()
 	privateCtx := telemetry.PrivateContext(a.ctx, ctx)
 	payload, uses, code := preparePublicationValue(privateCtx, projection, destinationID, target,
-		deletion, selected, route, minimum, maximum)
+		deletion, selected, route, minimum, maximum, r.contracts.CryptoSupportID())
 	if code != contract.CryptoSuccess {
 		r.finishSession(a.session)
 		return uses, code

@@ -23,7 +23,7 @@ func TestPrivateRouteWitnessSeparatesProviderOutcomes(t *testing.T) {
 				recovery = row.Binding
 			}
 		}
-		if !contract.IndependentKMSBindings(authority, recovery) {
+		if !contract.ReleasedKMSBindingsIndependent(authority, recovery) {
 			t.Fatal("witness keys are not independent")
 		}
 		for _, tc := range []struct {
@@ -91,7 +91,7 @@ func TestPrivateRouteWitnessClearsPacketCapacityAndConsumesRuntime(t *testing.T)
 			f := New(t, contract.AWS, id("packet-witness"), false, []contract.ID{id("authority")})
 			binding := f.Bindings()[0].Binding
 			route := &witnessDamagedRoute{keyRoute: &keyRoute{owner: f, subject: f.authority, id: f.routes[binding.BindingID]}, damage: damage}
-			runtime, err := privatecrypto.New(contract.AWS, []privatecrypto.KeyAccess{route})
+			runtime, err := privatecrypto.New(ProviderContracts(contract.AWS), []privatecrypto.KeyAccess{route})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -144,7 +144,7 @@ func TestPrivateRouteWitnessRefusesLocalInputsBeforeCallingRoute(t *testing.T) {
 				want = contract.CryptoCancelled
 			case "admitted-runtime":
 				q, deadline := facadeInitRequest(t, f)
-				if err := f.AdmitInit(q, contract.CryptoSupportID(), deadline); err != nil {
+				if err := f.AdmitInit(q, ProviderContracts(f.family).CryptoSupportID(), deadline); err != nil {
 					t.Fatal(err)
 				}
 			}

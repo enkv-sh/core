@@ -27,6 +27,13 @@ type publicCryptoReplies struct {
 
 func (capture *publicCryptoReplies) InstanceID() contract.ID { return capture.inner.InstanceID() }
 
+func (capture *publicCryptoReplies) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := capture.inner.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
+}
+
 func (capture *publicCryptoReplies) Exchange(ctx context.Context, request contract.CryptoRequest) contract.CryptoResponse {
 	reply := capture.inner.Exchange(ctx, request)
 	encoded, err := json.Marshal(reply)

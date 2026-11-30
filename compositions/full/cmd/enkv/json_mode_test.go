@@ -151,7 +151,8 @@ func TestCommandHelpListsSupportedOptions(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"--help"}, []string{"prepare", "init", "set", "apply", "plan", "publish", "generated", "inspect", "receipt", "manifest", "materialize", "abandon", "gc", "keys", "rename", "recipients", "recover", "rekey"}},
+		{[]string{"version", "--help"}, []string{"enkv version"}},
+		{[]string{"--help"}, []string{"version", "prepare", "init", "set", "apply", "plan", "publish", "generated", "inspect", "receipt", "manifest", "materialize", "abandon", "gc", "keys", "rename", "recipients", "recover", "rekey"}},
 		{[]string{"prepare", "--help"}, []string{"--source", "--source-format", "upgrade", "normal-signing-key", "telemetry-config"}},
 		{[]string{"init", "--help"}, []string{"--source", "--source-format", "json", "log-level"}},
 		{[]string{"apply", "--help"}, []string{"--source", "publish", "retire-generator", "republish-after-unknown"}},

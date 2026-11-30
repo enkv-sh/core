@@ -16,7 +16,7 @@ import (
 
 func admitReaderReplacement(t testing.TB, s *StateSession, keys *custody.Fixture, recipient contract.ID, successor contract.KMSBinding) *AdmittedRecipientReplacement {
 	t.Helper()
-	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: recipient}, Before: *s.recipientRecord(recipient).CurrentBinding, Successor: successor}
+	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: s.admission.store.Contracts.CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: recipient}, Before: *s.recipientRecord(recipient).CurrentBinding, Successor: successor}
 	p, ok := s.planRecipientReplacement(t.Context(), intent)
 	if !ok {
 		t.Fatal("recipient replacement plan refused")
@@ -263,11 +263,7 @@ func TestReaderReplacementRefusesUnadmittedBindingAndPredecessor(t *testing.T) {
 // full_only: false
 func TestReaderReplacementQualificationUsesMatchProvider(t *testing.T) {
 	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
-		expected := uint32(2)
-		if family == contract.GCP {
-			expected = 3
-		}
-		for _, count := range []uint32{0, 1, expected, expected + 1} {
+		for _, count := range []uint32{0, 1, 2, 3, 4} {
 			t.Run(fmt.Sprintf("%d/%d", family, count), func(t *testing.T) {
 				env, keys := genesisEnvironment(t, family, false)
 				f := newEnvironmentFixture(t, context.Background(), env, []int{1}, false)
@@ -276,8 +272,9 @@ func TestReaderReplacementQualificationUsesMatchProvider(t *testing.T) {
 				defer keys.RetireAccess()
 				keys.SetQualificationUses(count)
 				candidate, result := f.session.PrepareRecipientReplacement(context.Background(), permit, env.Trust)
-				if (candidate != nil) != (count == expected) {
-					t.Fatal("provider public-read count was not enforced", count, result)
+				profile := keys.Crypto().(contract.KeyQualificationRuntime).QualificationProfile()
+				if (candidate != nil) != (count > 0 && count <= profile.PublicReadLimit) {
+					t.Fatal("complete public qualification did not follow admitted ceiling", count, profile.PublicReadLimit, result)
 				}
 			})
 		}

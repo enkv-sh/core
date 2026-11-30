@@ -98,6 +98,7 @@ type StateSession struct {
 	normalReceiptSlices            *normalReceiptSlices
 	outputConfigurationRoot        contract.ID
 	publicationProof               *selectedPublicationProof
+	publicationContinuitySource    *publicationContinuityProvenance
 	publicationFacts               map[generatedRecordKey]selectedPublicationRecord
 	accessLocations                map[materialIdentity]materialLocation
 	valueReaders                   map[contract.ID][]contract.ID
@@ -212,7 +213,7 @@ func (s *StateSession) authenticateHeadResponse(ctx context.Context, r contract.
 			return authenticatedHead{}, unavailableStoreRead(r)
 		}
 	}
-	if len(r.Body) > contract.MaxHeadLength || !r.Token.Valid() || r.Token.Family != s.admission.store.Family || (s.token.Valid() && r.Token == s.token && !bytes.Equal(r.Body, s.body)) {
+	if len(r.Body) > contract.MaxHeadLength || !s.admission.store.AcceptsToken(r.Token) || (s.token.Valid() && r.Token == s.token && !bytes.Equal(r.Body, s.body)) {
 		return authenticatedHead{}, failure(IntegrityFailure, InvalidFormat)
 	}
 	h, err := format.DecodeHead(r.Body)
@@ -268,7 +269,7 @@ func (s *StateSession) ordinaryHeadProofFailure(ctx context.Context, head format
 	if !validAggregate(root) {
 		return failure(IntegrityFailure, InvalidRelation)
 	}
-	binding, valid := candidateSelectionSignature(head, root, contract.NormalSigningRole)
+	binding, valid := candidateSelectionSignature(head, root, s.admission.store.Contracts, s.admission.store.Checks, contract.NormalSigningRole)
 	if !valid || !signingBindingEqual(binding, expected.NormalSigning) {
 		return invalid
 	}
@@ -423,7 +424,7 @@ func (s *StateSession) readImageFromHead(ctx context.Context, current authentica
 			return nil, failure(IntegrityFailure, InvalidRelation)
 		}
 		if !CurrentControlMatches(actual, expected) {
-			binding, valid := candidateSelectionSignature(h, root, contract.NormalSigningRole)
+			binding, valid := candidateSelectionSignature(h, root, a.store.Contracts, a.store.Checks, contract.NormalSigningRole)
 			if !valid || !signingBindingEqual(binding, expected.NormalSigning) {
 				return nil, failure(IntegrityFailure, InvalidProof)
 			}
@@ -707,7 +708,7 @@ func selectedValueFrom(domain contract.ID, root format.Root, pages *[contract.Ma
 	if err != nil {
 		return contract.ValueCore{}, contract.CanonicalPayload{}, contract.AccessRecord{}, false
 	}
-	c, err := contract.ValueCoreForEntry(domain, contract.CompatibilityID(), *m)
+	c, err := contract.ValueCoreForEntry(domain, root.CurrentAccess.Core.CompatibilityID, *m)
 	if err != nil || p.CryptoSupportID != c.CryptoSupportID {
 		return contract.ValueCore{}, contract.CanonicalPayload{}, contract.AccessRecord{}, false
 	}

@@ -19,7 +19,7 @@ func selectedProjectionFixture(t *testing.T) (context.Context, context.CancelFun
 		suppliedSecret(t, env, "projected secret", "private observation", custody.StandardValue)))
 	ctx, cancel := context.WithTimeout(setup, time.Minute)
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, f.session), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		cancel()
 		t.Fatal("public anchor", result)
@@ -86,7 +86,7 @@ func reconstructProjectionFixture(t *testing.T, env fixtureEnvironment, selected
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	engine, err := NewInstalledReconstruction(ReconstructionInstallation{
-		Candidate: candidateProbeForSelected(t, env, selected), Normal: &candidateQualifierProbe{},
+		Candidate: candidateProbeForSelected(t, env, selected), Normal: candidateQualifier(env),
 		Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration}, Result{}
 		},

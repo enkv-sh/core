@@ -24,8 +24,9 @@ type Config struct {
 
 func CompatibilityManifest() contract.CompatibilityManifest {
 	return contract.CompatibilityManifest{
-		Identity: contract.Hash([]byte("enkv/composition/gcp/v1")), Core: contract.CoreVersion, Engine: contract.EngineVersion, Format: contract.FormatVersion, ComponentContract: contract.ComponentContractVersion, Crypto: contract.CryptoVersion, CryptoProfile: contract.CryptoProfile,
-		Components:    []contract.ComponentImplementation{{Family: contract.GCP, Kind: contract.StoreComponentKind, Class: gcpprovider.StoreClass, Module: "enkv.sh/providers/gcp", Version: "v0.0.0"}, {Family: contract.GCP, Kind: contract.TrustComponentKind, Class: gcpprovider.TrustClass, Module: "enkv.sh/providers/gcp", Version: "v0.0.0"}},
+		Contracts: gcpprovider.Contracts(),
+		Identity:  contract.Hash([]byte("enkv/composition/gcp/v1")), Core: contract.CoreVersion, Engine: contract.EngineVersion, Format: contract.FormatVersion, ComponentContract: contract.ComponentContractVersion, Crypto: contract.CryptoVersion, CryptoProfile: contract.CryptoProfile,
+		Components:    []contract.ComponentImplementation{{Family: contract.GCP, Kind: contract.StoreComponentKind, Class: gcpprovider.StoreClass, Module: "enkv.sh/providers/gcp", Version: gcpprovider.Version}, {Family: contract.GCP, Kind: contract.TrustComponentKind, Class: gcpprovider.TrustClass, Module: "enkv.sh/providers/gcp", Version: gcpprovider.Version}},
 		Verifiers:     []contract.VerifierParser{{Family: contract.GCP, Class: gcpprovider.VerifierClass, Parse: gcpprovider.ParseVerifier}},
 		Constructions: []contract.ConstructionClass{{Family: contract.GCP, Kind: contract.StoreComponentKind, Class: gcpprovider.StoreClass}, {Family: contract.GCP, Kind: contract.TrustComponentKind, Class: gcpprovider.TrustClass}},
 	}
@@ -49,10 +50,7 @@ func New(ctx context.Context, c Config) (contract.Cell, error) {
 	if err != nil {
 		return contract.Cell{}, err
 	}
-	sid, tid := s.Descriptor().Identity, t.Identity()
-	body := append([]byte("ENKV/CELL/GCP/v1\x00"), sid[:]...)
-	body = append(body, tid[:]...)
-	return contract.Cell{Store: s, Trust: t, Crypto: crypto, Identity: contract.Hash(body)}, nil
+	return contract.NewCell(gcpprovider.Contracts(), s, t, crypto)
 }
 
 // NewAuthority constructs only the Store and normal Trust routes used by an

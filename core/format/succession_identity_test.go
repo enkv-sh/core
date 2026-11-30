@@ -43,7 +43,10 @@ func successionRotatedKMSKey(t testing.TB, offset int64) []byte {
 
 func successionIdentityFixture(t testing.TB) SuccessionIdentityPlan {
 	t.Helper()
-	root := rootFixture(t)
+	return successionIdentityWithRoot(t, rootFixture(t))
+}
+func successionIdentityWithRoot(t testing.TB, root Root) SuccessionIdentityPlan {
+	t.Helper()
 	root.ValueEntryPages, root.Names = [contract.MaxValueEntryPages]*Ref{}, nil
 	root.ValueEntryCount, root.RawBytes, root.MembershipCount, root.ChildCount = 0, 0, 0, 3
 	root.ChildEncodedBytes = uint64(root.Recipients[4].Length) + uint64(root.AdministrativeIndex.Length) + uint64(root.RequiredSupport[0].Length)
@@ -161,7 +164,7 @@ func successionIdentityForRequest(t testing.TB, q contract.SuccessionRequestCore
 
 // full_only: false
 func TestSuccessionIdentityDerivesTypedCandidate(t *testing.T) {
-	p := successionIdentityFixture(t)
+	p := successionIdentityWithRoot(t, rootFixtureAtSchema(t, 5))
 	got, err := DeriveSuccessionIdentity(p)
 	if err != nil || got.RequestIdentityDigest.IsZero() {
 		t.Fatal("valid typed succession identity refused", err)
@@ -183,14 +186,14 @@ func TestSuccessionIdentityDerivesTypedCandidate(t *testing.T) {
 		digest string
 	}{
 		{"entry", got.PhaseEntry, 4667, "9c1a92c396898dc4bede661d026a0aec0c386e6c71f37fad9e547cbf2b107ac0"},
-		{"binding", got.TransitionBinding, 804, "7829fb41200d6d063326000fb6d36ab1bde362f44d65af78c314315f8b5b720b"},
-		{"graph", got.Graph, 3399, "b6e4debc37445eb88457c7833eb2c226137a4a80fb9cb14f41daca83a405fe33"},
+		{"binding", got.TransitionBinding, 797, "8a6bd870ae2dde2965b41ae6084ecabd0c2d9859ff7e4c6bd0775ec2aa7dee8a"},
+		{"graph", got.Graph, 3399, "1a340f3598da53508ef5eab73da7110eb8c260b31f83e4680e71268739d252b2"},
 	} {
 		if row.got.Digest != successionLiteralID(t, row.digest) || row.got.Length != row.length || row.got.Count != 1 {
 			t.Fatalf("%s differs from fixed descriptor: %+v", row.name, row.got)
 		}
 	}
-	if got.RequestIdentityDigest != successionLiteralID(t, "bee9435ac0ee97b26821ef352c7b8db82dc9f8e2ed4ba7edac4ffe3910c0589b") {
+	if got.RequestIdentityDigest != successionLiteralID(t, "ee4b19bae1f19629a576323bed7936fac92f4b47daeca00c888b9d559d2ae2f4") {
 		t.Fatal("request identity differs from fixed literal")
 	}
 }

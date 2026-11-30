@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"enkv.sh/core/contract"
+	"enkv.sh/providers/aws/storeconfig"
 	"enkv.sh/telemetry"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -19,7 +20,7 @@ import (
 
 const maximumObjectKeyLength = 1024
 
-const StoreClass = "aws-s3-regional-v2"
+const StoreClass = storeconfig.Namespace
 
 var accountPattern = regexp.MustCompile(`^[0-9]{12}$`)
 
@@ -29,6 +30,9 @@ var accountPattern = regexp.MustCompile(`^[0-9]{12}$`)
 // the TLS policy and disables proxying, redirects, HTTP/2, compression and
 // connection reuse. Unsupported TLS state and caller TLS dialers are refused.
 type StoreConfig struct {
+	// SourceConfiguration is an exact helper selected by a validated source
+	// basis. Nil constructs the current v2 helper. Credentials remain local.
+	SourceConfiguration                         *contract.StoreConfiguration
 	Region, Bucket, ExpectedBucketOwner, Prefix string
 	Domain, CredentialRoute                     contract.ID
 	Credentials                                 aws.CredentialsProvider
@@ -38,6 +42,7 @@ type StoreConfig struct {
 
 type Store struct {
 	config     StoreConfig
+	selected   contract.StoreConfiguration
 	descriptor contract.Descriptor
 	client     *http.Client
 }
@@ -46,6 +51,11 @@ var _ contract.Store = (*Store)(nil)
 var _ contract.ConditionalDeleteStore = (*Store)(nil)
 
 func NewStore(c StoreConfig) (*Store, error) {
+	if c.SourceConfiguration != nil {
+		selected := *c.SourceConfiguration
+		c.SourceConfiguration = nil
+		return NewStoreFromConfiguration(c, selected)
+	}
 	if !validStore(c) {
 		return nil, ErrConstruction
 	}
@@ -63,9 +73,9 @@ func validStore(c StoreConfig) bool {
 	return err == nil
 }
 func storeConfiguration(c StoreConfig) contract.StoreConfiguration {
-	return contract.StoreConfiguration{Provider: contract.AWS, ConstructionProfile: contract.StoreConstructionProfile,
-		DomainID: c.Domain, Region: c.Region, Bucket: c.Bucket, PrefixBeforeHEAD: c.Prefix,
-		ExpectedOwner: c.ExpectedBucketOwner}
+	l, _ := storeconfig.Location(c.Region, c.Bucket, c.Prefix, c.ExpectedBucketOwner)
+	selected, _ := storeconfig.Configuration(c.Domain, l)
+	return selected
 }
 func keyLimit(prefix string, domain contract.ID, key string) int {
 	if key == prefix+"/HEAD" {
@@ -87,7 +97,7 @@ func newStore(c StoreConfig, rt http.RoundTripper) (*Store, error) {
 		return nil, err
 	}
 	host := "s3." + c.Region + ".amazonaws.com"
-	s := &Store{config: c, descriptor: d}
+	s := &Store{config: c, selected: storeConfiguration(c), descriptor: d}
 	s.client = ownedClient(rt, host, c.Timeout)
 	return s, nil
 }
@@ -99,12 +109,15 @@ func storeDescriptor(c StoreConfig) (contract.Descriptor, error) {
 	if err != nil {
 		return contract.Descriptor{}, ErrConstruction
 	}
-	d := contract.Descriptor{Family: contract.AWS, Identity: id, Coordinate: coordinate, NonBody: nonbody, Prefix: c.Prefix, HeadKey: c.Prefix + "/HEAD"}
+	d := contract.Descriptor{Checks: Checks(), Contracts: Contracts(), Family: contract.AWS, Identity: id, Coordinate: coordinate, NonBody: nonbody, Prefix: c.Prefix, HeadKey: c.Prefix + "/HEAD"}
 	return d, nil
 }
 func (s *Store) Descriptor() contract.Descriptor { return s.descriptor }
 func (s *Store) StoreConfiguration() contract.StoreConfiguration {
-	return storeConfiguration(s.config)
+	if s == nil {
+		return contract.StoreConfiguration{}
+	}
+	return s.selected
 }
 func (s *Store) sdk(creds aws.CredentialsProvider) *s3.Client {
 	return storeClient(s.client, s.config.Region, creds)
@@ -159,7 +172,7 @@ func readS3Object(ctx context.Context, client *http.Client, region, bucket, owne
 		return contract.ReadResult{Status: contract.ReadUnavailable, Reason: contract.ReasonTransport}
 	}
 	token := contract.Token{Family: contract.AWS, Value: observation.responseETag}
-	if int64(len(body)) != *out.ContentLength || len(body) > int(limit) || !token.Valid() || aws.ToString(out.ETag) != token.Value {
+	if int64(len(body)) != *out.ContentLength || len(body) > int(limit) || !validStoreToken(token.Value) || aws.ToString(out.ETag) != token.Value {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonMalformed}
 	}
 	return contract.ReadResult{Status: contract.ReadOK, Body: body, Token: token}
@@ -186,7 +199,7 @@ func (s *Store) CompareAndSwap(ctx context.Context, key string, token contract.T
 	ctx, call := startTelemetryDetails(ctx, telemetry.OpStoreCompareAndSwap, storeDetails(s, key))
 	call.InputBytes(int64(len(body)))
 	defer func() { finishWriteTelemetry(call, result) }()
-	if s == nil || !s.descriptor.Valid() || key != s.descriptor.HeadKey || token.Family != contract.AWS || !token.Valid() {
+	if s == nil || !s.descriptor.Valid() || key != s.descriptor.HeadKey || token.Family != contract.AWS || !validStoreToken(token.Value) {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonConstruction}
 	}
 	return s.write(ctx, key, token, body, true)
@@ -196,10 +209,10 @@ func (s *Store) DeleteIfToken(ctx context.Context, key string, token contract.To
 	ctx, call := startTelemetryDetails(ctx, telemetry.OpCleanup, storeDetails(s, key))
 	defer func() { finishWriteTelemetry(call, result) }()
 	if s == nil || !s.descriptor.Valid() || key == s.descriptor.HeadKey ||
-		keyLimit(s.config.Prefix, s.config.Domain, key) == 0 || token.Family != contract.AWS || !token.Valid() {
+		keyLimit(s.config.Prefix, s.config.Domain, key) == 0 || token.Family != contract.AWS || !validStoreToken(token.Value) {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonConstruction}
 	}
-	ctx = operationContext(ctx, maximumPublicResponseBytes)
+	ctx = s.mutationContext(ctx, http.MethodDelete, key, token.Value, nil)
 	creds, ok := retrieve(ctx, s.config.Credentials)
 	if !ok {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonAccess, NotSent: true}
@@ -229,7 +242,7 @@ func (s *Store) write(ctx context.Context, key string, token contract.Token, bod
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonLimit}
 	}
 	frozen := bytes.Clone(body)
-	ctx = operationContext(ctx, maximumPublicResponseBytes)
+	ctx = s.mutationContext(ctx, http.MethodPut, key, token.Value, frozen)
 	creds, ok := retrieve(ctx, s.config.Credentials)
 	if !ok {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonAccess, NotSent: true}
@@ -280,4 +293,42 @@ func storeWriteFailureReason(err error, status int, code string) contract.Reason
 	default:
 		return contract.ReasonMalformed
 	}
+}
+
+// NewStoreFromConfiguration retains one exact validated source helper. The
+// current credential/transport setup must name the same resource and owner.
+func NewStoreFromConfiguration(c StoreConfig, selected contract.StoreConfiguration) (*Store, error) {
+	c.SourceConfiguration = nil
+	location, valid := storeconfig.Location(c.Region, c.Bucket, c.Prefix, c.ExpectedBucketOwner)
+	if !valid || !storeconfig.MatchConfiguration(location, selected) || selected.DomainID != c.Domain {
+		return nil, ErrConstruction
+	}
+	transport, err := privateTransport(c.Transport)
+	if err != nil {
+		return nil, err
+	}
+	return newStoreFromConfiguration(c, transport, selected)
+}
+
+func newStoreFromConfiguration(c StoreConfig, transport http.RoundTripper, selected contract.StoreConfiguration) (*Store, error) {
+	c.SourceConfiguration = nil
+	location, valid := storeconfig.Location(c.Region, c.Bucket, c.Prefix, c.ExpectedBucketOwner)
+	if !valid || !storeconfig.MatchConfiguration(location, selected) || selected.DomainID != c.Domain {
+		return nil, ErrConstruction
+	}
+	source, err := newStore(c, transport)
+	if err != nil {
+		return nil, err
+	}
+	identity, err := contract.StoreConfigurationID(selected)
+	if err != nil {
+		return nil, ErrConstruction
+	}
+	projected, ok := storeconfig.DecodeConfiguration(selected)
+	if !ok {
+		return nil, ErrConstruction
+	}
+	selected.Region, selected.Bucket, selected.PrefixBeforeHEAD, selected.ExpectedOwner = projected.Region, projected.Bucket, projected.PrefixBeforeHEAD, projected.ExpectedOwner
+	source.selected, source.descriptor.Identity = selected, identity
+	return source, nil
 }

@@ -74,7 +74,7 @@ func TestSecretAccessIdentityMatchesIndependentLiterals(t *testing.T) {
 		identity string
 		delta    string
 	}{
-		{contract.OperationEnvelopeRekey, DeriveEnvelopeRekeyIdentity, "c1382e08603bf5e239c37dc5d10f78ba0c3c4fe18b9cda9f756f2a173189dac8", "a260508fd03fafafd836061beefe80f3023b557edf7f467e783260f5de25c471"},
+		{contract.OperationEnvelopeRekey, DeriveEnvelopeRekeyIdentity, "17a9447556aff24018847709f13a6d4e8ff795d614ab877f0440d1c54e056a75", "a260508fd03fafafd836061beefe80f3023b557edf7f467e783260f5de25c471"},
 	} {
 		p := secretAccessIdentityFixture(t, tc.kind)
 		got, err := tc.derive(p)

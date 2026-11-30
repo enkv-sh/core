@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"errors"
 	"reflect"
 	"sync"
@@ -119,7 +121,7 @@ func TestInstalledMutationGuardChecksSourcesBeforeCalls(t *testing.T) {
 
 // full_only: false
 func TestInstalledMutationGuardPreservesCapabilitiesAndResults(t *testing.T) {
-	descriptor := contract.Descriptor{Family: contract.GCP, Identity: generatedVectorID(1), Coordinate: generatedVectorID(2), NonBody: generatedVectorID(3), Prefix: "installed", HeadKey: "installed/HEAD"}
+	descriptor := contract.Descriptor{Checks: qualifiedcell.Checks(contract.GCP), Contracts: providercell.Contracts(contract.GCP), Family: contract.GCP, Identity: generatedVectorID(1), Coordinate: generatedVectorID(2), NonBody: generatedVectorID(3), Prefix: "installed", HeadKey: "installed/HEAD"}
 	read := contract.ReadResult{Status: contract.ReadOK, Body: []byte{1, 2}, Token: contract.Token{Family: contract.GCP, Value: "7"}}
 	write := contract.WriteResult{Status: contract.WriteUnknown, Reason: contract.ReasonTransport}
 	backend := &installedGuardFixtureStore{descriptor: descriptor, read: read, write: write}
@@ -158,7 +160,14 @@ func TestInstalledMutationGuardPreservesCapabilitiesAndResults(t *testing.T) {
 	if !reflect.DeepEqual(backend.calls, []string{"read", "create", "create", "cas"}) || checks != 3 || g.SourceError() != nil {
 		t.Fatal("unexpected backend calls or checks", backend.calls, checks, g.SourceError())
 	}
-	configuration := contract.StoreConfiguration{Provider: contract.GCP, ConstructionProfile: contract.StoreConstructionProfile, DomainID: generatedVectorID(4), Region: "us-central1", Bucket: "fixture-bucket", PrefixBeforeHEAD: "installed"}
+	location, valid := qualifiedcell.Location(contract.GCP, "us-central1", "fixture-bucket", "installed", "")
+	if !valid {
+		t.Fatal("invalid current fixture location")
+	}
+	configuration, valid := qualifiedcell.Configuration(contract.GCP, generatedVectorID(4), location)
+	if !valid {
+		t.Fatal("invalid current fixture configuration")
+	}
 	configured, err := newInstalledMutationGuard(&installedGuardFixtureConfiguration{installedGuardFixtureStore: backend, configuration: configuration}, func(context.Context) error { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -375,4 +384,14 @@ func TestInstalledMutationGuardUnknownCASPreservesSelectionFacts(t *testing.T) {
 			observationCheckSelectionFact(t, s, c, owner, before, want)
 		})
 	}
+}
+
+func (t *installedGuardFixtureTrust) UsageProfile() contract.TrustUsageProfile {
+	return contract.TrustUsageProfile{ContractID: providercell.Contracts(contract.GCP).Trust, PublicReadLimit: 2, SigningLimit: 1}
+}
+func (t *installedGuardFixtureTrust) SignScoped(ctx context.Context, q contract.SignRequest, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	return t.Sign(ctx, q)
+}
+func (t *installedGuardFixtureTrust) QualifySigningBindingScoped(ctx context.Context, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	return t.QualifySigningBinding(ctx, b)
 }

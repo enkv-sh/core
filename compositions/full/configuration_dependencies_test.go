@@ -95,11 +95,11 @@ func TestPrepareDependenciesIncludesUnappliedDeclarationsWithoutCredentials(t *t
 			{Role: "generator", Subjects: []uint16{3, 4}, Plugin: dependencyPluginName("cloudflare-account-token"), ProtocolVersion: 5, Status: "unavailable", Reason: "unavailable"},
 			{Role: "generator", Subjects: []uint16{5, 6}, Plugin: dependencyPluginName("local-random-secret"), ProtocolVersion: 5, Status: "unavailable", Reason: "unavailable"},
 			{Role: "generator", Subjects: []uint16{7}, Contract: strings.Repeat("45", 32), ProtocolVersion: 5, Status: "missing", Reason: "selection-required"},
-			{Role: "output", Subjects: []uint16{5}, Plugin: dependencyPluginName("aws-secrets-manager"), ProtocolVersion: 6, Status: "unavailable", Reason: "unavailable"},
+			{Role: "output", Subjects: []uint16{5}, Plugin: dependencyPluginName("aws-secrets-manager"), ProtocolVersion: 8, Status: "unavailable", Reason: "unavailable"},
 		}
 		// Recovered output bindings have no local installation selection.
 		for i, profile := range readerFixtureProfiles() {
-			want = append(want, PrepareDependencyRequirement{Role: "output", Subjects: []uint16{uint16(i)}, Contract: readerFixtureDestination(profile).ConfigContractID, ProtocolVersion: 6, Status: "missing", Reason: "selection-required"})
+			want = append(want, PrepareDependencyRequirement{Role: "output", Subjects: []uint16{uint16(i)}, Contract: readerFixtureDestination(profile).ConfigContractID, ProtocolVersion: 8, Status: "missing", Reason: "selection-required"})
 		}
 		slices.SortFunc(want, func(a, b PrepareDependencyRequirement) int {
 			if a.Role != b.Role {
@@ -270,7 +270,7 @@ func TestPrepareDependenciesDeduplicatesMaximumDeclarations(t *testing.T) {
 		t.Fatal("maximum fixture does not reach its independent declaration bounds", len(model.Entries), generatedCount, len(model.Public.OutputBindings.Value))
 	}
 	got, err := prepareDependencies(ctx, source.pair, model, false)
-	want := []PrepareDependencyRequirement{{Role: "generator", Subjects: []uint16{0}, Plugin: dependencyPluginName("cloudflare-account-token"), ProtocolVersion: 5, Status: "unavailable", Reason: "unavailable"}, {Role: "output", Subjects: []uint16{0}, Plugin: dependencyPluginName("aws-secrets-manager"), ProtocolVersion: 6, Status: "unavailable", Reason: "unavailable"}}
+	want := []PrepareDependencyRequirement{{Role: "generator", Subjects: []uint16{0}, Plugin: dependencyPluginName("cloudflare-account-token"), ProtocolVersion: 5, Status: "unavailable", Reason: "unavailable"}, {Role: "output", Subjects: []uint16{0}, Plugin: dependencyPluginName("aws-secrets-manager"), ProtocolVersion: 8, Status: "unavailable", Reason: "unavailable"}}
 	want[0].Subjects = make([]uint16, 128)
 	for i := range want[0].Subjects {
 		want[0].Subjects[i] = uint16(i)

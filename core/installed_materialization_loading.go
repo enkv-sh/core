@@ -54,7 +54,7 @@ func (i *readerInvocation) refreshMaterializationBasis(ctx context.Context, prev
 	if reason := i.admission.failure(ctx, contract.MaterializationOperation, i.admission.request); reason != "" {
 		return empty, readerRefusal(reason)
 	}
-	if i.source == nil || i.source.Descriptor() != i.admission.store || i.source.StoreConfiguration() != previous.anchor.configuration {
+	if i.source == nil || i.source.Descriptor() != i.admission.store || !i.admission.store.AcceptsStoreConfiguration(i.source.StoreConfiguration()) || !i.admission.store.AcceptsStoreConfiguration(previous.anchor.configuration) {
 		return empty, readerRefusal(contract.ReasonStoreBasisInvalid)
 	}
 	read := ownCandidateRead(i.source.Read(ctx, i.admission.store.HeadKey, contract.MaxHeadLength), contract.MaxHeadLength, nil, 0)
@@ -64,7 +64,7 @@ func (i *readerInvocation) refreshMaterializationBasis(ctx context.Context, prev
 	if read.Status != contract.ReadOK {
 		return empty, readerSelectionFailure(candidateReadFailure(read, true))
 	}
-	if read.Token.Family != i.admission.store.Family || read.Token == previous.anchor.headToken && !bytes.Equal(read.Body, previous.anchor.headBody) {
+	if !i.admission.store.AcceptsToken(read.Token) || read.Token == previous.anchor.headToken && !bytes.Equal(read.Body, previous.anchor.headBody) {
 		return empty, readerSelectionFailure(failure(IntegrityFailure, InvalidFormat))
 	}
 	head, err := format.DecodeHead(read.Body)
@@ -88,7 +88,7 @@ func (i *readerInvocation) refreshMaterializationBasis(ctx context.Context, prev
 	if basis.control.Recovery != nil {
 		recovery = readerSigningQualifier{binding: basis.control.Recovery.Signing}
 	}
-	qualified, result := qualifyCandidateSelection(ctx, head, root, normal, recovery)
+	qualified, result := qualifyCandidateSelection(ctx, head, root, i.admission.store.Contracts, i.admission.store.Checks, normal, recovery)
 	if reason := i.admission.failure(ctx, contract.MaterializationOperation, i.admission.request); reason != "" {
 		return empty, readerRefusal(reason)
 	}

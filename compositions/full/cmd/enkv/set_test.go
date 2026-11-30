@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	"errors"
 	"io"
 	"os"
@@ -86,8 +87,8 @@ func setCommandPreparedSource(t *testing.T) (path string, fileID, predecessor, d
 	if d.Recovery != nil {
 		t.Fatal("local source fixture expects disabled Recovery")
 	}
-	d.InterpretationID, d.TrustInterpretationID = contract.InterpretationID(), contract.TrustInterpretationID()
-	d.CompatibilityID, d.CryptoSupportID = contract.CompatibilityID(), contract.CryptoSupportID()
+	d.InterpretationID, d.TrustInterpretationID = providercell.Contracts(d.Provider).InterpretationID(), providercell.Contracts(d.Provider).TrustInterpretationID()
+	d.CompatibilityID, d.CryptoSupportID = contract.CompatibilityID(), providercell.Contracts(d.Provider).CryptoSupportID()
 	d.NormalSigning.Binding.Interpretation = d.InterpretationID
 	descriptor, err := contract.EncodeGenesisDescriptorCore(d)
 	if err != nil {
@@ -346,10 +347,12 @@ func TestSetCommandPreservesConfirmedDeliveryAfterCleanupFailure(t *testing.T) {
 
 // full_only: false
 func TestSetCommandSourceFailureIdentifiesFault(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
 	input := &setCommandInput{}
 	var out, diagnostic bytes.Buffer
 	args := []string{"--source", filepath.Join(t.TempDir(), "configuration"), "--source-format", "yaml", "--name", "item", "--json"}
-	code := runSetWithSetter(t.Context(), args, input, &out, &diagnostic, func(ctx context.Context, path string, format configuration.Format, name string, in io.ReadCloser, options compositionfull.SetOptions) (*compositionfull.SetResult, error) {
+	code := runSetWithSetter(ctx, args, input, &out, &diagnostic, func(ctx context.Context, path string, format configuration.Format, name string, in io.ReadCloser, options compositionfull.SetOptions) (*compositionfull.SetResult, error) {
 		if err := in.Close(); err != nil {
 			t.Fatal(err)
 		}

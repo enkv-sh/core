@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	"errors"
 	"fmt"
 	"io"
@@ -556,11 +557,11 @@ func controlledRecoveryHandoff(t *testing.T, input workerInput) records.Recovery
 	descriptor := contract.GenesisDescriptorCore{
 		InitID: contract.ID{1}, DomainID: contract.ID{2}, DescriptorArtifactID: contract.ID{3}, ManifestArtifactID: contract.ID{4},
 		Provider: contract.GCP, StoreID: contract.ID{5}, CoordinateID: contract.ID{6}, NonBodyID: contract.ID{7}, TrustID: contract.ID{8},
-		InterpretationID: contract.InterpretationID(), TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+		InterpretationID: providercell.Contracts(contract.GCP).InterpretationID(), TrustInterpretationID: providercell.Contracts(contract.GCP).TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(),
 		AuthorityRecipientID: contract.ID{9},
 		NormalSigning: contract.PublicSigningBinding{Schema: contract.PublicSigningBindingSchema, Role: contract.NormalSigningRole, Provider: contract.GCP, SigningProfile: contract.P256SigningProfile, BindingID: contract.ID{10},
 			KeySelector: "projects/fixture/locations/us-central1/keyRings/ring/cryptoKeys/signing/cryptoKeyVersions/1", SPKI: signing, Fingerprint: contract.Hash(signing),
-			Binding: contract.BindingSubject{Domain: contract.ID{2}, Store: contract.ID{5}, Coordinate: contract.ID{6}, Trust: contract.ID{8}, PublicKey: contract.Hash(signing), Interpretation: contract.InterpretationID(), ControlIncarnationID: contract.ID{13}, Epoch: 1}},
+			Binding: contract.BindingSubject{Domain: contract.ID{2}, Store: contract.ID{5}, Coordinate: contract.ID{6}, Trust: contract.ID{8}, PublicKey: contract.Hash(signing), Interpretation: providercell.Contracts(contract.GCP).InterpretationID(), ControlIncarnationID: contract.ID{13}, Epoch: 1}},
 		Recipients: []contract.RecipientRecord{{RecipientID: contract.ID{9}, Status: contract.CurrentRecipient, CurrentBinding: &kms}},
 	}
 	basis, err := contract.EncodeGenesisDescriptorCore(descriptor)

@@ -94,7 +94,8 @@ func vetLintTools(ctx context.Context, root, lintRoot, bootstrap string) (err er
 		}
 		target := filepath.Join(lintRoot, file.target)
 		if source := replacements[filepath.Join(root, file.target)]; source != "" {
-			if source != filepath.Join(root, file.source) {
+			expected, err := sourcePath(root, file.source)
+			if err != nil || source != expected {
 				return errors.New("lint tool dependency differs from assembly")
 			}
 			dependency, readErr := lintSourceBytes(lintRoot, file.target)
@@ -133,9 +134,14 @@ func lintToolFiles(root, bootstrap string) ([]lintToolFile, error) {
 	}
 	var files []lintToolFile
 	for _, item := range []struct{ source, target string }{
-		{"runner", "testmain"}, {"records", "testrecords"}, {"catalog", "testcatalog"},
+		{"tests/shared/runner", "testmain"}, {qualificationRunnerSource, "testmain"},
+		{"tests/shared/records", "testrecords"}, {qualificationRecordsSource, "testrecords"},
+		{"tests/shared/catalog", "testcatalog"},
 	} {
-		sourceDir := filepath.Join(root, "tests/shared", item.source)
+		sourceDir, err := sourcePath(root, item.source)
+		if err != nil {
+			return nil, err
+		}
 		entries, err := os.ReadDir(sourceDir)
 		if err != nil {
 			return nil, err
@@ -150,11 +156,12 @@ func lintToolFiles(root, bootstrap string) ([]lintToolFile, error) {
 				return nil, fmt.Errorf("test tool overlay differs from %s", item.source)
 			}
 			files = append(files, lintToolFile{
-				source: filepath.ToSlash(filepath.Join("tests/shared", item.source, entry.Name())),
+				source: filepath.ToSlash(filepath.Join(item.source, entry.Name())),
 				target: filepath.ToSlash(filepath.Join("core/internal", item.target, entry.Name())),
 			})
 		}
 	}
+
 	if len(files) == 0 || len(files) != len(overlay.Replace) {
 		return nil, errors.New("test tool overlay source set differs")
 	}

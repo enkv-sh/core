@@ -20,7 +20,7 @@ func TestPrivateFacadeConsumerOracleAndIndependentRoute(t *testing.T) {
 	id := func(s string) contract.ID { return contract.Hash([]byte(s)) }
 	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
 		f := New(t, family, id("consumer fixture"), true, []contract.ID{id("authority"), id("reader")})
-		core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: id("domain"), Name: "first", EntryIncarnationID: id("incarnation"), ValueStateID: id("value"), OriginSnapshotID: id("origin snapshot"), OriginTransitionID: id("transition"), DataKeyID: id("data"), DataKeyEpoch: 1, CommitmentKeyID: id("commitment"), CommitmentKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}
+		core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: ProviderContracts(f.family).CryptoSupportID(), DomainID: id("domain"), Name: "first", EntryIncarnationID: id("incarnation"), ValueStateID: id("value"), OriginSnapshotID: id("origin snapshot"), OriginTransitionID: id("transition"), DataKeyID: id("data"), DataKeyEpoch: 1, CommitmentKeyID: id("commitment"), CommitmentKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}
 		value, ok := syntheticValue(StandardValue)
 		if !ok {
 			t.Fatal("missing synthetic input")

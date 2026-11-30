@@ -32,11 +32,12 @@ func consumeReaderManifest(t *testing.T, artifact []byte) {
 			Content struct {
 				Kind         string `json:"kind"`
 				Destinations []struct {
-					Destination string          `json:"destination_id"`
-					Provider    string          `json:"service_contract_id"`
-					Locator     string          `json:"consumer_locator"`
-					Encoding    string          `json:"payload_encoding"`
-					Policy      json.RawMessage `json:"consumer_policy"`
+					Destination        string          `json:"destination_id"`
+					Provider           string          `json:"service_contract_id"`
+					Locator            string          `json:"consumer_locator"`
+					Encoding           string          `json:"payload_encoding"`
+					ConsumerParameters json.RawMessage `json:"consumer_parameters"`
+					Policy             json.RawMessage `json:"consumer_policy"`
 				} `json:"destinations"`
 			} `json:"content"`
 		} `json:"entries"`
@@ -150,7 +151,7 @@ func consumeReaderManifest(t *testing.T, artifact []byte) {
 			if err := json.Compact(&policy, destination.Policy); err != nil {
 				t.Fatal("consumer policy is invalid", err)
 			}
-			if destination.Destination != oracle.destination || destination.Locator != oracle.locator || destination.Provider != oracle.provider || destination.Encoding != wantEncoding || policy.String() != readerFixturePolicyJSON(domain, oracle.policy) {
+			if destination.Destination != oracle.destination || destination.Locator != oracle.locator || destination.Provider != oracle.provider || destination.Encoding != wantEncoding || string(destination.ConsumerParameters) != "{}" || policy.String() != readerFixturePolicyJSON(domain, oracle.policy) {
 				t.Fatal("consumer metadata differs from independent resource/encoding oracle")
 			}
 			if destination.Provider == "github-actions" {
@@ -189,8 +190,9 @@ func consumeReaderManifest(t *testing.T, artifact []byte) {
 			}
 			var payload struct {
 				ARN     string
-				Binary  string `json:"SecretBinary"`
-				Name    string `json:"name"`
+				Binary  *string `json:"SecretBinary"`
+				Text    *string `json:"SecretString"`
+				Name    string  `json:"name"`
 				Payload struct {
 					Data string `json:"data"`
 				} `json:"payload"`
@@ -198,12 +200,13 @@ func consumeReaderManifest(t *testing.T, artifact []byte) {
 			if json.Unmarshal(body, &payload) != nil {
 				t.Fatal("consumer response decode")
 			}
-			transport := payload.Binary
+			transport := payload.Payload.Data
 			if destination.Provider == "aws-secrets-manager" {
 				want := strings.TrimSuffix(oracle.locator, "?stage=AWSCURRENT")
-				if payload.ARN != want {
-					t.Fatal("AWS returned another resource")
+				if payload.ARN != want || payload.Binary == nil || payload.Text != nil {
+					t.Fatal("AWS returned another resource or value field")
 				}
+				transport = *payload.Binary
 			} else {
 				transport = payload.Payload.Data
 				want := strings.TrimSuffix(oracle.locator, "latest") + "17"

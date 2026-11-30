@@ -8,25 +8,28 @@ import (
 	"enkv.sh/core/format"
 )
 
-// The provider owns a fixed, independently supplied signing selector. Core
-// gives it the selected binding only for equality and public-key qualification.
-// This interface grants no Sign capability.
-type candidateSigningQualifier = ReconstructionSigningAnchor
-
 type candidateSigningQualification struct {
 	contract.SigningQualificationResult
 	outOfBasis bool
 }
 
-type candidateBasisQualifier interface {
-	qualifyCandidateSigningBinding(context.Context, contract.PublicSigningBinding) candidateSigningQualification
+type candidateSigningQualifier interface {
+	qualifyCandidateSigningBinding(context.Context, contract.PublicSigningBinding, contract.ID) candidateSigningQualification
 }
 
-func qualifyCandidateSigningBinding(ctx context.Context, qualifier candidateSigningQualifier, offered contract.PublicSigningBinding) candidateSigningQualification {
-	if qualified, ok := qualifier.(candidateBasisQualifier); ok {
-		return qualified.qualifyCandidateSigningBinding(ctx, offered)
+type installedCandidateQualifier struct {
+	anchor ReconstructionSigningAnchor
+}
+
+func installedSigningQualifier(anchor ReconstructionSigningAnchor) candidateSigningQualifier {
+	if anchor == nil {
+		return nil
 	}
-	return candidateSigningQualification{SigningQualificationResult: qualifier.QualifySigningBinding(ctx, offered)}
+	return installedCandidateQualifier{anchor}
+}
+
+func (q installedCandidateQualifier) qualifyCandidateSigningBinding(ctx context.Context, offered contract.PublicSigningBinding, selected contract.ID) candidateSigningQualification {
+	return candidateSigningQualification{SigningQualificationResult: qualifyScopedSigner(ctx, q.anchor, offered, selected)}
 }
 
 type qualifiedCandidateAnchor struct {
@@ -37,13 +40,12 @@ type qualifiedCandidateAnchor struct {
 // qualifyCandidateSelection tries only roles with a verified complete-selection
 // signature. An unavailable normal lookup may fall through to an applicable
 // recovery anchor; an adequate normal result stops before any recovery lookup.
-func qualifyCandidateSelection(ctx context.Context, h format.Head, root format.Root, normal, recovery candidateSigningQualifier) (qualifiedCandidateAnchor, Result) {
+func qualifyCandidateSelection(ctx context.Context, h format.Head, root format.Root, contracts contract.ProviderContracts, checks contract.ProviderChecks, normal, recovery candidateSigningQualifier) (qualifiedCandidateAnchor, Result) {
 	if ctx == nil || ctx.Err() != nil {
 		return qualifiedCandidateAnchor{}, refused(AdmissionInvalid)
 	}
 	control := root.CurrentAccess.Core.CurrentControl
-	if control.CompatibilityID != contract.CompatibilityID() || control.CryptoSupportID != contract.CryptoSupportID() ||
-		control.NormalSigning.Binding.Interpretation != contract.InterpretationID() {
+	if !h.MatchesProvider(contracts, checks, control) {
 		return qualifiedCandidateAnchor{}, refused(AdmissionInvalid)
 	}
 	var eligibleProof, unavailable, invalid bool
@@ -55,7 +57,7 @@ func qualifyCandidateSelection(ctx context.Context, h format.Head, root format.R
 		{contract.NormalSigningRole, normal, contract.NormalSignerTarget},
 		{contract.RecoverySigningRole, recovery, contract.RecoverySignerTarget},
 	} {
-		binding, eligible := candidateSelectionSignature(h, root, row.role)
+		binding, eligible := candidateSelectionSignature(h, root, contracts, checks, row.role)
 		if !eligible {
 			continue
 		}
@@ -74,7 +76,7 @@ func qualifyCandidateSelection(ctx context.Context, h format.Head, root format.R
 		}
 		offered := binding
 		offered.SPKI = bytes.Clone(binding.SPKI)
-		result := qualifyCandidateSigningBinding(ctx, row.qualifier, offered)
+		result := row.qualifier.qualifyCandidateSigningBinding(ctx, offered, contracts.Trust)
 		if ctx.Err() != nil {
 			return qualifiedCandidateAnchor{}, failure(EvidenceUnavailable, SigningUnavailable)
 		}
@@ -103,7 +105,7 @@ func qualifyCandidateSelection(ctx context.Context, h format.Head, root format.R
 // untrusted. A caller must qualify it against an independently supplied signing
 // resource before treating this result as an anchor. Child and registry proof
 // relations remain for the complete reader.
-func candidateSelectionSignature(h format.Head, root format.Root, role uint8) (contract.PublicSigningBinding, bool) {
+func candidateSelectionSignature(h format.Head, root format.Root, contracts contract.ProviderContracts, checks contract.ProviderChecks, role uint8) (contract.PublicSigningBinding, bool) {
 	var none contract.PublicSigningBinding
 	if role != contract.NormalSigningRole && role != contract.RecoverySigningRole {
 		return none, false
@@ -122,7 +124,7 @@ func candidateSelectionSignature(h format.Head, root format.Root, role uint8) (c
 		return none, false
 	}
 	control := access.Core.CurrentControl
-	if control.TrustInterpretationID != contract.TrustInterpretationID() || h.Core.Store != control.StoreID || h.Core.Coordinate != control.CoordinateID ||
+	if !h.MatchesProvider(contracts, checks, control) || h.Core.Store != control.StoreID || h.Core.Coordinate != control.CoordinateID ||
 		h.Core.NonBody != control.NonBodyID || h.Core.Interpretation != control.NormalSigning.Binding.Interpretation ||
 		h.Core.Trust != control.NormalSigning.Binding.Trust || h.Core.Epoch != control.NormalSigning.Binding.Epoch ||
 		!currentSigningProofs(h, contract.ControlCore{CurrentControl: control}) {

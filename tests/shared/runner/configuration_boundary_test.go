@@ -20,7 +20,7 @@ func TestConfigurationMaintainedModuleRequiresOnlyPublicDependencies(t *testing.
 		t.Fatal("configuration closure absent")
 	}
 	for _, path := range closure.CompiledImports {
-		if path == modulePrefix+"core" || withinModule(path, modulePrefix+"crypto") || withinModule(path, modulePrefix+"providers") || withinModule(path, modulePrefix+"compositions/generatorhost") {
+		if path == modulePrefix+"core" || withinModule(path, modulePrefix+"crypto") || withinModule(path, modulePrefix+"providers") && path != modulePrefix+"providers/aws/storeconfig" && path != modulePrefix+"providers/gcp/storeconfig" || withinModule(path, modulePrefix+"compositions/generatorhost") {
 			t.Fatal("configuration acquired operation authority", path)
 		}
 	}
@@ -60,13 +60,14 @@ func TestNativeProcessObserverCannotEnterProduction(t *testing.T) {
 
 // full_only: false
 func TestConfigurationBoundaryKeepsParsingOutsideOperationAuthority(t *testing.T) {
-	modules := []resolvedModule{{Path: modulePrefix + "compositions/configuration"}, {Path: modulePrefix + "core", Version: "v0.1.1"}, {Path: "enkv.sh/sdk/artifact", Version: "v0.1.1"}}
+	modules := []resolvedModule{{Path: modulePrefix + "compositions/configuration"}, {Path: modulePrefix + "core", Version: "v0.1.3"}, {Path: "enkv.sh/sdk/artifact", Version: "v0.1.3"}}
 	packages := []compiledPackage{{ImportPath: modulePrefix + "compositions/configuration"}, {ImportPath: modulePrefix + "core/contract"}, {ImportPath: "enkv.sh/sdk/artifact/credentialroute"}, {ImportPath: "enkv.sh/sdk/artifact"}}
 	packages = append(packages, compiledPackage{ImportPath: "enkv.sh/sdk/protocols/generator/retained"})
+	packages = append(packages, compiledPackage{ImportPath: modulePrefix + "providers/aws/storeconfig"}, compiledPackage{ImportPath: modulePrefix + "providers/gcp/storeconfig"})
 	if err := checkBoundary("compositions/configuration", modules, packages); err != nil {
 		t.Fatal("shared source contracts refused", err)
 	}
-	for _, path := range []string{"enkv.sh/plugins/generators/cloudflare-account-token/profile", "enkv.sh/plugins/generators/local-random-secret/profile", "enkv.sh/plugins/unlisted/profile", modulePath("core"), modulePath("crypto"), modulePath("providers/aws"), modulePath("providers/gcp"), modulePath("compositions/full"), cloudflareModulePath + "/internal/cloudflare", "enkv.sh/plugins/generators/local-random-secret", "enkv.sh/plugins/generators/local-random-secret/profile/child", modulePath("plugins/aws-output") + "/credential", modulePath("plugins/gcp-output") + "/credential", modulePath("plugins/github-output") + "/credential", "enkv.sh/sdk/protocols/generator/retained/private", "enkv.sh/sdk/generator/retained", "enkv.sh/sdk/artifact/build", "enkv.sh/sdk/artifact/cmd/enkv-plugin-build"} {
+	for _, path := range []string{"enkv.sh/plugins/generators/cloudflare-account-token/profile", "enkv.sh/plugins/generators/local-random-secret/profile", "enkv.sh/plugins/unlisted/profile", modulePath("core"), modulePath("crypto"), modulePath("providers/aws"), modulePath("providers/gcp"), modulePrefix + "providers/aws/keyselector", modulePrefix + "providers/gcp/keyselector", modulePrefix + "providers/aws/storeconfig/child", modulePrefix + "providers/gcp/storeconfig/child", modulePath("compositions/full"), cloudflareModulePath + "/internal/cloudflare", "enkv.sh/plugins/generators/local-random-secret", "enkv.sh/plugins/generators/local-random-secret/profile/child", modulePath("plugins/aws-output") + "/credential", modulePath("plugins/gcp-output") + "/credential", modulePath("plugins/github-output") + "/credential", "enkv.sh/sdk/protocols/generator/retained/private", "enkv.sh/sdk/generator/retained", "enkv.sh/sdk/artifact/build", "enkv.sh/sdk/artifact/cmd/enkv-plugin-build"} {
 		if checkBoundary("compositions/configuration", modules, append(packages, compiledPackage{ImportPath: path})) == nil {
 			t.Fatal("configuration acquired operation or credential reach", path)
 		}

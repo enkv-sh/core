@@ -1,6 +1,8 @@
 package main
 
 import (
+	awskeyselector "enkv.sh/providers/aws/keyselector"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 	"maps"
 	"path/filepath"
@@ -85,18 +87,18 @@ func validatePublicConfigurationEnvironment(environment *environmentFile) error 
 	seen := map[string]bool{}
 	for _, selector := range selectors {
 		value := s[selector.field]
-		if !contract.PublicKeySelectorValid(family, value, selector.signing) || seen[value] {
+		if seen[value] {
 			return refused
 		}
 		seen[value] = true
 		if family == contract.AWS {
-			parsed, _ := contract.ParseAWSKeySelector(value, selector.signing)
-			if parsed.Region != s["region"] || parsed.Account != s["account"] {
+			parsed, ok := awskeyselector.Parse(value, selector.signing)
+			if !ok || parsed.Region != s["region"] || parsed.Account != s["account"] {
 				return refused
 			}
 		} else {
-			parsed, _ := contract.ParseGCPKeySelector(value, selector.signing)
-			if parsed.Region != s["region"] || parsed.Project != s["project"] && parsed.Project != s["project_number"] {
+			parsed, ok := gcpkeyselector.Parse(value, selector.signing)
+			if !ok || parsed.Region != s["region"] || parsed.Project != s["project"] && parsed.Project != s["project_number"] {
 				return refused
 			}
 		}
@@ -164,4 +166,15 @@ type publicConfigurationInput struct {
 	Artifact publicConfigurationArtifact         `json:"artifact"`
 	Actors   map[string]liveSettings             `json:"actors"`
 	Outputs  *records.PublicOutputScopes         `json:"outputs,omitempty"`
+}
+
+func environmentKeySelectorValid(code contract.Family, selector string, signing bool) bool {
+	switch code {
+	case contract.AWS:
+		return awskeyselector.Valid(selector, signing)
+	case contract.GCP:
+		return gcpkeyselector.Valid(selector, signing)
+	default:
+		return false
+	}
 }

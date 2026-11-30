@@ -221,3 +221,19 @@ func TestApplyPublicationOriginalDeadlineExpiresBeforeArmAfterSendAndDuringClose
 		})
 	}
 }
+
+func (t applyPublicationExpiryTrust) UsageProfile() contract.TrustUsageProfile {
+	if route, ok := t.Trust.(contract.ScopedTrust); ok {
+		return route.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (trust applyPublicationExpiryTrust) SignScoped(ctx context.Context, request contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	if request.Purpose() == contract.OutputClosePurpose {
+		trust.wait(ctx)
+	}
+	if route, ok := trust.Trust.(contract.ScopedTrust); ok {
+		return route.SignScoped(ctx, request, binding, scope)
+	}
+	return contract.SignResult{Reason: contract.ReasonProof}
+}

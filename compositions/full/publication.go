@@ -244,7 +244,7 @@ func openConfigurationPublication(ctx context.Context, pair *configuration.Pair,
 			return core.PublicationActionCheckFacts{}, err
 		}
 		facts, err := enkvcrypto.CheckPublicationAction(ctx, captured.path, captured.installed, enkvcrypto.PublicationActionCheckInput{DestinationID: in.DestinationID, ConfigContractID: in.ConfigContractID,
-			DomainID: in.DomainID, Action: in.Action, Target: in.Target, Coordinate: in.Coordinate, Birth: in.Birth, UncertainCreate: in.UncertainCreate, ExclusiveNamespaceDigest: in.ExclusiveNamespaceDigest, PayloadLength: in.PayloadLength, Deadline: in.Deadline})
+			DomainID: in.DomainID, Action: in.Action, Target: in.Target, Coordinate: in.Coordinate, Birth: in.Birth, ContinuityOriginal: in.ContinuityOriginal, UncertainCreate: in.UncertainCreate, ExclusiveNamespaceDigest: in.ExclusiveNamespaceDigest, PayloadLength: in.PayloadLength, Deadline: in.Deadline})
 		if err != nil {
 			return core.PublicationActionCheckFacts{}, err
 		}
@@ -270,7 +270,7 @@ func openConfigurationPublication(ctx context.Context, pair *configuration.Pair,
 		if p.ProtocolID != contract.ID(artifact.ProtocolID) || p.DescriptorID != contract.ID(artifact.DescriptorID) || p.ArtifactContractID != contract.ID(artifact.ArtifactContractID) || p.ExecutorID != contract.ID(artifact.ExecutorID) || p.CredentialRouteID != contract.ID(artifact.CredentialRouteID) {
 			return nil, outputhost.ErrAdmission
 		}
-		owner, err := enkvcrypto.NewPublicationCustody(ctx, runtime, enkvcrypto.PublicationCustodyInput{Projection: in.Projection, DestinationID: in.DestinationID, ConfigContractID: in.ConfigContractID, Target: in.Target, Coordinate: in.Coordinate, Birth: in.Birth, UncertainCreate: in.UncertainCreate, Native: native, Minimum: p.MinimumPayload, Maximum: p.MaximumPayload, Deadline: in.Deadline})
+		owner, err := enkvcrypto.NewPublicationCustody(ctx, runtime, enkvcrypto.PublicationCustodyInput{Projection: in.Projection, DestinationID: in.DestinationID, ConfigContractID: in.ConfigContractID, Target: in.Target, Coordinate: in.Coordinate, Birth: in.Birth, ContinuityOriginal: in.ContinuityOriginal, UncertainCreate: in.UncertainCreate, Native: native, Minimum: p.MinimumPayload, Maximum: p.MaximumPayload, Deadline: in.Deadline})
 		if err != nil {
 			return nil, err
 		}

@@ -24,8 +24,11 @@ func validInitializationObservationBasis(m *configuration.Model, d contract.Gene
 	if err != nil || stored.DescriptorDigest != contract.Hash(descriptor) || !initializationManifestMatchesDescriptor(stored, d) {
 		return false
 	}
-	storeID, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: m.Provider, ConstructionProfile: contract.StoreConstructionProfile,
-		DomainID: m.DomainID, Region: m.Store.Region, Bucket: m.Store.Bucket, PrefixBeforeHEAD: m.Store.PrefixBeforeHEAD, ExpectedOwner: m.Store.ExpectedOwner})
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
+	if err != nil {
+		return false
+	}
+	storeID, err := contract.StoreConfigurationID(selectedStore)
 	if err != nil || storeID != d.StoreID || !initializationSigningMatches(m.Authority.SigningSelector, m.Authority.Signing, d.NormalSigning) {
 		return false
 	}

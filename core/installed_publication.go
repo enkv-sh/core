@@ -38,13 +38,13 @@ type PublicationPolicyActionInput publicationPolicyActionInput
 type PublicationActionCheckFacts publicationActionCheckFacts
 type PublicationPrivateOwner interface{ publicationPrivateOwner }
 type PublicationOwnerInput struct {
-	Projection                      contract.PublicationProjection
-	DestinationID, ConfigContractID string
-	Target                          contract.OutputTarget
-	Coordinate                      contract.PublicationCoordinate
-	Birth, UncertainCreate          *contract.PublicationMarker
-	ActionCheck                     PublicationActionCheckFacts
-	Deadline                        time.Time
+	Projection                                 contract.PublicationProjection
+	DestinationID, ConfigContractID            string
+	Target                                     contract.OutputTarget
+	Coordinate                                 contract.PublicationCoordinate
+	Birth, UncertainCreate, ContinuityOriginal *contract.PublicationMarker
+	ActionCheck                                PublicationActionCheckFacts
+	Deadline                                   time.Time
 }
 
 type PublicationInstallation struct {
@@ -243,7 +243,7 @@ func (i PublicationInstallation) private() publicationPrivate {
 			return publicationActionCheckFacts(v), err
 		},
 		NewOwner: func(ctx context.Context, input publicationOwnerInput) (publicationPrivateOwner, error) {
-			return i.NewOwner(ctx, PublicationOwnerInput{Projection: input.Projection, DestinationID: input.DestinationID, ConfigContractID: input.ConfigContractID, Target: input.Target, Coordinate: input.Coordinate, Birth: input.Birth, UncertainCreate: input.UncertainCreate, ActionCheck: PublicationActionCheckFacts(input.ActionCheck), Deadline: input.Deadline})
+			return i.NewOwner(ctx, PublicationOwnerInput{Projection: input.Projection, DestinationID: input.DestinationID, ConfigContractID: input.ConfigContractID, Target: input.Target, Coordinate: input.Coordinate, Birth: input.Birth, ContinuityOriginal: input.ContinuityOriginal, UncertainCreate: input.UncertainCreate, ActionCheck: PublicationActionCheckFacts(input.ActionCheck), Deadline: input.Deadline})
 		},
 	}
 }

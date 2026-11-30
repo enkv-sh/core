@@ -738,72 +738,70 @@ func stockTestObservation(t *testing.T, session *StateSession, configurationSour
 
 // full_only: false
 func TestStockSourceBasisAuthenticatesGenesisAndObservation(t *testing.T) {
-	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
-		t.Run(strconv.Itoa(int(family)), func(t *testing.T) {
-			env, _ := genesisEnvironment(t, family, true)
-			f := newEnvironmentFixture(t, t.Context(), env, []int{1}, false)
-			observation := stockTestObservation(t, f.session, env.Store.(*memoryStore))
-			for _, image := range []localBasisImage{{Kind: "genesis", Descriptor: fixtureAdmission(env).admission.descriptor}, observation} {
-				t.Run(image.Kind, func(t *testing.T) {
-					fields := map[string]any{"kind": image.Kind, "descriptor": image.Descriptor}
-					required := "descriptor"
-					if image.Kind == "observation" {
-						fields = map[string]any{"kind": image.Kind, "anchor": image.SigningAnchor, "store_configuration": image.StoreConfiguration, "head": image.HEAD, "root": image.Root, "recipient_pages": image.RecipientPages}
-						required = "root"
-					}
-					body, err := json.Marshal(map[string]any{"public_basis": fields})
-					if err != nil {
-						t.Fatal(err)
-					}
-					basis, domain, err := stockSourcePublicBasis(body)
-					if err != nil || domain != env.Domain {
-						t.Fatal("stock source basis cannot reach current-state admission", err)
-					}
-					opened := publicOperatorOpen(t, t.Context(), domain, basis, env.Store)
-					if opened.root.Snapshot != f.session.root.Snapshot || opened.root.CurrentAccess.Core.CurrentControl.AuthorityRecipientID != f.session.root.CurrentAccess.Core.CurrentControl.AuthorityRecipientID {
-						t.Fatal("stock basis changed selected Snapshot or Authority")
-					}
-					if _, err := basis.ControlCore(testID("foreign stock domain"), env.Store.Descriptor()); err == nil {
-						t.Fatal("stock basis admitted another domain")
-					}
-					if image.Kind == "observation" && (!bytes.Equal(basis.SigningAnchor, image.SigningAnchor) || !bytes.Equal(basis.StoreConfiguration, image.StoreConfiguration) || !bytes.Equal(basis.HEAD, image.HEAD) || !bytes.Equal(basis.Root, image.Root) || !reflect.DeepEqual(basis.RecipientPages, image.RecipientPages)) {
-						t.Fatal("stock source lost part of the observation")
-					}
-					for _, damage := range []string{"schema", "mixed-empty", "missing", "null", "empty", "unknown", "wrong-kind"} {
-						t.Run(damage, func(t *testing.T) {
-							changed := make(map[string]any, len(fields))
-							for key, value := range fields {
-								changed[key] = value
-							}
-							switch damage {
-							case "schema":
-								changed["schema"] = 0
-							case "mixed-empty":
-								changed["control"] = []byte{}
-							case "missing":
-								delete(changed, required)
-							case "null":
-								changed[required] = nil
-							case "empty":
-								changed[required] = []byte{}
-							case "unknown":
-								changed["unknown"] = true
-							case "wrong-kind":
-								changed["kind"] = "successor"
-							}
-							body, err := json.Marshal(map[string]any{"public_basis": changed})
-							if err != nil {
-								t.Fatal(err)
-							}
-							if _, _, err := stockSourcePublicBasis(body); err == nil {
-								t.Fatal("stock source accepted malformed basis", damage)
-							}
-						})
-					}
-				})
-			}
-		})
-	}
+	t.Run(strconv.Itoa(int(liveFamily)), func(t *testing.T) {
+		env, _ := genesisEnvironment(t, liveFamily, true)
+		f := newEnvironmentFixture(t, t.Context(), env, []int{1}, false)
+		observation := stockTestObservation(t, f.session, env.Store.(*memoryStore))
+		for _, image := range []localBasisImage{{Kind: "genesis", Descriptor: fixtureAdmission(env).admission.descriptor}, observation} {
+			t.Run(image.Kind, func(t *testing.T) {
+				fields := map[string]any{"kind": image.Kind, "descriptor": image.Descriptor}
+				required := "descriptor"
+				if image.Kind == "observation" {
+					fields = map[string]any{"kind": image.Kind, "anchor": image.SigningAnchor, "store_configuration": image.StoreConfiguration, "head": image.HEAD, "root": image.Root, "recipient_pages": image.RecipientPages}
+					required = "root"
+				}
+				body, err := json.Marshal(map[string]any{"public_basis": fields})
+				if err != nil {
+					t.Fatal(err)
+				}
+				basis, domain, err := stockSourcePublicBasis(body)
+				if err != nil || domain != env.Domain {
+					t.Fatal("stock source basis cannot reach current-state admission", err)
+				}
+				opened := publicOperatorOpen(t, t.Context(), domain, basis, env.Store)
+				if opened.root.Snapshot != f.session.root.Snapshot || opened.root.CurrentAccess.Core.CurrentControl.AuthorityRecipientID != f.session.root.CurrentAccess.Core.CurrentControl.AuthorityRecipientID {
+					t.Fatal("stock basis changed selected Snapshot or Authority")
+				}
+				if _, err := basis.ControlCore(testID("foreign stock domain"), env.Store.Descriptor()); err == nil {
+					t.Fatal("stock basis admitted another domain")
+				}
+				if image.Kind == "observation" && (!bytes.Equal(basis.SigningAnchor, image.SigningAnchor) || !bytes.Equal(basis.StoreConfiguration, image.StoreConfiguration) || !bytes.Equal(basis.HEAD, image.HEAD) || !bytes.Equal(basis.Root, image.Root) || !reflect.DeepEqual(basis.RecipientPages, image.RecipientPages)) {
+					t.Fatal("stock source lost part of the observation")
+				}
+				for _, damage := range []string{"schema", "mixed-empty", "missing", "null", "empty", "unknown", "wrong-kind"} {
+					t.Run(damage, func(t *testing.T) {
+						changed := make(map[string]any, len(fields))
+						for key, value := range fields {
+							changed[key] = value
+						}
+						switch damage {
+						case "schema":
+							changed["schema"] = 0
+						case "mixed-empty":
+							changed["control"] = []byte{}
+						case "missing":
+							delete(changed, required)
+						case "null":
+							changed[required] = nil
+						case "empty":
+							changed[required] = []byte{}
+						case "unknown":
+							changed["unknown"] = true
+						case "wrong-kind":
+							changed["kind"] = "successor"
+						}
+						body, err := json.Marshal(map[string]any{"public_basis": changed})
+						if err != nil {
+							t.Fatal(err)
+						}
+						if _, _, err := stockSourcePublicBasis(body); err == nil {
+							t.Fatal("stock source accepted malformed basis", damage)
+						}
+					})
+				}
+			})
+		}
+	})
 }
 
 func stockSourcePublicBasis(body []byte) (PublicBasis, contract.ID, error) {
@@ -929,7 +927,7 @@ func (r *stockPluginRun) manifestFacts(ctx context.Context, source string) publi
 					locator = birth.Evidence.ConsumerLocator
 				}
 				d := publicManifestDestinationExpected(r.t, r.input, facts.Observation.Domain, binding.DestinationID, id(binding.IncarnationID), fact.Incarnation, name, locator)
-				if target.ServiceContractID != d.Service || target.TargetContractID != d.TargetContract || target.CanonicalTarget != d.CanonicalTarget || base64.StdEncoding.EncodeToString(target.TargetData) != d.TargetData || target.PayloadEncoding != contract.OutputEncodingBase64 {
+				if target.ServiceContractID != d.Service || target.TargetContractID != d.TargetContract || target.CanonicalTarget != d.CanonicalTarget || base64.StdEncoding.EncodeToString(target.TargetData) != d.TargetData || target.PayloadEncoding != contract.OutputEncodingBase64 || target.WriteSemanticsID != "" || !bytes.Equal(target.WriteSettings, d.expectedWriteSettings()) || !bytes.Equal(target.ConsumerParameters, d.selectedParameters()) {
 					r.t.Fatal("stock manifest target meaning differs")
 				}
 				if d.Policy == nil {
@@ -957,7 +955,7 @@ func stockExpectedINI(facts publicManifestFacts) string {
 	field := func(name, value string) { out.WriteString(name + "=" + strconv.Quote(value) + "\n") }
 	b64 := func(v string) string { return base64.StdEncoding.EncodeToString([]byte(v)) }
 	section("manifest")
-	for _, row := range [][2]string{{"format", "example/ini-reference/v1"}, {"projection_schema", "ENKV/CONSUMPTION-PROJECTION/v1"}, {"config_contract", "example/ini-reference-settings/v1"}, {"settings_base64", "eyJzZWN0aW9uX3ByZWZpeCI6ImNsaWVudCJ9"}, {"domain_id", facts.Observation.Domain}, {"head_revision_id", facts.Observation.Revision}, {"snapshot_id", facts.Observation.Snapshot}, {"target_recipient_id", facts.Authority}, {"target_mode", "current-authority"}, {"entry_mode", "exact-names"}, {"has_service_filter", "false"}, {"service_filter_base64", ""}, {"evidence_limit", "authorized-input-and-exact-bytes"}, {"included_count", strconv.Itoa(len(facts.Entries))}, {"excluded_count", "0"}} {
+	for _, row := range [][2]string{{"format", "example/ini-reference/v3"}, {"projection_schema", "ENKV/CONSUMPTION-PROJECTION/v3"}, {"config_contract", "example/ini-reference-settings/v1"}, {"settings_base64", "eyJzZWN0aW9uX3ByZWZpeCI6ImNsaWVudCJ9"}, {"domain_id", facts.Observation.Domain}, {"head_revision_id", facts.Observation.Revision}, {"snapshot_id", facts.Observation.Snapshot}, {"target_recipient_id", facts.Authority}, {"target_mode", "current-authority"}, {"entry_mode", "exact-names"}, {"has_service_filter", "false"}, {"service_filter_base64", ""}, {"evidence_limit", "authorized-input-and-exact-bytes"}, {"included_count", strconv.Itoa(len(facts.Entries))}, {"excluded_count", "0"}} {
 		field(row[0], row[1])
 	}
 	out.WriteByte('\n')
@@ -977,7 +975,7 @@ func stockExpectedINI(facts publicManifestFacts) string {
 		out.WriteByte('\n')
 		for j, d := range entry.Destinations {
 			section(entrySection + ".destination." + strconv.Itoa(j))
-			for _, row := range [][2]string{{"destination_id_base64", b64(d.Destination)}, {"binding_incarnation_id", d.Binding}, {"entry_incarnation_id", d.Incarnation}, {"service_contract_base64", b64(d.Service)}, {"target_contract_base64", b64(d.TargetContract)}, {"canonical_target_base64", b64(d.CanonicalTarget)}, {"consumer_locator_base64", b64(d.Locator)}, {"target_data_base64", d.TargetData}, {"payload_encoding", d.Encoding}} {
+			for _, row := range [][2]string{{"destination_id_base64", b64(d.Destination)}, {"binding_incarnation_id", d.Binding}, {"entry_incarnation_id", d.Incarnation}, {"service_contract_base64", b64(d.Service)}, {"target_contract_base64", b64(d.TargetContract)}, {"canonical_target_base64", b64(d.CanonicalTarget)}, {"consumer_locator_base64", b64(d.Locator)}, {"target_data_base64", d.TargetData}, {"payload_encoding", d.Encoding}, {"consumer_parameters_base64", base64.StdEncoding.EncodeToString(d.selectedParameters())}} {
 				field(row[0], row[1])
 			}
 			present, contractID, digest, data := "false", "", "", ""

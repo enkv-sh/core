@@ -20,7 +20,7 @@ type publicationNativeSink struct {
 	projection                    contract.PublicationProjection
 	target                        contract.OutputTarget
 	coordinate                    contract.PublicationCoordinate
-	birth                         contract.PublicationMarker
+	birth, continuityOriginal     contract.PublicationMarker
 	uncertainCreate               contract.PublicationMarker
 	destination, configContractID string
 	deadline                      time.Time
@@ -62,7 +62,7 @@ func (s *publicationNativeSink) pinDispatch(dispatch contract.PublicationDispatc
 	policy := publicationPolicy(s.target, p.Action)
 	command := protocol.Command{Schema: 1, Action: protocol.Action(p.Action), DomainID: protocol.ID(dispatch.DomainID), OperationID: protocol.ID(dispatch.OperationID), AttemptID: protocol.ID(dispatch.AttemptID), CoordinateID: protocol.ID(dispatch.CoordinateID), ProjectionCommitment: protocol.ID(dispatch.ProjectionCommitment), DispatchContextDigest: protocol.ID(digest), RequestContractDigest: protocol.ID(p.RequestContractDigest), ResponseContractDigest: protocol.ID(response), DescriptorID: s.artifact.DescriptorID, CredentialRouteID: s.artifact.CredentialRouteID, PolicyDigest: protocol.ID(p.PolicyDigest), BindingIncarnationID: protocol.ID(p.BindingIncarnationID), EntryIncarnationID: protocol.ID(p.EntryIncarnationID), TargetRowDigest: protocol.ID(p.TargetRowDigest), OwnedBirthAttemptID: protocol.ID(p.OwnedBirthAttemptID), UncertainCreateAttemptID: protocol.ID(p.UncertainCreateAttemptID), ExclusiveNamespaceDigest: protocol.ID(p.ExclusiveNamespaceDigest), ValueBasisDigest: protocol.ID(p.ValueBasisDigest), DeadlineUnixMillis: uint64(s.deadline.UnixMilli()), BindingDestinationID: s.destination, PolicyContractID: policy.ContractID, Target: publicationWireTarget(s.target)}
 	if !p.OwnedBirthAttemptID.IsZero() {
-		if err := publicationBirthMatches(p.DomainID, s.target, s.coordinate, &s.birth, p.Action == contract.PublicationDeleteOwned); err != nil || p.OwnedBirthAttemptID != s.birth.AttemptID {
+		if err := publicationBirthMatches(p.DomainID, s.destination, s.target, s.coordinate, &s.birth, &s.continuityOriginal, p.Action == contract.PublicationDeleteOwned); err != nil || p.OwnedBirthAttemptID != s.birth.AttemptID {
 			return ErrAdmission
 		}
 		command.OwnedInstance = s.birth.Evidence.SafeResourceID

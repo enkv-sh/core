@@ -38,9 +38,12 @@ func resolveInitialization(ctx context.Context, m *configuration.Model, ids core
 		return core.InitializationInstallation{}, errInitializationConfiguration
 	}
 	s := resources.store.Descriptor()
+	if !s.Valid() || s.Family != m.Provider || s.Contracts != stateProviderContracts(m.Provider) {
+		return core.InitializationInstallation{}, errInitializationConfiguration
+	}
 	d := contract.GenesisDescriptorCore{InitID: ids.InitID, DomainID: ids.DomainID, DescriptorArtifactID: ids.DescriptorArtifactID, ManifestArtifactID: ids.ManifestArtifactID,
-		Provider: m.Provider, StoreID: s.Identity, CoordinateID: s.Coordinate, NonBodyID: s.NonBody, InterpretationID: contract.InterpretationID(), TrustInterpretationID: contract.TrustInterpretationID(),
-		CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: ids.Authority.RecipientID}
+		Provider: m.Provider, StoreID: s.Identity, CoordinateID: s.Coordinate, NonBodyID: s.NonBody, InterpretationID: s.Contracts.InterpretationID(), TrustInterpretationID: s.Contracts.TrustInterpretationID(),
+		CompatibilityID: contract.CompatibilityID(), CryptoSupportID: s.Contracts.CryptoSupportID(), AuthorityRecipientID: ids.Authority.RecipientID}
 	normal, public, err := resources.signing(ctx, m.Authority.SigningSelector, contract.NormalSigningRole)
 	if err != nil {
 		return core.InitializationInstallation{}, err
@@ -96,7 +99,7 @@ func resolveInitialization(ctx context.Context, m *configuration.Model, ids core
 		m.Recovery.ID = ids.Recovery.RoleID
 		m.Recovery.Signing = configuration.Key{Selector: m.Recovery.SigningSelector, PublicKey: public}
 		binding, key, err := resolve(m.Recovery.EncryptionSelector, ids.Recovery.Encryption, true)
-		if err != nil || !contract.IndependentKMSBindings(authority, binding) {
+		if err != nil || !resources.store.Descriptor().Checks.IndependentKeys(authority, binding, stateProviderContracts(m.Provider).KMS) {
 			return core.InitializationInstallation{}, errInitializationConfiguration
 		}
 		m.Recovery.Encryption = key
@@ -112,7 +115,7 @@ func resolveInitialization(ctx context.Context, m *configuration.Model, ids core
 			if !ok {
 				return nil, nil, errInitializationConfiguration
 			}
-			runtime, err := enkvcrypto.New(family, routes)
+			runtime, err := enkvcrypto.New(stateProviderContracts(family), routes)
 			if err != nil {
 				return nil, nil, errInitializationConfiguration
 			}

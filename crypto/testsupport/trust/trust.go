@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"enkv.sh/core/contract"
+	"enkv.sh/core/testsupport/providercell"
 )
 
 type Signer struct {
@@ -130,4 +131,32 @@ func (s *Signer) QualifySigningBinding(ctx context.Context, binding contract.Pub
 		target = contract.RecoverySignerTarget
 	}
 	return contract.SigningQualificationResult{TargetRole: target, SigningBindingDigest: digest, Provider: s.family, Qualified: 1}
+}
+
+func (s *Signer) UsageProfile() contract.TrustUsageProfile {
+	return contract.TrustUsageProfile{ContractID: providercell.Contracts(s.family).Trust, PublicReadLimit: 2, SigningLimit: 1}
+}
+func (s *Signer) SignScoped(ctx context.Context, q contract.SignRequest, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	out := contract.SignResult{Reason: contract.ReasonProof}
+	counts := contract.UseCounts{}
+	if scope.Operation == contract.TrustSigning && scope.RequestDigest == q.Digest() && scope.SigningPurpose == q.Purpose() && contract.TrustScopeMatchesBinding(scope, s.UsageProfile().ContractID, b) {
+		out = s.Sign(ctx, q)
+		if out.Reason == contract.ReasonNone {
+			counts.Completed = 1
+		}
+	}
+	out.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning, Counts: counts}}}
+	return out
+}
+func (s *Signer) QualifySigningBindingScoped(ctx context.Context, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	out := contract.SigningQualificationResult{Reason: contract.ReasonProof}
+	counts := contract.UseCounts{}
+	if scope.Operation == contract.TrustPublicQualification && contract.TrustScopeMatchesBinding(scope, s.UsageProfile().ContractID, b) {
+		out = s.QualifySigningBinding(ctx, b)
+		if out.Reason == contract.ReasonNone && out.Qualified == 1 {
+			counts.Completed = 1
+		}
+	}
+	out.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPublicKeyRead, Counts: counts}}}
+	return out
 }

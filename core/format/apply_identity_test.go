@@ -98,7 +98,7 @@ func suppliedApplyIdentityFixture(t testing.TB) SuppliedApplyIdentityPlan {
 func TestSuppliedApplyIdentityMatchesIndependentLiteralAndNamedHoles(t *testing.T) {
 	p := suppliedApplyIdentityFixture(t)
 	got, err := DeriveSuppliedApplyIdentity(p)
-	if err != nil || got != successionLiteralID(t, "072b63f31c20583b6e398b1c6f17ecd8daffb9b836448e2329dd41f165a6afb1") {
+	if err != nil || got != successionLiteralID(t, "7282a815de111c975344160f947e88ba89d625f578b7e2ca1827ada89d8306bb") {
 		t.Fatal("supplied request identity differs from independent fixed frame", err)
 	}
 	type component struct {
@@ -124,7 +124,7 @@ func TestSuppliedApplyIdentityMatchesIndependentLiteralAndNamedHoles(t *testing.
 	b, e = EncodeHeadPlan(p.Head)
 	appendPart("head", b, e, 424, "89d2830125611120dbdfbea9b82e8b2c117e93978763e7df5a018a8fdde26724")
 	b, e = EncodeConditionalRequestPlan(p.Conditional)
-	appendPart("condition", b, e, 158, "98f1aaa43aa8b95fe5cf56d88c1834b6fed8c257d97bd7498175c8c94e210fb8")
+	appendPart("condition", b, e, 151, "3c1d48b72784ba7fbce8f4f22521269052ebf2895a5280259755e5fcc5371885")
 	b, e = contract.EncodeLifecycleAuthorizationPlan(p.Authorization)
 	appendPart("authorization", b, e, 715, "c364f8c784c2fa965fddb2993975df19abafd6bbeb35852a605558ddd16f96fc")
 	b, e = contract.AppendCompactMutationReceiptPlan(nil, p.Receipt.NewReceipt)

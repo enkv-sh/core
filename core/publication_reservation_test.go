@@ -223,8 +223,8 @@ func TestPublicationReservationRefusesReintroductionAndInvalidStamp(t *testing.T
 	}
 }
 
-// full_only: false
-func TestPublicationFirstCreateInstallsFrozenDeletionInputs(t *testing.T) {
+func publicationFirstCreateFixture(t *testing.T) (*StateSession, contract.PublicationCoordinate, contract.PublicationMarker) {
+	t.Helper()
 	binding, entry := publicationRelationID(2), publicationRelationID(3)
 	state, _ := publicationConfiguredImage(t, binding, entry, binding)
 	var frozen contract.PublicationCoordinate
@@ -269,6 +269,12 @@ func TestPublicationFirstCreateInstallsFrozenDeletionInputs(t *testing.T) {
 	state.admission.composition, state.admission.expires = publicationRelationID(87), time.Now().Add(time.Minute)
 	state.admission.store.HeadKey = state.admission.store.Prefix + "/HEAD"
 	state.store.(*generatedFixtureSupportStore).descriptor = state.admission.store
+	return state, frozen, marker
+}
+
+// full_only: false
+func TestPublicationFirstCreateInstallsFrozenDeletionInputs(t *testing.T) {
+	state, frozen, marker := publicationFirstCreateFixture(t)
 	after, err := state.publicationCoordinateForAdmission(frozen.CoordinateID, contract.ID{})
 	if err != nil {
 		t.Fatal(err)
@@ -301,28 +307,39 @@ func TestPublicationFirstCreateInstallsFrozenDeletionInputs(t *testing.T) {
 
 // full_only: false
 func TestPublicationReservationCannotReplaceFrozenHistory(t *testing.T) {
-	state, rows := publicationReservationFixture(t, false)
-	coordinate, err := contract.InspectPublicationCoordinate(rows[0].Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	coordinate.DeletionConsumerLocator = "changed"
-	rows[0].Body, err = contract.EncodePublicationCoordinate(coordinate)
-	if err != nil {
-		t.Fatal(err)
-	}
-	next := *state
-	next.root.Snapshot, next.root.Transition = publicationRelationID(90), publicationRelationID(91)
-	candidate := Candidate{session: state}
-	construction, constructionErr := state.preparePublicationConstruction(t.Context(), rows)
-	if constructionErr == nil {
-		constructionErr = state.materializePublicationReservationConstruction(t.Context(), &next, &candidate, construction, []contract.ID{publicationRelationID(92), publicationRelationID(93)})
-	}
-	if err := constructionErr; !errors.Is(err, contract.ErrRecord) {
-		t.Fatal("reservation replaced selected deletion history", err)
-	}
-	if len(candidate.objects) != 0 {
-		t.Fatal("history rewrite emitted objects")
+	for _, field := range []string{"locator", "value-type", "schema"} {
+		t.Run(field, func(t *testing.T) {
+			state, rows := publicationReservationFixture(t, false)
+			coordinate, err := contract.InspectPublicationCoordinate(rows[0].Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch field {
+			case "locator":
+				coordinate.DeletionConsumerLocator = "changed"
+			case "value-type":
+				coordinate.Schema, coordinate.ActiveContinuityDigest = contract.PublicationCoordinateSchema, publicationRelationID(100)
+			case "schema":
+				coordinate.Schema = contract.PublicationCoordinateSchema
+			}
+			rows[0].Body, err = contract.EncodePublicationCoordinate(coordinate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := *state
+			next.root.Snapshot, next.root.Transition = publicationRelationID(90), publicationRelationID(91)
+			candidate := Candidate{session: state}
+			construction, constructionErr := state.preparePublicationConstruction(t.Context(), rows)
+			if constructionErr == nil {
+				constructionErr = state.materializePublicationReservationConstruction(t.Context(), &next, &candidate, construction, []contract.ID{publicationRelationID(92), publicationRelationID(93)})
+			}
+			if err := constructionErr; !errors.Is(err, contract.ErrRecord) {
+				t.Fatal("reservation replaced selected deletion history", err)
+			}
+			if len(candidate.objects) != 0 {
+				t.Fatal("history rewrite emitted objects")
+			}
+		})
 	}
 }
 
@@ -521,5 +538,181 @@ func TestOwnedDeleteReservationKeepsPlannedBirth(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, publicationBoundsCaptureRefusalFacts(t, state)) || !reflect.DeepEqual(head, state.head.Core) {
 		t.Fatal("read-only admission changed HEAD or selected ownership")
+	}
+}
+
+// full_only: false
+func TestPublicationFirstStringBirthUpgradesReleasedCoordinate(t *testing.T) {
+	for _, stage := range []string{"capacity", "reservation"} {
+		t.Run(stage, func(t *testing.T) {
+			state, frozen, marker := publicationFirstCreateFixture(t)
+			coordinates, err := state.publicationCoordinatesForDisposition()
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := coordinates[frozen.CoordinateID]
+			if before.Schema != 5 || !before.DeletionTargetRowDigest.IsZero() {
+				t.Fatal("fixture must be a released applied-unpublished coordinate")
+			}
+			configuration, result := state.currentOutputConfigurationForApply(t.Context())
+			if result.Outcome != 0 {
+				t.Fatal(result)
+			}
+			target := configuration.Bindings[0].Targets[0]
+			target.WriteSettings = []byte(`{"value_type":"string"}`)
+			digest, err := contract.PublicationTargetRowDigest(state.root.Domain, frozen.DeletionDestinationID, frozen.LastBindingIncarnationID, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stage == "capacity" {
+				plan := publicationTargetPlan{coordinate: before.CoordinateID, retained: before, target: target, targetDigest: digest,
+					binding: frozen.LastBindingIncarnationID, destination: frozen.DeletionDestinationID, configContractID: frozen.DeletionConfigContractID,
+					facts:   publicationActionFacts{CredentialRouteContractID: frozen.DeletionCredentialRouteContractID},
+					actions: []uint8{contract.PublicationCreateEmpty}}
+				if err := state.publicationInvocationCapacity(t.Context(), []publicationTargetPlan{plan}, 1); err != nil {
+					t.Fatal("released coordinate refused first string birth capacity", err)
+				}
+			} else {
+				after, err := state.publicationCoordinateForAdmission(frozen.CoordinateID, contract.ID{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				marker.AttemptID, marker.OperationID, marker.State = publicationRelationID(112), publicationRelationID(113), contract.PublicationMayHaveEntered
+				marker.PublicationIncarnationID, marker.AdmissionOrdinal = after.CurrentPublicationIncarnationID, after.LastAdmissionOrdinal
+				marker.Projection.TargetRowDigest = digest
+				marker.ProjectionCommitment, err = contract.PublicationProjectionCommitment(marker.Projection)
+				if err != nil {
+					t.Fatal(err)
+				}
+				after.LatestUnresolvedAttemptID, after.OwnerState, after.PossibleRemoteObject = marker.AttemptID, contract.PublicationOwnerUncertainCreate, 1
+				after.Schema = contract.PublicationCoordinateSchema
+				after.DeletionDestinationID, after.DeletionConsumerLocator = frozen.DeletionDestinationID, frozen.DeletionConsumerLocator
+				after.DeletionTargetContractID, after.DeletionConfigContractID = frozen.DeletionTargetContractID, frozen.DeletionConfigContractID
+				after.DeletionCredentialRouteContractID, after.DeletionPayloadEncoding, after.DeletionTargetRowDigest = frozen.DeletionCredentialRouteContractID, frozen.DeletionPayloadEncoding, digest
+				after.DeletionTargetData = frozen.DeletionTargetData
+				after.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(after)
+				if err != nil {
+					t.Fatal(err)
+				}
+				marker.Schema, marker.DeletionTargetDigest = contract.PublicationMarkerSchema, after.DeletionTargetDigest
+				rows := publicationRelationRows(t, after, marker)
+				next := *state
+				next.root.Snapshot, next.root.Transition = publicationRelationID(90), publicationRelationID(91)
+				candidate := Candidate{session: state}
+				construction, err := state.preparePublicationConstruction(t.Context(), rows)
+				if err == nil {
+					err = state.materializePublicationReservationConstruction(t.Context(), &next, &candidate, construction, []contract.ID{publicationRelationID(92), publicationRelationID(93)})
+				}
+				if err != nil {
+					t.Fatal("released coordinate refused first string birth reservation", err)
+				}
+				selected, err := selectedPublicationRelation(next.selectedImage())
+				if err != nil || !selected.coordinates[after.CoordinateID].Equal(after) {
+					t.Fatal("first string birth lost retained inputs", err)
+				}
+			}
+			retained, err := state.publicationCoordinatesForDisposition()
+			if err != nil || !retained[before.CoordinateID].Equal(before) {
+				t.Fatal("construction changed the released source", err)
+			}
+		})
+	}
+}
+
+// full_only: false
+func TestPublicationCompatibleUncertainCreateKeepsOriginalDeletionFacts(t *testing.T) {
+	_, original, marker, _ := publicationRelationFixture(t)
+	selected := selectedPublication{markers: map[contract.ID]contract.PublicationMarker{marker.AttemptID: marker}}
+	attempt, err := publicationContinuityAttempt(original, selected)
+	if err != nil || attempt.AttemptID != marker.AttemptID {
+		t.Fatal("selected original create", err)
+	}
+	target := publicationDeletionTarget(original)
+	target.TargetContractID = "profile/v2"
+	target.TargetData = []byte("compatible resource record")
+	target.Capabilities = contract.OutputCapabilityCreateEmpty
+	plan := publicationTargetPlan{target: target, binding: original.LastBindingIncarnationID, destination: original.DeletionDestinationID, configContractID: original.DeletionConfigContractID, continuityOriginalAttempt: attempt.AttemptID}
+	if _, err := publicationCreationCoordinate(original, plan); err == nil {
+		t.Fatal("unqualified record change accepted")
+	}
+	qualified := original
+	qualified.ActiveContinuityDigest, err = contract.PublicationTargetContinuityDigest(original, target, attempt.AttemptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := publicationCreationCoordinate(qualified, plan)
+	if err != nil {
+		t.Fatal("qualified record change refused", err)
+	}
+	expected := qualified
+	expected.Schema = contract.PublicationCoordinateSchema
+	expected.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(expected)
+	if err != nil || !after.Equal(expected) || !contract.PublicationRetainedCreationMatches(after, marker) {
+		t.Fatal("original deletion facts replaced", err)
+	}
+	for _, mutate := range []func(*publicationTargetPlan){
+		func(p *publicationTargetPlan) { p.continuityOriginalAttempt = publicationRelationID(100) },
+		func(p *publicationTargetPlan) { p.target.TargetData = []byte("other resource record") },
+		func(p *publicationTargetPlan) { p.binding = publicationRelationID(101) },
+	} {
+		changed := plan
+		mutate(&changed)
+		if _, err := publicationCreationCoordinate(qualified, changed); err == nil {
+			t.Fatal("different attestation inputs accepted")
+		}
+	}
+}
+
+// full_only: false
+func TestPublicationContinuityRetainsOnlyExactOriginal(t *testing.T) {
+	_, c, original, _ := publicationRelationFixture(t)
+	target := publicationDeletionTarget(c)
+	target.TargetContractID += "/current"
+	target.TargetData = []byte("current resource")
+	target.Capabilities = contract.OutputCapabilityCreateEmpty
+	var err error
+	c.Schema = contract.PublicationCoordinateSchema
+	c.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.ActiveContinuityDigest, err = contract.PublicationTargetContinuityDigest(c, target, original.AttemptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unrelated := original
+	unrelated.AttemptID = publicationRelationID(101)
+	selected := selectedPublication{coordinates: map[contract.ID]contract.PublicationCoordinate{c.CoordinateID: c}, markers: map[contract.ID]contract.PublicationMarker{original.AttemptID: original, unrelated.AttemptID: unrelated}}
+	found, err := publicationContinuityOriginal(c, target, c.DeletionDestinationID, selected)
+	if err != nil || found != original {
+		t.Fatal("exact original missing", err)
+	}
+	selected.continuity = map[contract.ID]contract.ID{c.CoordinateID: found.AttemptID}
+	var mandatory administrativeMandatorySupport
+	mandatory.bindPublicationRelation(selected)
+	if !mandatory.publication[original.AttemptID] || mandatory.publication[unrelated.AttemptID] {
+		t.Fatal("wrong creation history retained")
+	}
+	configuration := contract.OutputConfiguration{Schema: contract.OutputConfigurationSchema, DomainID: c.DomainID, Bindings: []contract.OutputBinding{{IncarnationID: c.LastBindingIncarnationID, DestinationID: c.DeletionDestinationID, Targets: []contract.OutputTarget{target}}}}
+	origins, err := publicationContinuityConfiguration(configuration, selected)
+	if err != nil || origins[c.CoordinateID] != original.AttemptID {
+		t.Fatal("inspection lost exact anchor", err)
+	}
+	index := format.AdministrativeIndex{}
+	root := format.Root{Domain: c.DomainID}
+	anchorGroup := format.AdministrativeGroup{OwnerKind: format.AdministrativePublicationMarker, GroupID: original.AttemptID, OwnerID: c.CoordinateID}
+	otherGroup := anchorGroup
+	otherGroup.GroupID = unrelated.AttemptID
+	if administrativeTargetSelectable(root, index, anchorGroup, selected.coordinates, origins) || !administrativeTargetSelectable(root, index, otherGroup, selected.coordinates, origins) {
+		t.Fatal("selectability did not distinguish exact anchor and unrelated history")
+	}
+
+	delete(selected.markers, original.AttemptID)
+	if _, err := publicationContinuityOriginal(c, target, c.DeletionDestinationID, selected); err == nil {
+		t.Fatal("missing retained anchor accepted")
+	}
+	selected.markers[original.AttemptID] = original
+	if _, err := publicationContinuityOriginal(c, target, "foreign", selected); err == nil {
+		t.Fatal("foreign destination accepted")
 	}
 }

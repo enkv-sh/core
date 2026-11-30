@@ -73,13 +73,22 @@ func fixtureDependency(m artifact.Metadata) []byte {
 
 // full_only: false
 func TestManifestAdmissionDistinguishesUnsupportedProtocolFromInvalidFacts(t *testing.T) {
-	for _, condition := range []string{"complete", "wire", "extra-contract", "family", "dependency", "missing-dependency", "platform", "nil-context", "cancelled"} {
+	for _, condition := range []string{"complete", "wire", "released-wire", "extra-contract", "family", "dependency", "missing-dependency", "platform", "nil-context", "cancelled"} {
 		t.Run(condition, func(t *testing.T) {
 			m := metadataFixture()
 			dep := fixtureDependency(m)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			switch condition {
+			case "released-wire":
+				d := fixtureDeclaration()
+				d.Wire.Identity = artifact.Hash([]byte("ENKV/MANIFEST-PROTOCOL/v2\x00")).String()
+				d.Wire.Version = 2
+				var err error
+				m, dep, err = bindFixture(m, d)
+				if err != nil {
+					t.Fatal(err)
+				}
 			case "wire":
 				d := fixtureDeclaration()
 				d.Wire.Identity = artifact.Hash([]byte("future wire")).String()
@@ -117,7 +126,7 @@ func TestManifestAdmissionDistinguishesUnsupportedProtocolFromInvalidFacts(t *te
 			if err == nil {
 				t.Fatal("invalid admission accepted")
 			}
-			if errors.Is(err, ErrUnsupported) != (condition == "wire") {
+			if errors.Is(err, ErrUnsupported) != (condition == "wire" || condition == "released-wire") {
 				t.Fatal("semantic fallback classification differs", condition, err)
 			}
 		})

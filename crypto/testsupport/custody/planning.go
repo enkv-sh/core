@@ -46,7 +46,7 @@ func (f *Fixture) NewPlanningCustody(ctx context.Context, q contract.PlanningAdm
 	if f == nil || q.Authority.SubjectID != f.authority || q.CredentialRoute != f.PlanningCredentialRoute() {
 		return nil, contract.PlanningAdmissionError{Code: contract.CryptoInvalidAdmission}
 	}
-	owner, err := privatecrypto.NewPlanningCustody(ctx, &keyRoute{owner: f, subject: f.authority, id: q.CredentialRoute}, q)
+	owner, err := privatecrypto.NewPlanningCustody(ctx, &keyRoute{owner: f, subject: f.authority, id: q.CredentialRoute}, ProviderContracts(f.family), q)
 	if err != nil {
 		return nil, err
 	}

@@ -156,8 +156,7 @@ func (s *StateSession) publicationReservationRows(rows []contract.SupportRecord,
 				coordinate.OwnerState != contract.PublicationOwnerUncertainCreate || coordinate.PossibleRemoteObject != 1 ||
 				marker.Projection.BindingIncarnationID != old.ActiveBindingIncarnationID ||
 				coordinate.LastBindingIncarnationID != marker.Projection.BindingIncarnationID || coordinate.LastEntryIncarnationID != marker.Projection.EntryIncarnationID ||
-				coordinate.DeletionTargetRowDigest != marker.Projection.TargetRowDigest || coordinate.ServiceContractID != marker.BirthServiceContractID ||
-				coordinate.DeletionTargetContractID != marker.BirthTargetContractID {
+				!contract.PublicationRetainedCreationMatches(coordinate, marker) {
 				return contract.ErrRecord
 			}
 			if old.DeletionTargetRowDigest.IsZero() {
@@ -171,7 +170,16 @@ func (s *StateSession) publicationReservationRows(rows []contract.SupportRecord,
 				old.DeletionCredentialRouteContractID = coordinate.DeletionCredentialRouteContractID
 				old.LocatorRequiresCreation = coordinate.LocatorRequiresCreation
 				old.DeletionPayloadEncoding = coordinate.DeletionPayloadEncoding
+				old.Schema = coordinate.Schema
+				old.DeletionTargetDigest = coordinate.DeletionTargetDigest
 				old.DeletionTargetRowDigest = coordinate.DeletionTargetRowDigest
+			}
+			if old.DeletionTargetDigest.IsZero() && !coordinate.DeletionTargetDigest.IsZero() {
+				digest, err := contract.PublicationDeletionTargetDigest(old)
+				if err != nil || digest != coordinate.DeletionTargetDigest {
+					return contract.ErrRecord
+				}
+				old.Schema, old.DeletionTargetDigest = coordinate.Schema, digest
 			}
 			old.OwnerState, old.PossibleRemoteObject = contract.PublicationOwnerUncertainCreate, 1
 		}

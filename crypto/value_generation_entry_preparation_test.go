@@ -73,7 +73,7 @@ func generatedEntriesFixture(t *testing.T, recovery bool) (generatedRuntimeFixtu
 	}
 	meta.GenerationID = identity.ValueStateID
 	core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, DomainID: f.compare.Context.DomainID, CompatibilityID: f.compare.Context.CompatibilityID,
-		CryptoSupportID: contract.CryptoSupportID(), Name: g.ValueEntryPlans[0].Name, EntryIncarnationID: g.ValueEntryPlans[0].EntryIncarnationID,
+		CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), Name: g.ValueEntryPlans[0].Name, EntryIncarnationID: g.ValueEntryPlans[0].EntryIncarnationID,
 		ValueStateID: identity.ValueStateID, OriginSnapshotID: identity.OriginSnapshotID, OriginTransitionID: identity.OriginTransitionID,
 		DataKeyID: identity.DataKeyID, DataKeyEpoch: 1, CommitmentKeyID: identity.CommitmentKeyID, CommitmentKeyEpoch: 1,
 		ContentLength: result.Payload.ContentLength, ValueSource: contract.Generated, GeneratedBindingDigest: binding, InputEncoding: contract.InputEncodingRaw, RetainedLength: result.Payload.ContentLength}

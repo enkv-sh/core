@@ -65,10 +65,14 @@ func newPublicSelectedStore(ctx context.Context, candidate awsprovider.Candidate
 	if ctx == nil || ctx.Err() != nil {
 		return nil, core.Result{Outcome: core.EvidenceUnavailable, Reason: core.ReadUnavailable}
 	}
-	store, err := awsprovider.NewStore(awsprovider.StoreConfig{Region: selected.Region, Bucket: selected.Bucket,
-		ExpectedBucketOwner: selected.ExpectedOwner, Prefix: selected.PrefixBeforeHEAD,
+	location, ok := awsprovider.Checks().DecodeStoreConfiguration(selected)
+	if !ok {
+		return nil, core.Result{Outcome: core.AdmissionRefused, Reason: core.AdmissionInvalid}
+	}
+	store, err := awsprovider.NewStoreFromConfiguration(awsprovider.StoreConfig{Region: location.Region, Bucket: location.Bucket,
+		ExpectedBucketOwner: location.ExpectedOwner, Prefix: location.PrefixBeforeHEAD,
 		Domain: selected.DomainID, CredentialRoute: candidate.CredentialRoute,
-		Credentials: candidate.Credentials, Transport: candidate.Transport, Timeout: candidate.Timeout})
+		Credentials: candidate.Credentials, Transport: candidate.Transport, Timeout: candidate.Timeout}, selected)
 	if err != nil {
 		return nil, core.Result{Outcome: core.AdmissionRefused, Reason: core.AdmissionInvalid}
 	}
@@ -187,7 +191,7 @@ func newReconstructionVerifier(ctx context.Context, installed ReconstructionKeyA
 	if err != nil {
 		return nil, err
 	}
-	runtime, err := privatecrypto.New(contract.AWS, []privatecrypto.KeyAccess{route})
+	runtime, err := privatecrypto.New(awsprovider.Contracts(), []privatecrypto.KeyAccess{route})
 	if err != nil {
 		return nil, err
 	}

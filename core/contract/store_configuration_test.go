@@ -38,14 +38,11 @@ func TestStoreConfigurationIndependentBytes(t *testing.T) {
 			if decoded, err := DecodeStoreConfiguration(wire); err != nil || decoded != configuration {
 				t.Fatalf("decoded=%#v err=%v", decoded, err)
 			}
-			key, err := StoreConfigurationKey(configuration)
+			key, err := StoreConfigurationKeyForID(tt.provider, "team/prod", domain, id)
 			if err != nil || key != "team/prod/"+hex.EncodeToString(domain[:])+"/configuration/"+tt.digest {
 				t.Fatalf("key=%q err=%v", key, err)
 			}
-			candidateKey, err := StoreConfigurationKeyForID(tt.provider, "team/prod", domain, id)
-			if err != nil || candidateKey != key {
-				t.Fatalf("candidate helper key=%q, canonical=%q, err=%v", candidateKey, key, err)
-			}
+
 			if _, err := DecodeStoreConfiguration(append(bytes.Clone(wire), 0)); err == nil {
 				t.Fatal("trailing byte accepted")
 			}
@@ -65,11 +62,11 @@ func TestStoreConfigurationCandidateKeyBounds(t *testing.T) {
 	}{
 		{"zero domain", AWS, "team/prod", ID{}, store},
 		{"zero store", AWS, "team/prod", domain, ID{}},
-		{"unknown provider", 3, "team/prod", domain, store},
+		{"zero provider", 0, "team/prod", domain, store},
 		{"empty prefix", AWS, "", domain, store},
 		{"absolute prefix", AWS, "/team/prod", domain, store},
 		{"empty segment", GCP, "team//prod", domain, store},
-		{"gcp segment first over", GCP, strings.Repeat("a", 129), domain, store},
+		{"control byte", GCP, "team/\x00", domain, store},
 		{"aws prefix first over", AWS, strings.Repeat("a", MaxStorePrefixLength+1), domain, store},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,6 +80,7 @@ func TestStoreConfigurationCandidateKeyBounds(t *testing.T) {
 		prefix   string
 	}{
 		{AWS, strings.Repeat("a", MaxStorePrefixLength)},
+		{112, "local~namespace/with.space"},
 		{GCP, strings.Join([]string{strings.Repeat("a", 128), strings.Repeat("b", 128), strings.Repeat("c", 128), strings.Repeat("d", 125)}, "/")},
 	} {
 		key, err := StoreConfigurationKeyForID(tc.provider, tc.prefix, domain, store)
@@ -122,28 +120,28 @@ func TestStoreConfigurationRejectsInvalidConstruction(t *testing.T) {
 func TestStoreLocationCandidateOwnerDoesNotWeakenSelectedOwner(t *testing.T) {
 	domain := Hash([]byte("candidate domain"))
 	aws := StoreLocation{Provider: AWS, Region: "us-east-1", Bucket: "enkv-example", PrefixBeforeHEAD: "team/prod"}
-	if !StoreLocationValid(aws) {
+	if !legacyStoreLocationValid(aws) {
 		t.Fatal("initial AWS location without owner refused")
 	}
-	selected := StoreConfiguration{Provider: aws.Provider, ConstructionProfile: StoreConstructionProfile, DomainID: domain,
+	selected := StoreConfiguration{Provider: aws.Provider, ConstructionProfile: 2, DomainID: domain,
 		Region: aws.Region, Bucket: aws.Bucket, PrefixBeforeHEAD: aws.PrefixBeforeHEAD}
 	if _, err := EncodeStoreConfiguration(selected); err == nil {
 		t.Fatal("selected AWS configuration omitted owner")
 	}
 	aws.ExpectedOwner = "123456789012"
 	selected.ExpectedOwner = aws.ExpectedOwner
-	if !StoreLocationValid(aws) {
+	if !legacyStoreLocationValid(aws) {
 		t.Fatal("guarded AWS location refused")
 	}
 	if _, err := EncodeStoreConfiguration(selected); err != nil {
 		t.Fatal("guarded AWS configuration refused", err)
 	}
 	aws.ExpectedOwner = "123"
-	if StoreLocationValid(aws) {
+	if legacyStoreLocationValid(aws) {
 		t.Fatal("invalid AWS owner admitted")
 	}
 	gcp := StoreLocation{Provider: GCP, Region: "us-central1", Bucket: "enkv-example-bucket", PrefixBeforeHEAD: "team/prod", ExpectedOwner: "123456789012"}
-	if StoreLocationValid(gcp) {
+	if legacyStoreLocationValid(gcp) {
 		t.Fatal("GCP candidate owner admitted")
 	}
 }
@@ -165,7 +163,7 @@ func TestStoreConfigurationFieldLimitsAndTruncation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if !StoreLocationValid(StoreLocation{Provider: tc.v.Provider, Region: tc.v.Region, Bucket: tc.v.Bucket, PrefixBeforeHEAD: tc.v.PrefixBeforeHEAD, ExpectedOwner: tc.v.ExpectedOwner}) {
+			if !legacyStoreLocationValid(StoreLocation{Provider: tc.v.Provider, Region: tc.v.Region, Bucket: tc.v.Bucket, PrefixBeforeHEAD: tc.v.PrefixBeforeHEAD, ExpectedOwner: tc.v.ExpectedOwner}) {
 				t.Fatal("maximum selected location refused")
 			}
 			wire, err := EncodeStoreConfiguration(tc.v)
@@ -191,7 +189,7 @@ func TestStoreConfigurationFieldLimitsAndTruncation(t *testing.T) {
 			} {
 				v := tc.v
 				mutation.edit(&v)
-				if StoreLocationValid(StoreLocation{Provider: v.Provider, Region: v.Region, Bucket: v.Bucket, PrefixBeforeHEAD: v.PrefixBeforeHEAD, ExpectedOwner: v.ExpectedOwner}) {
+				if legacyStoreLocationValid(StoreLocation{Provider: v.Provider, Region: v.Region, Bucket: v.Bucket, PrefixBeforeHEAD: v.PrefixBeforeHEAD, ExpectedOwner: v.ExpectedOwner}) {
 					t.Fatalf("%s first over maximum accepted as a candidate location", mutation.name)
 				}
 				if _, err := EncodeStoreConfiguration(v); err == nil {

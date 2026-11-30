@@ -38,7 +38,7 @@ func TestInstalledCombinedPublicationRetainsApplyWhenDeletionSupportIsUnavailabl
 			f.selected = f.open(t, ctx)
 			fixture.session = f.selected
 			entries[1].InputBytes = []byte("after")
-			validator := NewPublicConfigurationValidator(f.selected.admission.outputInterpreter)
+			validator := NewPublicConfigurationValidator(testPublicProviderSelection, f.selected.admission.outputInterpreter)
 			recipients := currentApplyRecipients(f.selected.registry())
 			configuration := installedApplyTestConfiguration(t, ctx, f.selected, entries, recipients, validator)
 			configuration.OutputBindings = observedPublicField([]contract.PublicOutputBinding{})

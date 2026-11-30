@@ -67,8 +67,8 @@ type publicationTargetPlan struct {
 	blockers                               []contract.ID
 	refusal                                Reason
 	uncertain                              *contract.PublicationMarker
-	exclusive                              contract.ID
-	birth                                  *contract.PublicationMarker
+	exclusive, continuityOriginalAttempt   contract.ID
+	birth, continuityOriginal              *contract.PublicationMarker
 	retained                               contract.PublicationCoordinate
 	policyActionPin                        *publicationPolicyActionPin
 	deletion                               bool
@@ -292,11 +292,24 @@ func (s *StateSession) preparePublicationPlan(ctx context.Context, input publica
 			if err != nil {
 				return nil, refused(InvalidIntent)
 			}
+			if !coordinate.ActiveContinuityDigest.IsZero() && !contract.PublicationOriginalTargetMatches(coordinate, target) {
+				original, err := publicationContinuityOriginal(coordinate, target, p.destination, selected)
+				if err != nil {
+					return nil, refused(InvalidRelation)
+				}
+				p.continuityOriginal = &original
+			}
 			p.policy, err = contract.OutputPolicyDigest(s.root.Domain, p.target.Policy)
 			if err != nil {
 				return nil, refused(InvalidIntent)
 			}
 			p.blockers = publicationBlockers(selected, id)
+			if coordinate.OwnerState == contract.PublicationOwnerUncertainCreate && !contract.PublicationOriginalTargetMatches(coordinate, target) {
+				if p.continuityOriginal == nil {
+					return nil, refused(InvalidRelation)
+				}
+				p.continuityOriginalAttempt = p.continuityOriginal.AttemptID
+			}
 			if coordinate.OwnerState == contract.PublicationOwnerQualified {
 				birth := selected.markers[coordinate.OwnedBirthAttemptID]
 				available, err := publicationBirthAfterDelete(coordinate, birth, selected, s.adminIndex.PublicationOrder)
@@ -317,7 +330,7 @@ func (s *StateSession) preparePublicationPlan(ctx context.Context, input publica
 				}
 				for _, blocker := range p.blockers {
 					m := selected.markers[blocker]
-					if m.Projection.DomainID != s.root.Domain || m.Projection.EntryIncarnationID != target.EntryIncarnationID && coordinate.LastEntryIncarnationID != m.Projection.EntryIncarnationID || coordinate.DeletionDestinationID != binding.DestinationID || coordinate.DeletionTargetContractID != target.TargetContractID || coordinate.DeletionConfigContractID != binding.Destination.ConfigContractID || m.Projection.BindingIncarnationID != binding.IncarnationID && m.Projection.BindingIncarnationID != coordinate.LastBindingIncarnationID {
+					if m.Projection.DomainID != s.root.Domain || m.Projection.EntryIncarnationID != target.EntryIncarnationID && coordinate.LastEntryIncarnationID != m.Projection.EntryIncarnationID || coordinate.DeletionDestinationID != binding.DestinationID || (!contract.PublicationOriginalTargetMatches(coordinate, target) && p.continuityOriginalAttempt.IsZero()) || coordinate.DeletionConfigContractID != binding.Destination.ConfigContractID || m.Projection.BindingIncarnationID != binding.IncarnationID && m.Projection.BindingIncarnationID != coordinate.LastBindingIncarnationID {
 						return nil, refused(InvalidIntent)
 					}
 				}
@@ -365,7 +378,7 @@ func (s *StateSession) preparePublicationPlan(ctx context.Context, input publica
 				if !owned && coordinate.OwnerState != contract.PublicationOwnerNone && !present {
 					return nil, refused(InvalidIntent)
 				}
-				facts, e := private.Check(ctx, publicationActionCheckInput{DestinationID: p.destination, ConfigContractID: p.configContractID, DomainID: s.root.Domain, Action: p.actions[0], Target: p.target, Coordinate: coordinate, Birth: p.birth, PayloadLength: publicationActionLength(p.actions[0], p.payloadLength), Deadline: input.deadline})
+				facts, e := private.Check(ctx, publicationActionCheckInput{DestinationID: p.destination, ConfigContractID: p.configContractID, DomainID: s.root.Domain, Action: p.actions[0], Target: p.target, Coordinate: coordinate, Birth: p.birth, ContinuityOriginal: p.continuityOriginal, PayloadLength: publicationActionLength(p.actions[0], p.payloadLength), Deadline: input.deadline})
 				if e != nil || !publicationFactsMatch(p, p.actions[0], facts) {
 					return nil, refused(InvalidIntent)
 				}
@@ -429,7 +442,7 @@ func (s *StateSession) preparePublicationPlan(ctx context.Context, input publica
 		if err != nil || !publicationExecutionFactsValid(p.facts, p.configContractID) {
 			return nil, refused(InvalidIntent)
 		}
-		facts, e := private.Check(ctx, publicationActionCheckInput{DestinationID: p.destination, ConfigContractID: p.configContractID, DomainID: s.root.Domain, Action: p.actions[0], Target: p.target, Coordinate: coordinate, Birth: p.birth, UncertainCreate: p.uncertain, ExclusiveNamespaceDigest: p.exclusive, Deadline: input.deadline})
+		facts, e := private.Check(ctx, publicationActionCheckInput{DestinationID: p.destination, ConfigContractID: p.configContractID, DomainID: s.root.Domain, Action: p.actions[0], Target: p.target, Coordinate: coordinate, Birth: p.birth, ContinuityOriginal: p.continuityOriginal, UncertainCreate: p.uncertain, ExclusiveNamespaceDigest: p.exclusive, Deadline: input.deadline})
 		if e != nil || !publicationFactsMatch(p, p.actions[0], facts) {
 			return nil, refused(InvalidIntent)
 		}
@@ -579,7 +592,7 @@ func publicationReservedSlotEligible(c contract.PublicationCoordinate, create co
 		create.CoordinateID == c.CoordinateID && (create.State == contract.PublicationMayHaveEntered || create.State == contract.PublicationUnknown) &&
 		(create.Projection.Action == contract.PublicationCreateEmpty || create.Projection.Action == contract.PublicationCreateWithValue) &&
 		create.Projection.BindingIncarnationID == c.LastBindingIncarnationID && create.Projection.EntryIncarnationID == c.LastEntryIncarnationID &&
-		create.Projection.TargetRowDigest == c.DeletionTargetRowDigest && create.BirthServiceContractID == c.ServiceContractID && create.BirthTargetContractID == c.DeletionTargetContractID
+		contract.PublicationRetainedCreationMatches(c, create)
 }
 
 func publicationDeletionTarget(coordinate contract.PublicationCoordinate) contract.OutputTarget {

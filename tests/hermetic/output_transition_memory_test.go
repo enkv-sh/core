@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -371,7 +372,7 @@ func maximumOutputEntryInputs(t *testing.T, env fixtureEnvironment, s *StateSess
 		}
 		label := "output maximum input " + input[i].Name
 		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{
-			Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+			Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(),
 			DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, label+" file"), SourceID: fixtureID(env.Domain, label+" source"),
 
 			DataKeyID: fixtureID(env.Domain, label+" key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: input[i].Name}

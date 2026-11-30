@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"enkv.sh/core/testsupport/providercell"
 	"errors"
 	"fmt"
 	"slices"
@@ -380,7 +381,7 @@ func successorCapacityColdSelection(t *testing.T, s *StateSession) (*StateSessio
 		if err != nil {
 			t.Fatal(err)
 		}
-		payload.CryptoSupportID = contract.CryptoSupportID()
+		payload.CryptoSupportID = providercell.Contracts(contract.GCP).CryptoSupportID()
 		entry.ValueBytes, err = contract.EncodeCanonicalPayload(payload)
 		if err != nil {
 			t.Fatal(err)
@@ -405,7 +406,7 @@ func successorCapacityColdSelection(t *testing.T, s *StateSession) (*StateSessio
 			if err != nil {
 				t.Fatal(err)
 			}
-			material.Core.CompatibilityID, material.Core.CryptoSupportID = contract.CompatibilityID(), contract.CryptoSupportID()
+			material.Core.CompatibilityID, material.Core.CryptoSupportID = contract.CompatibilityID(), providercell.Contracts(contract.GCP).CryptoSupportID()
 			s.support[i].Records[j].Body, err = contract.EncodeOperationMaterialRecord(material)
 			if err != nil {
 				t.Fatal(err)
@@ -539,7 +540,7 @@ func TestRecipientReplacementPreservesWrappedEndWorkCapacityCause(t *testing.T) 
 			reader := generatedVectorID(26)
 			successor := keys.RecipientSuccessor(t, reader)
 			intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{
-				Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+				Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(),
 				DomainID: s.root.Domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: reader},
 				Before: *s.recipientRecord(reader).CurrentBinding, Successor: successor}
 			plan, ok := s.planRecipientReplacement(t.Context(), intent)

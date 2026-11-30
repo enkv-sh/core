@@ -215,3 +215,19 @@ func (t gcGuardTrust) Sign(ctx context.Context, q contract.SignRequest) contract
 }
 
 var errGCSourceChanged = errors.New("GC source is no longer current")
+
+func (t gcGuardTrust) UsageProfile() contract.TrustUsageProfile {
+	if route, ok := t.backend.(contract.ScopedTrust); ok {
+		return route.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (t gcGuardTrust) SignScoped(ctx context.Context, q contract.SignRequest, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	if reason := t.guard.check(ctx); reason != contract.ReasonNone {
+		return contract.SignResult{Reason: reason, Usage: &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning}}}}
+	}
+	if route, ok := t.backend.(contract.ScopedTrust); ok {
+		return route.SignScoped(ctx, q, b, scope)
+	}
+	return contract.SignResult{Reason: contract.ReasonProof}
+}

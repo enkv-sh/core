@@ -220,3 +220,29 @@ func TestPassivePolicyActionHasNoCredentialAndJoins(t *testing.T) {
 	}
 	assertNoStagedChild(t, config.ArtifactPath)
 }
+
+// full_only: false
+func TestPassiveResourceContinuityPinsRecordsAndNeedsNoCredential(t *testing.T) {
+	config := testArtifactAndConfig(t)
+	t.Setenv("ENKV_OUTPUT_TEST_CREDENTIAL", "")
+	validator, err := NewPublicValidator(t.Context(), config.ArtifactPath, config.Installation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := protocol.ID{1}
+	request := protocol.ResourceContinuityRequest{Schema: 1, DeadlineUnixMillis: testDeadline(), DomainID: id, DescriptorID: config.Installation.Artifact().DescriptorID, CoordinateID: id, BindingIncarnationID: id, EntryIncarnationID: id, OriginalAttemptID: id, OriginalRowDigest: id, DeletionDigest: id, ServiceContractID: "test-output", Original: protocol.ResourceRecord{TargetContractID: "old/v1", CanonicalTarget: "slot", ConsumerLocator: "slot", TargetData: []byte("same-resource"), PayloadEncoding: protocol.EncodingRaw}, Current: protocol.ResourceRecord{TargetContractID: "current/v2", CanonicalTarget: "slot", ConsumerLocator: "slot", TargetData: []byte("same-resource"), PayloadEncoding: protocol.EncodingRaw}}
+	result, err := validator.QualifyResourceContinuity(t.Context(), request)
+	if err != nil || !result.Accepted || !bytes.Equal(result.OriginalResourceKey, []byte("same-resource")) || !bytes.Equal(result.CurrentResourceKey, result.OriginalResourceKey) {
+		t.Fatal("qualified resource relation unavailable", err)
+	}
+	request.DescriptorID[0] ^= 1
+	if _, err := validator.QualifyResourceContinuity(t.Context(), request); !errors.Is(err, ErrAdmission) {
+		t.Fatal("different implementation admitted", err)
+	}
+	request.DescriptorID = config.Installation.Artifact().DescriptorID
+	request.Current.TargetData = []byte("another-resource")
+	if _, err := validator.QualifyResourceContinuity(t.Context(), request); !errors.Is(err, ErrPassiveRefused) {
+		t.Fatal("different resource admitted", err)
+	}
+	assertNoStagedChild(t, config.ArtifactPath)
+}

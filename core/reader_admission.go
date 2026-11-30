@@ -59,7 +59,7 @@ func newInstalledPublicReader(i ReaderInstallation) (*ReaderEngine, error) {
 		return nil, err
 	}
 	location := i.Candidate.CandidateLocation()
-	if !contract.StoreLocationValid(location) || location.Provider != i.ExpectedStore.Family || location.PrefixBeforeHEAD != i.ExpectedStore.Prefix || i.ExpectedStore.HeadKey != location.PrefixBeforeHEAD+"/HEAD" {
+	if location.Contracts != i.ExpectedStore.Contracts || !contract.StoreLocationValid(location) || location.Provider != i.ExpectedStore.Family || location.PrefixBeforeHEAD != i.ExpectedStore.Prefix || i.ExpectedStore.HeadKey != location.PrefixBeforeHEAD+"/HEAD" {
 		return nil, contract.ErrRecord
 	}
 	var selectPolicy publicationPolicyActionSelector
@@ -135,7 +135,7 @@ func (e *ReaderEngine) beginReaderInvocation(ctx context.Context, operation stri
 	if reason != "" {
 		return nil, readerRefusal(reason)
 	}
-	inv.admission = readerAdmission{issued: true, request: request, operation: operation, domain: e.expectedDomain, store: e.expectedStore, interpretation: contract.InterpretationID(), trustInterpretation: contract.TrustInterpretationID(), compatibility: contract.CompatibilityID(), cryptoSupport: contract.CryptoSupportID(), basis: basis, deadline: deadline, done: ctx.Done()}
+	inv.admission = readerAdmission{issued: true, request: request, operation: operation, domain: e.expectedDomain, store: e.expectedStore, interpretation: basis.control.NormalSigning.Binding.Interpretation, trustInterpretation: basis.control.TrustInterpretationID, compatibility: basis.control.CompatibilityID, cryptoSupport: basis.control.CryptoSupportID, basis: basis, deadline: deadline, done: ctx.Done()}
 	if reason := inv.admission.failure(ctx, operation, request); reason != "" {
 		return nil, readerRefusal(reason)
 	}
@@ -159,7 +159,7 @@ func readerFailureState(reason contract.DiagnosticReason) contract.ReaderStateRe
 }
 
 func (a *readerAdmission) failure(ctx context.Context, operation string, request contract.ID) contract.DiagnosticReason {
-	if a == nil || !a.issued || a.request != request || a.operation != operation || a.domain.IsZero() || !a.store.Valid() || a.interpretation != contract.InterpretationID() || a.trustInterpretation != contract.TrustInterpretationID() || a.compatibility != contract.CompatibilityID() || a.cryptoSupport != contract.CryptoSupportID() {
+	if a == nil || !a.issued || a.request != request || a.operation != operation || a.domain.IsZero() || !a.store.Valid() || !a.store.ReadableState(a.basis.control.CurrentControl) || a.interpretation != a.basis.control.NormalSigning.Binding.Interpretation || a.trustInterpretation != a.basis.control.TrustInterpretationID || a.compatibility != a.basis.control.CompatibilityID || a.cryptoSupport != a.basis.control.CryptoSupportID {
 		return contract.ReasonInvalidInput
 	}
 	if ctx == nil || ctx.Done() != a.done {

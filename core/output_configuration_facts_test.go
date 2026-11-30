@@ -16,8 +16,8 @@ func TestSelectedOutputFactsByRecordPreservesBindings(t *testing.T) {
 	if err := before.bindPreservedOutputConfiguration(&selected); err != nil {
 		t.Fatal(err)
 	}
-	configurationDigest := selectedConversionLiteralID(t, "aa90cb26367b88480ae43fd801e5a16f70c8f7c6a225410fd368da9736790c5f")
-	recordID := selectedConversionLiteralID(t, "866eb44b7ce74938a14dcc641778806f895bc8ceb082eb11d821b8bbb6782452")
+	configurationDigest := selectedConversionLiteralID(t, "9035adbfbfcd4f6c9d7a9dae4f39da3a66c61cf8a722406f3ceca60b11143967")
+	recordID := selectedConversionLiteralID(t, "c38c2ebd43565d303fbb66eebaf90ff31df6d9010b556a481fffb7dfca3b55f2")
 	if before.root.OutputConfiguration.ConfigurationDigest != configurationDigest || before.support[0].Records[0].RecordID != recordID {
 		t.Fatal("empty configuration differs from independent metadata")
 	}

@@ -123,6 +123,9 @@ type compiledPackage struct {
 }
 
 func checkBoundary(directory string, modules []resolvedModule, packages []compiledPackage) error {
+	if handled, err := checkQualifiedPluginBoundary(directory, modules, packages); handled {
+		return err
+	}
 	if err := checkSDKBoundaries(directory, modules, packages); err != nil {
 		return err
 	}
@@ -177,7 +180,7 @@ func checkBoundary(directory string, modules []resolvedModule, packages []compil
 			owned++
 		}
 		cryptoProcessModule := directory == "crypto" && (module.Path == modulePrefix+"core" || module.Path == modulePrefix+"compositions/generatorhost" || module.Path == "enkv.sh/sdk/protocols/generator" || module.Path == modulePrefix+"compositions/outputhost" || module.Path == nativeProcessPath || module.Path == "enkv.sh/sdk/protocols/output" || module.Path == "enkv.sh/plugins/generators/cloudflare-account-token" || module.Path == "enkv.sh/plugins/generators/local-random-secret" || module.Path == generatorSDKPath)
-		publicSourceModule := (directory == "core" || directory == "crypto") && (module.Path == manifestSDKPath || module.Path == "enkv.sh/sdk/protocols/manifest-generator" || module.Path == genericJSONPath || module.Path == openTofuJSONPath || module.Path == "enkv.sh/sdk/artifact" || module.Path == "enkv.sh/sdk/protocols/generator" || module.Path == "enkv.sh/sdk/protocols/output")
+		publicSourceModule := (directory == "core" || directory == "crypto") && (module.Path == manifestSDKPath || module.Path == "enkv.sh/sdk/protocols/manifest-generator" || qualifiedManifestRendererRoot(module.Path) || module.Path == "enkv.sh/sdk/artifact" || module.Path == "enkv.sh/sdk/protocols/generator" || module.Path == "enkv.sh/sdk/protocols/output")
 		if (directory == "core" || directory == "telemetry" || directory == "crypto") && module.Path != source.Module && module.Path != modulePrefix+"telemetry" && !publicSourceModule && !(directory == "crypto" && module.Path == outputSDKPath) && !cryptoProcessModule && neutralModules[module.Path] == "" {
 			return errors.New("neutral component has an unreviewed dependency")
 		}
@@ -223,22 +226,9 @@ func checkBoundary(directory string, modules []resolvedModule, packages []compil
 		}
 		return checkComposition(directory, modules, packages)
 	}
-	if directory == "plugins/cloudflare" {
-		return checkCloudflarePlugin(modules, packages)
-	}
+
 	if directory == "plugins/output-contract-test" {
 		return checkOutputContractTestPlugin(modules, packages)
-	}
-	if directory == "plugins/github-output" {
-		return checkGitHubOutputPlugin(modules, packages)
-	}
-	if directory == "plugins/aws-output" {
-		return checkOutputPluginModules("plugins/aws-output", modules, packages, awsOutputPins,
-			"github.com/aws/aws-sdk-go-v2/aws", "github.com/aws/aws-sdk-go-v2/aws/signer/v4", "github.com/aws/aws-sdk-go-v2/config", "github.com/aws/aws-sdk-go-v2/credentials/endpointcreds", "github.com/aws/aws-sdk-go-v2/aws/retry", "github.com/aws/aws-sdk-go-v2/aws/transport/http", "github.com/aws/smithy-go/logging", "github.com/aws/smithy-go/middleware", "github.com/aws/smithy-go/transport/http")
-	}
-	if directory == "plugins/gcp-output" {
-		return checkOutputPluginModules("plugins/gcp-output", modules, packages, gcpOutputPins,
-			"google.golang.org/api/secretmanager/v1", "google.golang.org/api/option", "google.golang.org/api/googleapi", "cloud.google.com/go/auth", "cloud.google.com/go/auth/credentials")
 	}
 	return nil
 }
@@ -554,11 +544,16 @@ func checkCustodyImports(packages []compiledPackage, tests bool, provider string
 			if !tests && withinModule(imported, modulePrefix+"crypto/testsupport") {
 				return errors.New("production package imports a test custody facade")
 			}
+			if !tests && withinModule(imported, modulePrefix+"core/testsupport/qualifiedcell") {
+				return errors.New("production package imports a provider verification fixture")
+			}
+			qualifiedVerifier := tests && owner == modulePrefix+"core/testsupport/qualifiedcell" && (imported == modulePrefix+"providers/aws" || imported == modulePrefix+"providers/gcp" || imported == modulePrefix+"providers/aws/storeconfig" || imported == modulePrefix+"providers/gcp/storeconfig")
+			recordCodec := tests && owner == modulePrefix+"core/internal/testrecords" && (imported == modulePrefix+"providers/aws/storeconfig" || imported == modulePrefix+"providers/gcp/storeconfig")
 			if withinModule(owner, modulePrefix+"core") {
 				generatorHost := testOwner && imported == modulePrefix+"compositions/generatorhost"
 				outputHost := testOwner && imported == modulePrefix+"compositions/outputhost"
 				observability := testOwner && imported == modulePrefix+"compositions/observability"
-				runnerInput := tests && owner == modulePrefix+"core/internal/testmain" && (imported == modulePrefix+"compositions/configuration" || imported == modulePrefix+"compositions/manifesthost" || imported == "enkv.sh/sdk/artifact" || imported == cloudflareModulePath+"/profile")
+				runnerInput := tests && owner == modulePrefix+"core/internal/testmain" && (imported == modulePrefix+"compositions/configuration" || imported == modulePrefix+"compositions/manifesthost" || imported == "enkv.sh/sdk/artifact" || imported == cloudflareModulePath+"/profile" || imported == modulePrefix+"providers/aws/keyselector" || imported == modulePrefix+"providers/gcp/keyselector")
 				artifactMetadata := imported == "enkv.sh/sdk/artifact" && (owner == modulePrefix+"core/contract" || tests && owner == modulePrefix+"core" && p.ForTest == modulePrefix+"core" || tests && owner == modulePrefix+"core/internal/testrecords")
 				telemetryWire := testOwner && telemetryWireDecoder(imported)
 				generatorWire := (testOwner || owner == modulePrefix+"core" || owner == modulePrefix+"core/contract") && imported == "enkv.sh/sdk/protocols/generator"
@@ -570,24 +565,28 @@ func checkCustodyImports(packages []compiledPackage, tests bool, provider string
 				if withinModule(imported, modulePrefix+"crypto") && !(testOwner && cryptoFacade(imported)) {
 					return errors.New("Core imports Crypto outside the reviewed test facades")
 				}
-				if withinModule(imported, modulePrefix+"providers") && !(testOwner && provider != "" && imported == modulePrefix+"providers/"+provider) ||
+				if withinModule(imported, modulePrefix+"providers") && !(testOwner && owner == modulePrefix+"core" && p.ForTest == modulePrefix+"core" && provider != "" && imported == modulePrefix+"providers/"+provider) && !qualifiedVerifier && !recordCodec && !runnerInput ||
 					withinModule(imported, modulePrefix+"compositions") && !generatorHost && !outputHost && !observability && !runnerInput {
 					return errors.New("Core imports a provider or composition outside the selected live fixture")
 				}
 				if owner == modulePrefix+"core/contract" && withinModule(imported, modulePrefix+"core/format") {
 					return errors.New("contract imports format")
 				}
-				local := imported == manifestSDKPath || imported == "enkv.sh/sdk/artifact/credentialroute" || testOwner && (imported == genericJSONPath || imported == openTofuJSONPath) || withinModule(imported, modulePrefix+"core") || withinModule(imported, modulePrefix+"telemetry") || testOwner && cryptoFacade(imported) || generatorHost || outputHost || observability || generatorWire || retainedGenerator || outputWire || passiveProfile || outputCredential || runnerInput || artifactMetadata || manifestConsumer
+				local := imported == manifestSDKPath || imported == "enkv.sh/sdk/artifact/credentialroute" || testOwner && qualifiedManifestRendererRoot(imported) || withinModule(imported, modulePrefix+"core") || withinModule(imported, modulePrefix+"telemetry") || testOwner && cryptoFacade(imported) || generatorHost || outputHost || observability || generatorWire || retainedGenerator || outputWire || passiveProfile || outputCredential || runnerInput || artifactMetadata || manifestConsumer || qualifiedVerifier || recordCodec
 				selectedFixture := testOwner && (provider == "aws" && aws(imported) || provider == "gcp" && google(imported))
 				if strings.Contains(imported, ".") && !local && !neutral(imported) && !selectedFixture && !telemetryWire {
 					return errors.New("Core directly imports an unreviewed dependency")
 				}
 			}
 			cryptoTestSetup := tests && p.ForTest != "" && imported == modulePrefix+"compositions/observability"
-			if withinModule(owner, modulePrefix+"crypto") && !withinModule(owner, modulePrefix+"crypto/testsupport") && strings.HasPrefix(imported, modulePrefix) && !withinModule(imported, modulePrefix+"crypto") && !cryptoPublicDependency(imported) && !cryptoTestSetup {
+			cryptoProviderFixture := tests && p.ForTest == modulePrefix+"crypto" && imported == modulePrefix+"core/testsupport/providercell"
+			if withinModule(owner, modulePrefix+"crypto") && !withinModule(owner, modulePrefix+"crypto/testsupport") && strings.HasPrefix(imported, modulePrefix) && !withinModule(imported, modulePrefix+"crypto") && !cryptoPublicDependency(imported) && !cryptoTestSetup && !cryptoProviderFixture {
 				return errors.New("Crypto imports a private component")
 			}
-			if withinModule(owner, modulePrefix+"crypto") && (aws(imported) || google(imported)) {
+			// Public archives and local KMS fixtures use provider-owned pure
+			// codecs. The production Crypto graph has no fixture facade.
+			providerFixtureCodec := tests && (owner == modulePrefix+"crypto/testsupport/installedarchive" && (imported == modulePrefix+"providers/aws/storeconfig" || imported == modulePrefix+"providers/gcp/storeconfig") || owner == modulePrefix+"crypto/testsupport/trust" && (imported == modulePrefix+"providers/aws/keyselector" || imported == modulePrefix+"providers/gcp/keyselector"))
+			if withinModule(owner, modulePrefix+"crypto") && (aws(imported) || google(imported)) && !providerFixtureCodec {
 				return errors.New("Crypto imports a provider dependency")
 			}
 		}
@@ -658,39 +657,50 @@ func resolvedStandardPackages(packages []compiledPackage) map[string]bool {
 }
 
 func checkLiveBoundary(provider string, modules []resolvedModule, packages []compiledPackage) error {
-	if err := checkSDKBoundaries("live", modules, packages); err != nil {
-		return err
-	}
-	if err := checkGeneratorServingBoundary("live", modules, packages); err != nil {
-		return err
-	}
-	standard := resolvedStandardPackages(packages)
-	if provider != "aws" && provider != "gcp" {
-		return errors.New("unknown live provider")
-	}
 	if err := checkNeutralPins(modules); err != nil {
 		return err
 	}
 	if err := checkObservabilityPins(modules); err != nil {
 		return err
 	}
+
+	return checkLivePackageBoundary(provider, modules, packages)
+}
+
+// Complete integration metadata pins are checked at the Extensions owner.
+// Compiler reach still excludes the other provider's SDK and root adapter.
+func checkLivePackageBoundary(provider string, modules []resolvedModule, packages []compiledPackage) error {
+	if err := checkSDKBoundaries("live", modules, packages); err != nil {
+		return err
+	}
+	if err := checkGeneratorServingBoundary("live", modules, packages); err != nil {
+		return err
+	}
+	renderers, err := qualifiedManifestRendererClosure(packages)
+	if err != nil {
+		return err
+	}
+	standard := resolvedStandardPackages(packages)
+	if provider != "aws" && provider != "gcp" {
+		return errors.New("unknown live provider")
+	}
 	if err := checkCustodyImports(packages, true, provider); err != nil {
 		return err
 	}
 	passiveModules := []string{modulePath("plugins/" + provider + "-output"), "enkv.sh/plugins/outputs/github-actions", "enkv.sh/plugins/generators/cloudflare-account-token", "enkv.sh/plugins/generators/local-random-secret"}
 	for _, module := range modules {
+		if wrongProvider("providers/"+provider, module.Path) && !observabilityModule(module.Path) {
+			return errors.New("sibling provider reached live resolved modules")
+		}
 		if withinModule(module.Path, nativeProcessPath) && module.Path != nativeProcessPath {
 			return errors.New("unreviewed native process module reached live assembly")
 		}
-		if withinModule(module.Path, modulePrefix+"plugins") && module.Path != genericJSONPath && module.Path != openTofuJSONPath && (!slices.Contains(passiveModules, module.Path) || module.Version != "v0.1.1") {
+		if withinModule(module.Path, modulePrefix+"plugins") && !qualifiedManifestRendererRoot(module.Path) && (!slices.Contains(passiveModules, module.Path) || module.Version != reviewedLocalModuleVersion(module.Path)) {
 			return errors.New("passive profile module identity differs from live provider")
 		}
 		if (withinModule(module.Path, modulePrefix+"compositions/outputhost") && module.Path != modulePrefix+"compositions/outputhost") ||
 			(withinModule(module.Path, "enkv.sh/sdk/protocols/output") && module.Path != "enkv.sh/sdk/protocols/output") {
 			return errors.New("unreviewed output module reached live assembly")
-		}
-		if wrongProvider("providers/"+provider, module.Path) && !observabilityModule(module.Path) {
-			return errors.New("sibling provider reached live resolved modules")
 		}
 	}
 	present := false
@@ -698,7 +708,7 @@ func checkLiveBoundary(provider string, modules []resolvedModule, packages []com
 		if err := checkOutputCredentialImports(p, standard); err != nil {
 			return err
 		}
-		if withinModule(p.ImportPath, modulePrefix+"plugins") && p.ImportPath != genericJSONPath && p.ImportPath != openTofuJSONPath && p.ImportPath != "enkv.sh/plugins/generators/cloudflare-account-token/artifact" && !livePassiveProfile(provider, p.ImportPath) && !liveOutputCredential(provider, p.ImportPath) {
+		if withinModule(p.ImportPath, modulePrefix+"plugins") && !renderers[p.ImportPath] && p.ImportPath != "enkv.sh/plugins/generators/cloudflare-account-token/artifact" && !livePassiveProfile(provider, p.ImportPath) && !liveOutputCredential(provider, p.ImportPath) {
 			return errors.New("unreviewed plugin package reached live assembly")
 		}
 		if withinModule(p.ImportPath, "enkv.sh/sdk/protocols/output") && p.ImportPath != "enkv.sh/sdk/protocols/output" {
@@ -859,7 +869,7 @@ func checkComposition(directory string, modules []resolvedModule, packages []com
 		count := 0
 		for _, module := range modules {
 			if module.Path == modulePrefix+name {
-				if module.Version != "v0.1.1" {
+				if module.Version != reviewedLocalModuleVersion(module.Path) {
 					return errors.New("neutral component version differs")
 				}
 				count++
@@ -891,17 +901,17 @@ func checkOutputContractTestPlugin(modules []resolvedModule, packages []compiled
 		switch module.Path {
 		case "enkv.sh/tests/fixtures/output-contract-test":
 		case "enkv.sh/sdk/artifact":
-			if module.Version != "v0.1.1" || module.Replace == nil || module.Replace.Path != "../../../../enkv-extensions/sdk/artifact" || module.Replace.Version != "" || module.Replace.Replace != nil {
+			if module.Version != "v0.1.3" || module.Replace == nil || module.Replace.Path != "../../../../enkv-extensions/sdk/artifact" || module.Replace.Version != "" || module.Replace.Replace != nil {
 				return errors.New("output test plugin artifact identity differs")
 			}
 			artifacts++
 		case outputSDKPath:
-			if module.Version != "v0.1.1" || module.Replace == nil || module.Replace.Path != "../../../../enkv-extensions/sdk/output" || module.Replace.Version != "" || module.Replace.Replace != nil {
+			if module.Version != "v0.1.3" || module.Replace == nil || module.Replace.Path != "../../../../enkv-extensions/sdk/output" || module.Replace.Version != "" || module.Replace.Replace != nil {
 				return errors.New("output test plugin SDK identity differs")
 			}
 			sdk++
 		case "enkv.sh/sdk/protocols/output":
-			if module.Version != "v0.1.0" || module.Replace == nil || module.Replace.Path != "../../../../enkv-extensions/sdk/protocols/output" || module.Replace.Version != "" {
+			if module.Version != "v0.1.3" || module.Replace == nil || module.Replace.Path != "../../../../enkv-extensions/sdk/protocols/output" || module.Replace.Version != "" {
 				return errors.New("output test plugin protocol identity differs")
 			}
 			protocols++
@@ -921,28 +931,24 @@ func checkOutputContractTestPlugin(modules []resolvedModule, packages []compiled
 	return nil
 }
 
-func checkGitHubOutputPlugin(modules []resolvedModule, packages []compiledPackage) error {
-	return checkOutputPluginModules("plugins/github-output", modules, packages, githubOutputPins, "golang.org/x/crypto/nacl/box")
-}
-
 func checkOutputHost(modules []resolvedModule, packages []compiledPackage) error {
 	for _, module := range modules {
 		switch module.Path {
 		case modulePrefix + "compositions/outputhost":
 		case nativeProcessPath:
-			if module.Version != "v0.1.0" || module.Replace == nil || module.Replace.Path != "../internal/nativeprocess" || module.Replace.Version != "" || module.Replace.Replace != nil {
+			if module.Version != "v0.1.3" || module.Replace == nil || module.Replace.Path != "../internal/nativeprocess" || module.Replace.Version != "" || module.Replace.Replace != nil {
 				return errors.New("output host native process identity differs")
 			}
 		case "enkv.sh/sdk/artifact":
-			if module.Version != "v0.1.1" || module.Replace == nil || module.Replace.Path != "../../../enkv-extensions/sdk/artifact" || module.Replace.Version != "" || module.Replace.Replace != nil {
+			if module.Version != "v0.1.3" || module.Replace == nil || module.Replace.Path != "../../../enkv-extensions/sdk/artifact" || module.Replace.Version != "" || module.Replace.Replace != nil {
 				return errors.New("output host artifact identity differs")
 			}
 		case "enkv.sh/sdk/protocols/output":
-			if module.Version != "v0.1.0" || module.Replace == nil || module.Replace.Path != "../../../enkv-extensions/sdk/protocols/output" || module.Replace.Version != "" {
+			if module.Version != "v0.1.3" || module.Replace == nil || module.Replace.Path != "../../../enkv-extensions/sdk/protocols/output" || module.Replace.Version != "" {
 				return errors.New("output host protocol identity differs")
 			}
 		case modulePrefix + "telemetry":
-			if module.Version != "v0.1.1" || module.Replace == nil || module.Replace.Path != "../../telemetry" || module.Replace.Version != "" {
+			if module.Version != "v0.1.3" || module.Replace == nil || module.Replace.Path != "../../telemetry" || module.Replace.Version != "" {
 				return errors.New("output host telemetry identity differs")
 			}
 		case "golang.org/x/sys":
@@ -964,42 +970,6 @@ func checkOutputHost(modules []resolvedModule, packages []compiledPackage) error
 			continue
 		}
 		return errors.New("output host imports an unreviewed package")
-	}
-	return nil
-}
-
-func checkCloudflarePlugin(modules []resolvedModule, packages []compiledPackage) error {
-	protocols, helpers, artifacts := 0, 0, 0
-	for _, module := range modules {
-		switch module.Path {
-		case "enkv.sh/plugins/generators/cloudflare-account-token":
-		case "enkv.sh/sdk/artifact":
-			if module.Version != "v0.1.1" || module.Replace == nil || module.Replace.Path != "../../../sdk/artifact" || module.Replace.Version != "" {
-				return errors.New("Cloudflare artifact dependency identity differs")
-			}
-			artifacts++
-		case generatorSDKPath:
-			if module.Version != "v0.1.1" || module.Replace == nil || module.Replace.Path != "../../../sdk/generator" || module.Replace.Version != "" {
-				return errors.New("Cloudflare SDK dependency identity differs")
-			}
-			helpers++
-		case "enkv.sh/sdk/protocols/generator":
-			if module.Version != "v0.1.1" || module.Replace == nil || module.Replace.Path != "../../../sdk/protocols/generator" || module.Replace.Version != "" {
-				return errors.New("Cloudflare protocol dependency identity differs")
-			}
-			protocols++
-		default:
-			return errors.New("Cloudflare plugin has an unreviewed module dependency")
-		}
-	}
-	if protocols != 1 || helpers != 1 || artifacts != 1 {
-		return errors.New("Cloudflare protocol dependency identity differs")
-	}
-	for _, p := range packages {
-		if p.Standard || withinModule(p.ImportPath, "enkv.sh/plugins/generators/cloudflare-account-token") || withinModule(p.ImportPath, "enkv.sh/sdk/protocols/generator") || withinModule(p.ImportPath, generatorSDKPath) || p.ImportPath == "enkv.sh/sdk/artifact" || p.ImportPath == "enkv.sh/sdk/artifact/credentialroute" {
-			continue
-		}
-		return errors.New("Cloudflare plugin imports an unreviewed package")
 	}
 	return nil
 }

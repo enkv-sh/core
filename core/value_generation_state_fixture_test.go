@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	protocol "enkv.sh/sdk/protocols/generator"
 	"fmt"
 	"math/big"
@@ -545,7 +546,7 @@ func generatedFixtureIndependentRecovery(t testing.TB, s *StateSession, binding 
 	signing.SPKI, signing.KeySelector = signer.PublicKey(), signer.KeySelector()
 	signing.Fingerprint = contract.Hash(signing.SPKI)
 	signing.Binding.PublicKey = signing.Fingerprint
-	if !contract.IndependentKMSBindings(*s.authority().CurrentBinding, binding) || signing.Fingerprint == s.root.CurrentAccess.Core.NormalSigning.Fingerprint {
+	if !contract.ReleasedKMSBindingsIndependent(*s.authority().CurrentBinding, binding) || signing.Fingerprint == s.root.CurrentAccess.Core.NormalSigning.Fingerprint {
 		t.Fatal("recovery fixture shares a normal key resource")
 	}
 	return binding, signing
@@ -767,7 +768,7 @@ func (s *generatedFixtureSupportStore) Read(ctx context.Context, key string, lim
 	if len(body) > int(limit) {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonLimit}
 	}
-	return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(body)}
+	return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(body), Token: generatedFixtureReadToken(s.descriptor.Family)}
 }
 func (s *generatedFixtureSupportStore) Create(context.Context, string, []byte) contract.WriteResult {
 	s.t.Fatal("selected unit fixture attempted Store.Create")
@@ -1252,7 +1253,7 @@ func generatedReservationStateForNames(t testing.TB, names []string, sources ...
 		Duties: descriptor(contract.GeneratorRecordSetDescriptor(contract.GeneratorPhaseDuties, a.DomainID, []contract.SupportRecord{dRow})), Hazards: contract.EmptyGeneratorRecordSet(contract.GeneratorPhaseHazards),
 		PendingReleases: contract.EmptyGeneratorRecordSet(contract.GeneratorPhaseReleases), Proofs: empty(contract.GeneratorVectorProofs)}
 	material := contract.OperationMaterialRecord{Core: contract.OperationMaterialCore{Schema: contract.CanonicalSchema, Profile: 2, DomainID: a.DomainID, OperationID: a.OperationID, OperationMaterialID: parent.MaterialID,
-		UsePlanDigest: parent.UsePlanDigest, CompatibilityID: g.Request.CompatibilityID, CryptoSupportID: contract.CryptoSupportID(), SeedEpoch: 1}, SeedCheck: id(63)}
+		UsePlanDigest: parent.UsePlanDigest, CompatibilityID: g.Request.CompatibilityID, CryptoSupportID: providercell.Contracts(contract.AWS).CryptoSupportID(), SeedEpoch: 1}, SeedCheck: id(63)}
 	var protected []contract.CryptoGeneratedSourceProtection
 	for _, source := range g.SourceUses {
 		consumer, err := contract.GeneratorAcceptedSourceConsumer(a.OperationID, parent.MaterialID, source)
@@ -1533,4 +1534,12 @@ func generatedFixtureFreeSupportIndex(t testing.TB, s *StateSession) uint16 {
 	}
 	t.Fatal("fixture has no free physical support index")
 	return 0
+}
+
+func generatedFixtureReadToken(family contract.Family) contract.Token {
+	value := `"fixture-etag"`
+	if family == contract.GCP {
+		value = "1"
+	}
+	return contract.Token{Family: family, Value: value}
 }

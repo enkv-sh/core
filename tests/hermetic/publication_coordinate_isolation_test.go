@@ -57,7 +57,7 @@ func publicationCoordinateCopiedRows(t *testing.T, before, after []contract.Supp
 		}
 		if row.Kind == contract.PublicationCoordinateSupportKind && row.RecordID == want.CoordinateID {
 			actual, err := contract.InspectPublicationCoordinate(row.Body)
-			if err != nil || !reflect.DeepEqual(actual, want) || len(row.Body) != 772 {
+			if err != nil || !reflect.DeepEqual(actual, want) || len(row.Body) != 805 {
 				t.Fatal("coordinate copy changed the complete expected coordinate", i, err)
 			}
 			matched++
@@ -223,6 +223,10 @@ func actualPublicationUnknownCoordinates(t *testing.T, env fixtureEnvironment, i
 		want.DeletionCredentialRouteContractID, want.DeletionPayloadEncoding = controlled.facts.CredentialRouteContractID, target.PayloadEncoding
 		want.DeletionTargetData = bytes.Clone(target.TargetData)
 		want.DeletionTargetRowDigest = targetDigest
+		want.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(want)
+		if err != nil {
+			t.Fatal("coordinate isolation deletion target", i, err)
+		}
 		beforeCAS := f.store.cas
 		var reserved contract.PublicationMarker
 		controlled.onSend = func() {
@@ -353,12 +357,12 @@ func publicationThreeCoordinateExits(t *testing.T, env fixtureEnvironment, prefi
 				}
 				switch summary.Kind {
 				case contract.PublicationCoordinateSupportKind:
-					if summary.BodyLength != 772 || !span.Mandatory || !coordinatePage.Object.IsZero() && coordinatePage != page.Ref {
+					if summary.BodyLength != 805 || !span.Mandatory || !coordinatePage.Object.IsZero() && coordinatePage != page.Ref {
 						t.Fatal("three coordinates did not share one mandatory page")
 					}
 					coordinatePage = page.Ref
 				case contract.PublicationMarkerSupportKind:
-					if summary.BodyLength != 911 || span.Mandatory || !markerPage.Object.IsZero() && markerPage != page.Ref {
+					if summary.BodyLength != 943 || span.Mandatory || !markerPage.Object.IsZero() && markerPage != page.Ref {
 						t.Fatal("three unknown markers did not share one optional page")
 					}
 					markerPage = page.Ref
@@ -366,7 +370,7 @@ func publicationThreeCoordinateExits(t *testing.T, env fixtureEnvironment, prefi
 			}
 		}
 	}
-	if coordinatePage == markerPage || coordinatePage.Length != 2502 || markerPage.Length != 2919 {
+	if coordinatePage == markerPage || coordinatePage.Length != 2601 || markerPage.Length != 3015 {
 		t.Fatal("coordinate isolation initial shared-page framing")
 	}
 	coordinateNow, expectedPhysicalRows := publicationCoordinatePhysicalRows(t, f.session)
@@ -389,14 +393,14 @@ func publicationThreeCoordinateExits(t *testing.T, env fixtureEnvironment, prefi
 	var previousReceiptPage, previousReceiptIndex format.Ref
 	checkPhysical := func(ended int) {
 		t.Helper()
-		// Coordinate bodies use 648 fixed bytes plus 124 fixture bytes. Markers
-		// use 763 fixed bytes, 128 hex-ID bytes and 20 birth-identity bytes.
+		// Coordinate bodies use 648 fixed bytes, a one-byte mask, a 32-byte deletion digest and 124 fixture bytes. Markers
+		// use 763 fixed bytes, a 32-byte deletion digest, 128 hex-ID bytes and 20 birth-identity bytes.
 		// Configuration images use 225 fixed bytes plus 143 per target; the
-		// slice adds 78 bytes. Page/row framing adds 75/37, totaling 6197 here.
+		// slice adds 78 bytes. Page/row framing adds 75/37, totaling 6392 here.
 		// A receipt/index pair adds 299 bytes plus 508+72 per retained outcome.
 		n := len(windows.Successes) + len(windows.Failures)
 		wantChildren := uint32(6)
-		wantSupport := uint64(6197)
+		wantSupport := uint64(6392)
 		wantIndex := uint32(2681 - 335*ended)
 		wantRows := uint32(7 - ended)
 		if n != 0 {
@@ -407,7 +411,7 @@ func publicationThreeCoordinateExits(t *testing.T, env fixtureEnvironment, prefi
 		}
 		if ended == 3 {
 			wantChildren--
-			wantSupport -= 2919
+			wantSupport -= 3015
 			wantIndex -= 108
 		}
 		var supportBytes uint64
@@ -624,12 +628,12 @@ func TestPublicationEveryMarkerExitRetainsRemainingExits(t *testing.T) {
 				row++
 				switch summary.Kind {
 				case contract.PublicationCoordinateSupportKind:
-					if summary.BodyLength != 772 || !span.Mandatory || !coordinatePage.Object.IsZero() && coordinatePage != page.Ref {
+					if summary.BodyLength != 805 || !span.Mandatory || !coordinatePage.Object.IsZero() && coordinatePage != page.Ref {
 						t.Fatal("accumulated mandatory coordinate layout")
 					}
 					coordinatePage = page.Ref
 				case contract.PublicationMarkerSupportKind:
-					if summary.BodyLength != 911 || span.Mandatory || !markerPage.Object.IsZero() && markerPage != page.Ref {
+					if summary.BodyLength != 943 || span.Mandatory || !markerPage.Object.IsZero() && markerPage != page.Ref {
 						t.Fatal("accumulated optional marker layout")
 					}
 					markerPage = page.Ref
@@ -671,11 +675,11 @@ func TestPublicationEveryMarkerExitRetainsRemainingExits(t *testing.T) {
 			recipientBytes += uint64(ref.Length)
 		}
 	}
-	// The three publication pages total502097; receipt/index framing adds299
+	// The three publication pages total519257; receipt/index framing adds299
 	// plus508+72 per outcome. Two mandatory pages add267+37*N index bytes.
-	initialSupport := uint64(502097 + 299 + 580*incomingCount)
+	initialSupport := uint64(519257 + 299 + 580*incomingCount)
 	initialIndex := uint32(183815 + 267 + 37*incomingCount)
-	if receiptRows != incomingCount || indexRows != 1 || receiptPage == receiptIndex || receiptPage.Length != uint32(75+508*incomingCount) || receiptIndex.Length != uint32(224+72*incomingCount) || recipientPages != 1 || original.Root.ChildEncodedBytes != valueBytes+recipientBytes+initialSupport+uint64(initialIndex) || valuePages != 17 || valueBytes != 53283 || len(original.Root.RequiredSupport) != 5 || original.Root.RequiredSupportRecordCount != uint32(529+incomingCount+1) || len(original.AdministrativeIndex.Groups) != 528 || len(markerLocations) != 264 || coordinatePage.Length != 213651 || markerPage.Length != 250347 || configurationPage.Length != 38099 || original.Root.ChildCount != 24 || original.Root.AdministrativeIndex.Length != initialIndex || len(original.Root.AdministrativeIndexShards) != 0 {
+	if receiptRows != incomingCount || indexRows != 1 || receiptPage == receiptIndex || receiptPage.Length != uint32(75+508*incomingCount) || receiptIndex.Length != uint32(224+72*incomingCount) || recipientPages != 1 || original.Root.ChildEncodedBytes != valueBytes+recipientBytes+initialSupport+uint64(initialIndex) || valuePages != 17 || valueBytes != 53283 || len(original.Root.RequiredSupport) != 5 || original.Root.RequiredSupportRecordCount != uint32(529+incomingCount+1) || len(original.AdministrativeIndex.Groups) != 528 || len(markerLocations) != 264 || coordinatePage.Length != 222363 || markerPage.Length != 258795 || configurationPage.Length != 38099 || original.Root.ChildCount != 24 || original.Root.AdministrativeIndex.Length != initialIndex || len(original.Root.AdministrativeIndexShards) != 0 {
 		t.Fatal("accumulated publication exact initial encoded shape")
 	}
 	coordinateNow, expectedPhysicalRows := publicationCoordinatePhysicalRows(t, f.session)
@@ -797,11 +801,11 @@ func TestPublicationEveryMarkerExitRetainsRemainingExits(t *testing.T) {
 		}
 		n, successes := i+1, min(len(incoming.Successes)+i+1, 256)
 		wantChildren := uint32(24)
-		wantSupport := uint64(502396 + 580*successes)
+		wantSupport := uint64(519556 + 580*successes)
 		wantIndex := uint32(183966 - 335*n + 37*successes + 116)
 		if n == 264 {
 			wantChildren--
-			wantSupport -= 250347
+			wantSupport -= 258795
 			wantIndex -= 108
 		}
 		var supportBytes uint64

@@ -223,7 +223,7 @@ func TestPrepareRecoveredPairSurvivesDependencyFailureAndUsesExistingBranch(t *t
 				dependencies := record["dependencies"].(map[string]any)
 				wantRequirements := []any{}
 				for i, semantic := range []string{"fixture/aws/config/v1", "fixture/gcp/config/v1", "fixture/github-environment/config/v1", "fixture/github-organization/config/v1", "fixture/github-repository/config/v1"} {
-					wantRequirements = append(wantRequirements, map[string]any{"role": "output", "plugin": nil, "contract": semantic, "protocol_version": float64(6), "artifact": nil, "status": "missing", "reason": "selection-required", "subjects": []any{float64(i)}})
+					wantRequirements = append(wantRequirements, map[string]any{"role": "output", "plugin": nil, "contract": semantic, "protocol_version": float64(8), "artifact": nil, "status": "missing", "reason": "selection-required", "subjects": []any{float64(i)}})
 				}
 				wantDependencies := map[string]any{"assessment": "complete", "minimum_administrative_ready": true, "all_declared_ready": false, "requirements": wantRequirements, "installations": []any{}, "settings_failure": nil}
 				if calls != 1 || record["branch"] != "reconstruction" || record["outcome"] != "incomplete" || PrepareExitCode(result, nil) != 2 || delivery["outcome"] != "recorded" || delivery["cleanup_failed"] != false || delivery["recovery_source"] != nil || !reflect.DeepEqual(dependencies, wantDependencies) || !reflect.DeepEqual(record["diagnostics"], []any{map[string]any{"reason": "dependency-missing", "subject": "dependencies"}}) {

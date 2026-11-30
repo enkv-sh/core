@@ -70,6 +70,7 @@ func reconstructionConfigurationOwned(ctx context.Context, projection *core.Reco
 	m := &configuration.Model{DomainID: before.Domain, FileID: options.FileID, DomainName: options.Name, Generated: reference, Resolved: true,
 		Basis: configurationReplacementBasis(basis), Observation: &configuration.Observation{}}
 	var root format.Root
+	var storeProfile uint16
 	var entries []contract.ValueEntry
 	var recipients []contract.RecipientRecord
 	outputs := map[uint16]int{}
@@ -101,7 +102,12 @@ func reconstructionConfigurationOwned(ctx context.Context, projection *core.Reco
 			var stored contract.StoreConfiguration
 			stored, err = contract.DecodeStoreConfiguration(part.Body)
 			m.Provider = stored.Provider
-			m.Store = contract.StoreLocation{Provider: stored.Provider, Region: stored.Region, Bucket: stored.Bucket, PrefixBeforeHEAD: stored.PrefixBeforeHEAD, ExpectedOwner: stored.ExpectedOwner}
+			storeProfile = stored.ConstructionProfile
+			var valid bool
+			m.Store, valid = configuration.DecodeStoreLocation(stored)
+			if !valid && err == nil {
+				err = ErrReconstructionConfiguration
+			}
 		case core.ReconstructionHEADPart:
 			m.Observation.Head = part.Body
 		case core.ReconstructionRootPart:
@@ -223,7 +229,20 @@ func reconstructionConfigurationOwned(ctx context.Context, projection *core.Reco
 		m.Entries = append(m.Entries, local)
 		publicEntries = append(publicEntries, public)
 	}
-	m.Public = contract.PublicConfiguration{Store: contract.PublicStoreSettings{DomainID: reconstructionField(m.DomainID), Provider: reconstructionField(m.Provider), ConstructionProfile: reconstructionField(contract.StoreConstructionProfile), Region: reconstructionField(m.Store.Region), Bucket: reconstructionField(m.Store.Bucket), Prefix: reconstructionField(m.Store.PrefixBeforeHEAD), ExpectedOwner: reconstructionField(m.Store.ExpectedOwner)}, Authority: contract.PublicAuthoritySettings{RecipientID: reconstructionField(m.Authority.ID), Signing: reconstructionPublicSigning(current.NormalSigning)}, Recovery: contract.PublicRecoverySettings{Enabled: reconstructionField(m.RecoveryEnabled)}, Recipients: reconstructionField(publicRecipients), Entries: reconstructionField(publicEntries), OutputBindings: reconstructionField([]contract.PublicOutputBinding{}), Groups: reconstructionField[[][]string](nil), Routing: reconstructionField([]contract.PublicRoutingRule{})}
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
+	if err != nil {
+		return nil, err
+	}
+	publicFields, valid := stateProviderChecks(m.Provider).PublicStoreFields(selectedStore)
+	if !valid {
+		return nil, ErrReconstructionConfiguration
+	}
+	display, valid := contract.EncodeStoreDisplayFields(publicFields)
+	if !valid {
+		return nil, ErrReconstructionConfiguration
+	}
+
+	m.Public = contract.PublicConfiguration{Store: contract.PublicStoreSettings{DomainID: reconstructionField(m.DomainID), Provider: reconstructionField(m.Provider), ConstructionProfile: reconstructionField(storeProfile), Region: reconstructionField(m.Store.Region), Bucket: reconstructionField(m.Store.Bucket), Prefix: reconstructionField(m.Store.PrefixBeforeHEAD), ExpectedOwner: reconstructionField(m.Store.ExpectedOwner), Location: reconstructionField([]byte(m.Store.Location)), Owner: reconstructionField([]byte(m.Store.Owner)), Display: reconstructionField(display)}, Authority: contract.PublicAuthoritySettings{RecipientID: reconstructionField(m.Authority.ID), Signing: reconstructionPublicSigning(current.NormalSigning)}, Recovery: contract.PublicRecoverySettings{Enabled: reconstructionField(m.RecoveryEnabled)}, Recipients: reconstructionField(publicRecipients), Entries: reconstructionField(publicEntries), OutputBindings: reconstructionField([]contract.PublicOutputBinding{}), Groups: reconstructionField[[][]string](nil), Routing: reconstructionField([]contract.PublicRoutingRule{})}
 	if current.Recovery != nil {
 		signing, encryption := reconstructionPublicSigning(current.Recovery.Signing), reconstructionPublicEncryption(current.Recovery.KMS)
 		m.Public.Recovery.Signing = &signing
@@ -346,7 +365,7 @@ func reconstructionOutputs(m *configuration.Model, descriptor contract.OutputCon
 }
 
 func reconstructionPublicTarget(name string, target contract.OutputTarget) contract.PublicOutputTarget {
-	return contract.PublicOutputTarget{EntryName: name, ServiceContractID: reconstructionField(target.ServiceContractID), TargetContractID: reconstructionField(target.TargetContractID), CanonicalTarget: reconstructionField(target.CanonicalTarget), ConsumerLocator: reconstructionField(target.ConsumerLocator), TargetData: reconstructionField(target.TargetData), PayloadEncoding: reconstructionField(target.PayloadEncoding), LocatorRequiresCreation: reconstructionField(target.LocatorRequiresCreation), Capabilities: reconstructionField(target.Capabilities), CreateValueBounds: reconstructionField(target.CreateValueBounds), WriteValueBounds: reconstructionField(target.WriteValueBounds), ConsumerPolicy: reconstructionField(target.Policy)}
+	return contract.PublicOutputTarget{EntryName: name, ServiceContractID: reconstructionField(target.ServiceContractID), TargetContractID: reconstructionField(target.TargetContractID), CanonicalTarget: reconstructionField(target.CanonicalTarget), ConsumerLocator: reconstructionField(target.ConsumerLocator), TargetData: reconstructionField(target.TargetData), PayloadEncoding: reconstructionField(target.PayloadEncoding), WriteSettings: reconstructionField(target.WriteSettings), ConsumerParameters: reconstructionField(target.ConsumerParameters), WriteSemanticsID: reconstructionField(target.WriteSemanticsID), LocatorRequiresCreation: reconstructionField(target.LocatorRequiresCreation), Capabilities: reconstructionField(target.Capabilities), CreateValueBounds: reconstructionField(target.CreateValueBounds), WriteValueBounds: reconstructionField(target.WriteValueBounds), ConsumerPolicy: reconstructionField(target.Policy)}
 }
 
 func clearReconstructionBasis(basis *core.PublicBasis) {

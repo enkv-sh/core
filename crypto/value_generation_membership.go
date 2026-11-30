@@ -47,7 +47,7 @@ func (a *generatedAdmission) admitMembership(input []generatedMembershipSelectio
 			return false
 		}
 		plan := a.graph.ValueEntryPlans[planIndex]
-		if _, _, ok := checkConsumerSelection(s, a.control.Provider); !ok {
+		if _, _, ok := checkConsumerSelection(s, a.control.Provider, a.control.CryptoSupportID); !ok {
 			return false
 		}
 		c := a.request.Context

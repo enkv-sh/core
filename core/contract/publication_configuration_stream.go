@@ -15,15 +15,16 @@ import (
 // grammar. Its validation mode retains only bounded field scratch and the
 // identities needed for cross-record checks.
 type outputImageReader struct {
-	source       io.Reader
-	remaining    int
-	section      int // -1 before the routing body; otherwise bytes left in it.
-	consumed     int
-	err          error
-	policyHash   hash.Hash
-	policyDigest ID
-	scratch      [2048]byte
-	primitive    [32]byte
+	source         io.Reader
+	remaining      int
+	section        int // -1 before the routing body; otherwise bytes left in it.
+	consumed       int
+	err            error
+	policyHash     hash.Hash
+	policyDigest   ID
+	scratch        [2048]byte
+	primitive      [32]byte
+	lastBlobLength int
 }
 
 func (r *outputImageReader) read(b []byte) {
@@ -89,6 +90,7 @@ func (r *outputImageReader) string(limit int) string {
 
 func (r *outputImageReader) blob(limit int, materialize bool) []byte {
 	n := int(r.u32())
+	r.lastBlobLength = n
 	if r.err != nil || n > limit || n > r.remaining || r.section >= 0 && n > r.section {
 		r.err = ErrRecord
 		return nil
@@ -178,7 +180,7 @@ func parseOutputConfiguration(domain ID, source io.Reader, length int, materiali
 	r := outputImageReader{source: source, remaining: length, section: -1}
 	v := OutputConfiguration{Schema: r.u16(), DomainID: domain}
 	count := int(r.u16())
-	if r.err != nil || v.Schema != OutputConfigurationSchema || count > MaxOutputBindings {
+	if r.err != nil || !outputConfigurationSchemaSupported(v.Schema) || count > MaxOutputBindings {
 		return OutputConfiguration{}, 0, ErrRecord
 	}
 	if bindingCount != nil {
@@ -222,10 +224,38 @@ func parseOutputConfiguration(domain ID, source io.Reader, length int, materiali
 		for j := 0; j < rows; j++ {
 			target := OutputTarget{EntryIncarnationID: r.id(), ServiceContractID: r.string(256), TargetContractID: r.string(256), CanonicalTarget: r.string(1024), ConsumerLocator: r.optionalString(1024)}
 			target.TargetData = r.blob(MaxOutputTargetDataBytes, materialize || visit != nil && visit.TargetFields != nil)
+			targetDataLength := r.lastBlobLength
 			target.PayloadEncoding = r.u8()
 			target.Capabilities = OutputActionCapabilities(r.u8())
-			flag := r.u8()
-			target.LocatorRequiresCreation = flag == 1
+			flag := uint8(0)
+			if v.Schema == 5 {
+				flag = r.u8()
+				target.LocatorRequiresCreation = flag == 1
+			} else {
+				mask := r.u8()
+				if mask & ^uint8(7) != 0 {
+					return OutputConfiguration{}, 0, ErrRecord
+				}
+				if mask&1 != 0 {
+					target.WriteSettings = r.blob(protocol.MaximumPublicParameterBytes, true)
+					if len(target.WriteSettings) == 0 {
+						r.err = ErrRecord
+					}
+				}
+				if mask&2 != 0 {
+					target.ConsumerParameters = r.blob(protocol.MaximumPublicParameterBytes, true)
+					if len(target.ConsumerParameters) == 0 {
+						r.err = ErrRecord
+					}
+				}
+				if mask&4 != 0 {
+					target.WriteSemanticsID = r.string(256)
+				}
+				if targetDataLength+outputTargetSectionBytes(target)-len(target.TargetData) > MaxOutputTargetDataBytes {
+					return OutputConfiguration{}, 0, ErrRecordCapacity
+				}
+				target.LocatorRequiresCreation = target.ConsumerLocator == ""
+			}
 			target.CreateValueBounds = OutputPayloadBounds{Minimum: r.u32(), Maximum: r.u32()}
 			target.WriteValueBounds = OutputPayloadBounds{Minimum: r.u32(), Maximum: r.u32()}
 			if r.err != nil || flag > 1 || !outputTargetCoreValid(target) || target.ServiceContractID != b.Destination.ServiceContractID || target.Capabilities & ^b.Destination.Capabilities != 0 || j > 0 && bytes.Compare(previousEntry[:], target.EntryIncarnationID[:]) >= 0 {
@@ -405,7 +435,7 @@ func (r *outputConfigurationSourceReader) Read(p []byte) (int, error) {
 			r.callbackErr = err
 			return 0, err
 		}
-		if !outputConfigurationSliceValid(row) || row.DomainID != r.domain ||
+		if !outputConfigurationSliceValid(row) || row.Schema != r.descriptor.Schema || row.DomainID != r.domain ||
 			row.ConfigurationDigest != r.descriptor.ConfigurationDigest || row.SliceIndex != r.index ||
 			row.SliceCount != r.descriptor.SliceCount || row.TotalLength != r.descriptor.TotalLength {
 			return 0, ErrRecord
@@ -435,7 +465,7 @@ func inspectOutputConfigurationSource(domain ID, descriptor OutputConfigurationD
 	}
 	source := &outputConfigurationSourceReader{domain: domain, descriptor: descriptor, next: next}
 	h := sha256.New()
-	_, _ = h.Write([]byte("ENKV/OUTPUT/CONFIGURATION/v5\x00"))
+	_, _ = h.Write([]byte(outputConfigurationHashDomain(descriptor.Schema)))
 	_, _ = h.Write(domain[:])
 	var length [4]byte
 	binary.BigEndian.PutUint32(length[:], descriptor.TotalLength)
@@ -451,7 +481,7 @@ func inspectOutputConfigurationSource(domain ID, descriptor OutputConfigurationD
 	var digest ID
 	copy(digest[:], h.Sum(nil))
 	if digest != descriptor.ConfigurationDigest || source.index != descriptor.SliceCount ||
-		len(source.current) != 0 || bindingCount != descriptor.BindingCount || v.Schema != OutputConfigurationSchema ||
+		len(source.current) != 0 || bindingCount != descriptor.BindingCount || v.Schema != descriptor.Schema ||
 		v.DomainID != domain || routingLength != descriptor.RoutingLength {
 		return OutputConfiguration{}, ErrRecord
 	}

@@ -104,11 +104,19 @@ func (v DomainInspection) ValidateMetadataWorkOutput() error {
 	for _, row := range v.Output.Coordinates {
 		coordinates[row.CoordinateID] = row
 	}
+	markers := make(map[contract.ID]contract.PublicationMarker, len(v.Output.Markers))
+	for _, marker := range v.Output.Markers {
+		markers[marker.AttemptID] = marker
+	}
+	origins, err := publicationContinuityConfiguration(v.Output.Configuration, selectedPublication{coordinates: coordinates, markers: markers})
+	if err != nil {
+		return err
+	}
 	for i, row := range v.Work.Groups {
 		selection := v.Work.GroupSelections[i]
 		parent := administrativeRequiredParentTarget(root, index, row)
 		if parent.IsZero() != (selection.RequiredParentIndex == nil) || selection.RequiredParentIndex != nil && (int(*selection.RequiredParentIndex) >= len(index.Groups) || index.Groups[*selection.RequiredParentIndex].GroupID != parent) ||
-			selection.Selectable != administrativeTargetSelectable(root, index, row, coordinates) {
+			selection.Selectable != administrativeTargetSelectable(root, index, row, coordinates, origins) {
 			return contract.ErrRecord
 		}
 	}

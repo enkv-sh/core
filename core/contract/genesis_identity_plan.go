@@ -10,6 +10,7 @@ const GenesisIdentityPlanLimit = 16 << 10
 type GenesisIdentityPlanCore struct {
 	DomainID, DescriptorDigest ID
 	IdentityPlan               IdentityPlan
+	OutputConfigurationSchema  uint16
 	RecoveryMode               uint8
 	K3ChallengeID              ID
 	Probes                     []InitProbePlanRow
@@ -40,7 +41,7 @@ func EncodeGenesisIdentityPlanCore(v GenesisIdentityPlanCore) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	output, err := EncodeOutputConfiguration(OutputConfiguration{Schema: OutputConfigurationSchema, DomainID: v.DomainID})
+	output, err := EncodeOutputConfiguration(OutputConfiguration{Schema: v.OutputConfigurationSchema, DomainID: v.DomainID})
 	if err != nil {
 		return nil, err
 	}
@@ -98,6 +99,15 @@ func DecodeGenesisIdentityPlanCore(b []byte) (GenesisIdentityPlanCore, error) {
 	if err != nil {
 		return GenesisIdentityPlanCore{}, err
 	}
+	fixed := []byte("HEAD-ABSENT\x00ProductResult/v1\x00InitPayload/v1\x00")
+	if !bytes.Equal(r.take(len(fixed)), fixed) {
+		return GenesisIdentityPlanCore{}, ErrRecord
+	}
+	output, _, err := InspectOutputConfiguration(v.DomainID, r.blob(15))
+	if err != nil || len(output.Bindings) != 0 || len(output.Groups) != 0 || len(output.DefaultDestinations) != 0 || len(output.Routes) != 0 {
+		return GenesisIdentityPlanCore{}, ErrRecord
+	}
+	v.OutputConfigurationSchema = output.Schema
 	// Re-encoding also checks the fixed result template and every named hole;
 	// there is no second parser that can admit arbitrary receipt fields.
 	encoded, err := EncodeGenesisIdentityPlanCore(v)

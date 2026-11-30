@@ -19,7 +19,7 @@ func TestInstalledGeneratedEpochConflictsRefuseBeforeAnyProducer(t *testing.T) {
 	process := f.env.GeneratedProcess
 	implementation := process.Implementation
 	changedIntent, _ := cloudflareIntent(hermeticCloudflareAccount, hermeticCloudflarePermission, "changed")
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	for _, condition := range []struct {
 		name       string
 		epoch      uint64

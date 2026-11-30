@@ -12,6 +12,7 @@ import (
 )
 
 type accessAdmission struct {
+	cryptoSupport contract.ID
 	*session
 	request                  contract.CryptoAccessReplaceRequest
 	requestDigest            contract.ID
@@ -21,6 +22,7 @@ type accessAdmission struct {
 	succession               *successionAccess
 	routeID                  contract.ID
 	successorPublic          PublicKeyQualifier
+	qualificationProfile     contract.KeyQualificationProfile
 	stage                    contract.CryptoKind
 	busy                     bool
 	operation, transcript    contract.ID
@@ -40,10 +42,10 @@ func (r *Runtime) admitAccess(q contract.CryptoAccessReplaceRequest, intent cont
 }
 
 func (r *Runtime) admitAccessOwned(q contract.CryptoAccessReplaceRequest, intent contract.RecipientReplacementIntent, request contract.RequestCore, control contract.ControlCore, rows []contract.CompactRow, routeID contract.ID, successorPublic PublicKeyQualifier, deadline time.Time) (*accessAdmission, error) {
-	if r == nil || successorPublic == nil || successorPublic.Family() != r.family || successorPublic.CredentialRoute().IsZero() || !validDeadline(deadline) || q.Context.Expiry != uint64(deadline.UnixNano()) || control.AuthorityRecipientID == intent.RecipientID || control.Provider != r.family || control.DomainID != q.Context.DomainID || routeID.IsZero() {
+	if r == nil || successorPublic == nil || successorPublic.Family() != r.family || successorPublic.CredentialRoute().IsZero() || !successorPublic.QualificationProfile().Valid() || successorPublic.QualificationProfile().ContractID != r.contracts.KMS || !validDeadline(deadline) || q.Context.Expiry != uint64(deadline.UnixNano()) || control.AuthorityRecipientID == intent.RecipientID || control.Provider != r.family || control.DomainID != q.Context.DomainID || routeID.IsZero() {
 		return nil, ErrAdmission
 	}
-	if intent.Schema != contract.CanonicalSchema || intent.Profile != 2 || intent.DomainID != q.Context.DomainID || intent.CompatibilityID != q.Context.CompatibilityID || intent.CryptoSupportID != contract.CryptoSupportID() || intent.BeforeAccessRoot != q.Context.CurrentAccessRoot || intent.Before.Provider != r.family || intent.Successor.Provider != r.family || intent.Before.BindingID == intent.Successor.BindingID || !contract.IncarnationCounterStep(intent.Before.BindingIncarnationID, intent.Before.BindingSerial, intent.Successor.BindingIncarnationID, intent.Successor.BindingSerial) {
+	if intent.Schema != contract.CanonicalSchema || intent.Profile != 2 || intent.DomainID != q.Context.DomainID || intent.CompatibilityID != q.Context.CompatibilityID || intent.CryptoSupportID != r.contracts.CryptoSupportID() || intent.BeforeAccessRoot != q.Context.CurrentAccessRoot || intent.Before.Provider != r.family || intent.Successor.Provider != r.family || intent.Before.BindingID == intent.Successor.BindingID || !contract.IncarnationCounterStep(intent.Before.BindingIncarnationID, intent.Before.BindingSerial, intent.Successor.BindingIncarnationID, intent.Successor.BindingSerial) {
 		return nil, ErrAdmission
 	}
 	intentDescriptor, err := contract.RecipientReplacementIntentDescriptor(intent)
@@ -119,7 +121,7 @@ func (r *Runtime) admitAccessOwned(q contract.CryptoAccessReplaceRequest, intent
 	if err != nil {
 		return nil, ErrAdmission
 	}
-	a := &accessAdmission{request: owned, requestDigest: contract.Hash(body), requestLength: len(body), sourceIndex: uint16(authority), beforeIndex: uint16(before), authority: control.AuthorityRecipientID, routeID: routeID, successorPublic: successorPublic, stage: contract.CryptoAccessReplace, plan: plan, projection: projection, identity: request.IdentityPlan}
+	a := &accessAdmission{cryptoSupport: r.contracts.CryptoSupportID(), request: owned, requestDigest: contract.Hash(body), requestLength: len(body), sourceIndex: uint16(authority), beforeIndex: uint16(before), authority: control.AuthorityRecipientID, routeID: routeID, successorPublic: successorPublic, stage: contract.CryptoAccessReplace, plan: plan, projection: projection, identity: request.IdentityPlan}
 	if !a.admitCoverage(rows) {
 		return nil, ErrAdmission
 	}
@@ -144,6 +146,17 @@ func (r *Runtime) installAccess(a *accessAdmission, deadline time.Time) error {
 		if id.IsZero() || route == nil || route.Family() != r.family || route.CredentialRoute() != id {
 			return ErrAdmission
 		}
+	}
+	publicRoute := a.successorPublic
+	if a.succession != nil {
+		publicRoute = r.routes[a.succession.publicRoute]
+	}
+	if publicRoute == nil {
+		return ErrAdmission
+	}
+	a.qualificationProfile = publicRoute.QualificationProfile()
+	if !a.qualificationProfile.Valid() || a.qualificationProfile.ContractID != r.contracts.KMS {
+		return ErrAdmission
 	}
 	a.session = r.installSession(a.request.Context.AdmissionID, deadline, nil, func() {
 		a.request = contract.CryptoAccessReplaceRequest{}
@@ -245,8 +258,9 @@ func (r *Runtime) accessExchangeOwned(ctx context.Context, q contract.CryptoRequ
 			return out
 		}
 		successor := a.request.BindingTable[a.request.Replacements[0].SuccessorBindingIndex]
+		profile := a.qualificationProfile
 		qualified := publicRoute.Qualify(privateCtx, successor.Binding)
-		expected := contract.PublicKeyQualificationUseCount(successor.Binding.Provider)
+		expected := profile.PublicReadLimit
 		if !appendKeyUses(&out, successor, contract.KeyUsePublicKeyRead, qualified.Uses, uint64(expected)) {
 			out.ResultCode = contract.CryptoResponseUnknown
 			return out
@@ -255,13 +269,13 @@ func (r *Runtime) accessExchangeOwned(ctx context.Context, q contract.CryptoRequ
 			out.ResultCode = keyResultCode(qualified.Status)
 			return out
 		}
-		if qualified.Uses != (KeyUses{Completed: expected}) {
+		if !qualificationComplete(successor.Binding, profile, qualified) {
 			out.ResultCode = contract.CryptoResponseUnknown
 			return out
 		}
 		var proofs []contract.CryptoQualifiedSuccessor
 		if a.succession != nil {
-			code, uses := probeSuccessorKEK(privateCtx, a.succession.probe, successor, privateProbeRoute)
+			code, uses := probeSuccessorKEK(privateCtx, a.cryptoSupport, a.succession.probe, successor, privateProbeRoute)
 			if !appendKeyUses(&out, successor, contract.KeyUsePrivateRoleProbe, uses, 1) {
 				out.ResultCode = contract.CryptoResponseUnknown
 				return out
@@ -450,7 +464,7 @@ func (a *accessAdmission) accessRowAdmitted(row contract.CompactRow) bool {
 	if c.MaterialKind == contract.OperationSeedMaterialKind {
 		domain, compatibility, support = row.OperationMaterialCore.DomainID, row.OperationMaterialCore.CompatibilityID, row.OperationMaterialCore.CryptoSupportID
 	}
-	if domain != a.request.Context.DomainID || compatibility != a.request.Context.CompatibilityID || support != contract.CryptoSupportID() {
+	if domain != a.request.Context.DomainID || compatibility != a.request.Context.CompatibilityID || support != a.cryptoSupport {
 		return false
 	}
 	foundSource, foundTarget := false, false

@@ -404,7 +404,7 @@ func TestInstalledGeneratedApplySelectsCompleteGeneratedAndSuppliedSet(t *testin
 		{Name: "plain", Recipients: []contract.ID{authority}, ValueSource: contract.Supplied,
 			InputEncoding: contract.InputEncodingRaw, OutputEncoding: contract.OutputEncodingRaw, ConfidentialityClass: contract.Plain, InputBytes: []byte("complete supplied sibling")},
 	}
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	desired := currentApplyRecipients(selected.registry())
 	configuration := installedApplyTestConfiguration(t, ctx, selected, input, desired, validator)
 	configuration.Entries.Value[0].Generated = installedGeneratedPublicSettings(&declaration)
@@ -562,7 +562,7 @@ func installedGeneratedPublicSettings(g *contract.GeneratorDeclaredGeneration) *
 func installedGeneratedTestEngine(t testing.TB, ctx context.Context, f installedApplyTestFixture, selected *StateSession, input []ApplyEntryInput, desired []contract.ApplyRecipientInput, callbacks *GeneratedApplyInstallation) *InstalledApply {
 	t.Helper()
 	implementation := f.env.GeneratedProcess.Implementation
-	validator := NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 	configuration := installedApplyTestConfiguration(t, ctx, selected, input, desired, validator)
 	for at := range configuration.Entries.Value {
 		row := &configuration.Entries.Value[at]

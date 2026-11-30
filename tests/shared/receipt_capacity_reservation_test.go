@@ -20,7 +20,7 @@ func TestRecoveryReceiptProjectionPreservesWrappedEndWorkCapacityCause(t *testin
 			source, store, trust, keys := successorCapacityColdSelection(t, successorWrappedCapacityState(t, count))
 			// This exercises the Recovery receipt projection owner before Crypto. The
 			// full role declaration/admission is separately checked by succession tests.
-			intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: source.root.Domain, BeforeAccessRoot: source.root.CurrentAccess.AccessRoot, RecipientID: generatedVectorID(26)}, Before: *source.recipientRecord(generatedVectorID(26)).CurrentBinding, Successor: keys.RecipientSuccessor(t, generatedVectorID(26))}
+			intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: source.root.CurrentAccess.Core.CryptoSupportID, DomainID: source.root.Domain, BeforeAccessRoot: source.root.CurrentAccess.AccessRoot, RecipientID: generatedVectorID(26)}, Before: *source.recipientRecord(generatedVectorID(26)).CurrentBinding, Successor: keys.RecipientSuccessor(t, generatedVectorID(26))}
 			plan, ok := source.planRecipientReplacement(t.Context(), intent)
 			if !ok {
 				t.Fatal("public support identity allocation")

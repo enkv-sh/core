@@ -60,13 +60,13 @@ func TestCLIAssembliesBuildAndExposeSelectedManifest(t *testing.T) {
 				t.Fatal(err)
 			}
 			identity := sha256.Sum256([]byte("enkv/composition/" + row.name + "/v1"))
-			want := selectedManifestFacts{Identity: hex.EncodeToString(identity[:]), Versions: []string{"v0.0.0", "state-session/v9", "canonical-state/v17", "store-trust-crypto/v9", "supplied-secret/v4", "rsa3072-oaep-sha256-aes256gcm-hmacsha256/v2"}, Fresh: true}
+			want := selectedManifestFacts{Identity: hex.EncodeToString(identity[:]), Versions: []string{"v0.1.3", "state-session/v10", "canonical-state/v18", "store-trust-crypto/v10", "supplied-secret/v4", "rsa3072-oaep-sha256-aes256gcm-hmacsha256/v2"}, Fresh: true}
 			for _, family := range row.families {
 				provider, store, trust, verifier := "aws", "aws-s3-regional-v2", "aws-kms-p256-v1", "aws-kms-p256-spki-v1"
 				if family == 2 {
 					provider, store, trust, verifier = "gcp", "gcp-gcs-json-v2", "gcp-cloudkms-p256-v1", "gcp-p256-spki-v1"
 				}
-				want.Components = append(want.Components, selectedComponentFact{family, 1, store, "enkv.sh/providers/" + provider, "v0.0.0"}, selectedComponentFact{family, 2, trust, "enkv.sh/providers/" + provider, "v0.0.0"})
+				want.Components = append(want.Components, selectedComponentFact{family, 1, store, "enkv.sh/providers/" + provider, "v0.1.3"}, selectedComponentFact{family, 2, trust, "enkv.sh/providers/" + provider, "v0.1.3"})
 				want.Constructions = append(want.Constructions, selectedConstructionFact{family, 1, store}, selectedConstructionFact{family, 2, trust})
 				want.Verifiers = append(want.Verifiers, selectedVerifierFact{family, verifier, true, true})
 			}

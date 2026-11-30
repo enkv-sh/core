@@ -2,9 +2,6 @@ package core
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
-	"hash"
 	"reflect"
 	"slices"
 	"strings"
@@ -240,74 +237,25 @@ func readerCoreResult(state contract.ReaderStateResult) Result {
 }
 
 func publicComparisonRequestDigest(request contract.ID, validated PublicConfigurationValidation) contract.ID {
-	h := sha256.New()
-	h.Write([]byte("ENKV/public-comparison-request/v4\x00"))
-	h.Write(request[:])
-	hashPublicSemantic(h, reflect.ValueOf(validated.Configuration))
-	hashPublicSemantic(h, reflect.ValueOf(newComparisonPayload(contract.ScopeUnchecked).CheckedScope))
-	return contract.ID(h.Sum(nil))
-}
-func readerOperationID(a readerAdmission, revision, snapshot contract.ID) contract.ID {
-	h := sha256.New()
-	h.Write([]byte("ENKV/reader-operation/v2\x00"))
-	hashPublicSemantic(h, reflect.ValueOf(a.operation))
-	for _, id := range []contract.ID{a.request, a.domain, a.basis.digest, a.interpretation, a.trustInterpretation, a.compatibility, a.cryptoSupport, revision, snapshot} {
-		h.Write(id[:])
-	}
-	hashPublicSemantic(h, reflect.ValueOf(a.store))
-	var deadline [8]byte
-	binary.BigEndian.PutUint64(deadline[:], uint64(a.deadline.UnixNano()))
-	h.Write(deadline[:])
-	return contract.ID(h.Sum(nil))
+	h := newSemanticHash("ENKV/public-comparison-request/v5")
+	h.rawID(request)
+	h.publicConfiguration(validated.Configuration)
+	hashSequence(&h, newComparisonPayload(contract.ScopeUnchecked).CheckedScope, func(scope contract.ComparisonScope) {
+		h.text(string(scope.Family))
+		h.text(string(scope.Status))
+	})
+	return h.sum()
 }
 
-// Structural length framing hashes the closed typed public model directly.
-// Source locations are presentation, so they cannot change semantic identity.
-func hashPublicSemantic(h hash.Hash, v reflect.Value) {
-	var number [8]byte
-	switch v.Kind() {
-	case reflect.Pointer:
-		if v.IsNil() {
-			h.Write([]byte{0})
-			return
-		}
-		h.Write([]byte{1})
-		hashPublicSemantic(h, v.Elem())
-	case reflect.Struct:
-		for i := 0; i < v.NumField(); i++ {
-			if v.Type().Field(i).Name != "SourceLocation" {
-				hashPublicSemantic(h, v.Field(i))
-			}
-		}
-	case reflect.Slice, reflect.Array:
-		binary.BigEndian.PutUint64(number[:], uint64(v.Len()))
-		h.Write(number[:])
-		if v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8 {
-			h.Write(v.Bytes())
-			return
-		}
-		for i := 0; i < v.Len(); i++ {
-			hashPublicSemantic(h, v.Index(i))
-		}
-	case reflect.String:
-		binary.BigEndian.PutUint64(number[:], uint64(v.Len()))
-		h.Write(number[:])
-		// hash.Hash writes cannot fail. Bound the string conversion workspace.
-		var block [4096]byte
-		for text := v.String(); text != ""; {
-			n := copy(block[:], text)
-			h.Write(block[:n])
-			text = text[n:]
-		}
-	case reflect.Bool:
-		if v.Bool() {
-			number[7] = 1
-		}
-		h.Write(number[:])
-	case reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uint:
-		binary.BigEndian.PutUint64(number[:], v.Uint())
-		h.Write(number[:])
+func readerOperationID(a readerAdmission, revision, snapshot contract.ID) contract.ID {
+	h := newSemanticHash("ENKV/reader-operation/v3")
+	h.text(a.operation)
+	for _, id := range []contract.ID{a.request, a.domain, a.basis.digest, a.interpretation, a.trustInterpretation, a.compatibility, a.cryptoSupport, revision, snapshot} {
+		h.rawID(id)
 	}
+	h.descriptor(a.store)
+	h.number(uint64(a.deadline.UnixNano()))
+	return h.sum()
 }
 
 type publicComparisonBuilder struct {
@@ -718,10 +666,8 @@ func (b *publicComparisonBuilder) compareStoreFields(subject contract.Diagnostic
 	comparePublicField(b, contract.DiagnosticSubject{Kind: contract.SubjectDomain}, contract.FieldDomainID, w.DomainID, a.DomainID)
 	comparePublicField(b, subject, contract.FieldProvider, w.Provider, a.Provider)
 	comparePublicField(b, subject, contract.FieldConstructionProfile, w.ConstructionProfile, a.ConstructionProfile)
-	comparePublicField(b, subject, contract.FieldRegion, w.Region, a.Region)
-	comparePublicField(b, subject, contract.FieldBucket, w.Bucket, a.Bucket)
-	comparePublicField(b, subject, contract.FieldPrefix, w.Prefix, a.Prefix)
-	comparePublicField(b, subject, contract.FieldExpectedOwner, w.ExpectedOwner, a.ExpectedOwner)
+	comparePublicField(b, subject, contract.FieldStoreLocation, w.Location, a.Location)
+	comparePublicField(b, subject, contract.FieldStoreOwner, w.Owner, a.Owner)
 }
 
 func (b *publicComparisonBuilder) compareStore(w, a contract.PublicStoreSettings) {
@@ -798,6 +744,9 @@ func (b *publicComparisonBuilder) compareOutputTarget(subject contract.Diagnosti
 	comparePublicField(b, subject, contract.FieldConsumerLocator, w.ConsumerLocator, a.ConsumerLocator)
 	comparePublicField(b, subject, contract.FieldTargetData, w.TargetData, a.TargetData)
 	comparePublicField(b, subject, contract.FieldPayloadEncoding, w.PayloadEncoding, a.PayloadEncoding)
+	comparePublicField(b, subject, contract.FieldWriteSettings, w.WriteSettings, a.WriteSettings)
+	comparePublicField(b, subject, contract.FieldConsumerParameters, w.ConsumerParameters, a.ConsumerParameters)
+	comparePublicField(b, subject, contract.FieldWriteSemanticsID, w.WriteSemanticsID, a.WriteSemanticsID)
 	comparePublicField(b, subject, contract.FieldLocatorRequiresCreation, w.LocatorRequiresCreation, a.LocatorRequiresCreation)
 	comparePublicField(b, subject, contract.FieldCapabilities, w.Capabilities, a.Capabilities)
 	comparePublicField(b, subject, contract.FieldCreateValueBounds, w.CreateValueBounds, a.CreateValueBounds)

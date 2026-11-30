@@ -84,7 +84,7 @@ func (a *generatedAdmission) admitFinalCanonicalAccess(input []contract.Consumer
 			contract.Hash(selected.Entry.ValueBytes) != prior.payload {
 			return false
 		}
-		if _, _, valid := checkConsumerSelection(selected, a.control.Provider); !valid {
+		if _, _, valid := checkConsumerSelection(selected, a.control.Provider, a.control.CryptoSupportID); !valid {
 			return false
 		}
 		context := a.request.Context

@@ -65,3 +65,25 @@ func TestPrepareRejectedSignResults(t *testing.T) {
 		})
 	}
 }
+
+func (t *signResultTrust) UsageProfile() contract.TrustUsageProfile {
+	if route, ok := t.Trust.(contract.ScopedTrust); ok {
+		return route.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (t *signResultTrust) SignScoped(ctx context.Context, request contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	if scope.Operation != contract.TrustSigning || scope.RequestDigest != request.Digest() || scope.SigningPurpose != request.Purpose() || !contract.TrustScopeMatchesBinding(scope, t.UsageProfile().ContractID, binding) {
+		return contract.SignResult{Reason: contract.ReasonProof}
+	}
+	result := t.Sign(ctx, request)
+	counts := contract.UseCounts{Completed: 1}
+	switch result.Reason {
+	case contract.ReasonAccess:
+		counts = contract.UseCounts{Denied: 1}
+	case contract.ReasonTransport:
+		counts = contract.UseCounts{Unknown: 1}
+	}
+	result.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning, Counts: counts}}}
+	return result
+}

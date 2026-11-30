@@ -102,10 +102,10 @@ func TestGeneratedPreparationClaimKeepsSelectedReadResult(t *testing.T) {
 				case "changed":
 					body := bytes.Clone(backing.objects[key])
 					body[len(body)-1] ^= 1
-					return contract.ReadResult{Status: contract.ReadOK, Body: body}, true
+					return contract.ReadResult{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(backing.descriptor.Family)}, true
 				case "canceled":
 					cancelRead()
-					return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(backing.objects[key])}, true
+					return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(backing.objects[key]), Token: generatedFixtureReadToken(backing.descriptor.Family)}, true
 				default:
 					t.Fatal("unknown selected read fault")
 					return contract.ReadResult{}, true

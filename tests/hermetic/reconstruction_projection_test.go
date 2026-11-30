@@ -374,7 +374,7 @@ func TestReconstructionProjectionRetainsNonemptySelectedConfiguration(t *testing
 	ctx, cancel := context.WithTimeout(setup, time.Minute)
 	defer cancel()
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, ordinary), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result != (Result{}) {
 		t.Fatal("public nonempty output anchor", result)
 	}

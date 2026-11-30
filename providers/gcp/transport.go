@@ -34,10 +34,14 @@ type operation struct {
 	response     []byte
 	private      *privateDecrypt
 	list         *gcsListObservation
+	store        *storeMutation
 }
 
 func privateRequestContext(ctx context.Context) context.Context {
 	private := httptransport.PrivateContext(ctx)
+	if capture, ok := ctx.Value(trustUsageKey{}).(*trustUsageCapture); ok {
+		private = context.WithValue(private, trustUsageKey{}, capture)
+	}
 	if operation, ok := ctx.Value(telemetryOperationKey{}).(telemetry.Operation); ok {
 		private = context.WithValue(private, telemetryOperationKey{}, operation)
 	}
@@ -80,17 +84,29 @@ func (s *singleSend) RoundTrip(req *http.Request) (result *http.Response, err er
 	frozen.Header.Set("Cache-Control", "no-cache, no-transform")
 	// The generated multipart body is fully materialized once. This gives the
 	// physical request an exact Content-Length without a resumable upload path.
+	var physicalBody []byte
 	if frozen.Body != nil && frozen.Body != http.NoBody {
 		body, err := io.ReadAll(io.LimitReader(frozen.Body, maxObject+maxJSON+1))
 		closeErr := frozen.Body.Close()
 		if err != nil || closeErr != nil || len(body) > maxObject+maxJSON {
 			return nil, errTransport
 		}
+		physicalBody = body
 		frozen.Body = io.NopCloser(bytes.NewReader(body))
 		frozen.ContentLength = int64(len(body))
 	}
+	if op.store != nil && !op.store.verify(frozen, physicalBody) {
+		return nil, errTransport
+	}
 	observation := startHTTPTelemetry(frozen)
 	defer func() { observation.finish(err != nil) }()
+	tracker, tracked := frozen.Context().Value(trustUsageKey{}).(*trustUsageCapture)
+	if tracked {
+		if !tracker.enter(frozen) {
+			return nil, errTransport
+		}
+		defer func() { tracker.finish(result, err) }()
+	}
 	requestBody := httptransport.TrackRequestCompletion(frozen)
 	defer func() {
 		if op.private != nil {

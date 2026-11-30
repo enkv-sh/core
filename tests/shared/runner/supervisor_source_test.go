@@ -31,9 +31,9 @@ func TestSupervisorSharedSourceBuildNeedsNoProductPackages(t *testing.T) {
 		{"tests/shared/runner/process_environment.go", "core/internal/supervisor/process_environment.go"},
 		{"tests/shared/runner/process_output.go", "core/internal/supervisor/process_output.go"},
 		{"tests/shared/runner/module_sources.go", "core/internal/supervisor/module_sources.go"},
-		{"tests/shared/runner/module_sources_generated.go", "core/internal/supervisor/module_sources_generated.go"},
+		{"extensions/qualification/runner/module_sources_generated.go", "core/internal/supervisor/module_sources_generated.go"},
 	} {
-		body, err := os.ReadFile(filepath.Join(source, item.source))
+		body, err := os.ReadFile(supervisorFixtureInputPath(t, source, item.source))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -447,3 +447,31 @@ func TestPublicInitializationObserverAuthenticatesManifestAndHistoricalExpiry(t 
 		t.Fatal("historical initialization expiry blocked public observation or caused new effects", observed.Result)
 	}
 }
+
+// full_only: false
+func TestPublicInitializationRejectsAmbiguousGCPRecoveryParent(t *testing.T) {
+	env, keys := genesisEnvironment(t, contract.GCP, true)
+	i, artifacts := publicInitializationInstallation(t, env, keys)
+	for index := range i.Descriptor.Recipients {
+		row := &i.Descriptor.Recipients[index]
+		if row.RecipientID == i.Descriptor.AuthorityRecipientID {
+			row.CurrentBinding.KeySelector = "projects/fixture-project/locations/us-central1/keyRings/ring/cryptoKeys/shared/cryptoKeyVersions/1"
+		}
+	}
+	i.Descriptor.Recovery.KMS.KeySelector = "projects/123456789/locations/us-central1/keyRings/ring/cryptoKeys/shared/cryptoKeyVersions/2"
+	if _, err := contract.EncodeGenesisDescriptorCore(i.Descriptor); err != nil {
+		t.Fatal("fixture is structurally invalid", err)
+	}
+	engine, err := NewInstalledInitializer(initializationAllocationForDescriptor(t, i.Descriptor), i)
+	if engine != nil {
+		engine.Close()
+	}
+	if err == nil {
+		t.Fatal("selected GCP provider admitted unresolved project aliases at public initialization")
+	}
+	public, private := keys.Calls()
+	store := env.Store.(*memoryStore)
+	if len(artifacts) != 0 || public != 0 || private != 0 || store.reads != 0 || store.creates != 0 || store.cas != 0 || env.Trust.(*fixtureTrust).signs != 0 {
+		t.Fatal("invalid provider identity reached an effect")
+	}
+}

@@ -15,6 +15,9 @@ type exactRecipientPublicQualifier struct {
 	denied  bool
 }
 
+func (q *exactRecipientPublicQualifier) QualificationProfile() contract.KeyQualificationProfile {
+	return testQualificationProfile(contract.GCP)
+}
 func (q *exactRecipientPublicQualifier) Family() contract.Family { return contract.GCP }
 func (q *exactRecipientPublicQualifier) CredentialRoute() contract.ID {
 	return consumerID("separate successor public route")
@@ -32,7 +35,7 @@ func (q *exactRecipientPublicQualifier) Qualify(ctx context.Context, binding con
 	if q.denied {
 		return KeyResult{Status: KeyDenied, Uses: KeyUses{Denied: 1}}
 	}
-	return KeyResult{Status: KeyOK, Uses: KeyUses{Completed: 3}}
+	return KeyResult{Status: KeyOK, Uses: KeyUses{Completed: 3}, Facts: testQualificationFacts(binding)}
 }
 
 type recipientSourceLocationRoute struct{ *consumerTestRoute }
@@ -44,7 +47,7 @@ func (r *recipientSourceLocationRoute) Qualify(_ context.Context, binding contra
 	if !strings.HasPrefix(binding.KeySelector, "projects/test-project/locations/us-central1/") {
 		return KeyResult{Status: KeyInvalid}
 	}
-	return KeyResult{Status: KeyOK, Uses: KeyUses{Completed: 3}}
+	return KeyResult{Status: KeyOK, Uses: KeyUses{Completed: 3}, Facts: testQualificationFacts(binding)}
 }
 
 // full_only: false
@@ -80,7 +83,7 @@ func TestRecipientReplacementUsesExactSeparateSuccessorPublicQualifier(t *testin
 			}
 			public := &exactRecipientPublicQualifier{binding: f.intent.Successor, denied: denied}
 			source := &recipientSourceLocationRoute{consumerTestRoute: f.sourceRoute}
-			r, err := New(contract.GCP, []KeyAccess{source})
+			r, err := New(testProviderContracts(contract.GCP), []KeyAccess{source})
 			if err != nil {
 				t.Fatal(err)
 			}

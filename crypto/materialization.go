@@ -125,7 +125,7 @@ func checkMaterializationAdmission(route KeyDecryptor, a contract.Materializatio
 				return nil, 0, invalid
 			}
 			s := entry.Secret
-			index, packet, ok := checkConsumerSelection(*s, a.Store.Family)
+			index, packet, ok := checkConsumerSelection(*s, a.Store.Family, a.Store.Contracts.CryptoSupportID())
 			digest, err := contract.PublicValueEntryDigest(a.DomainID, entry.Slot, entry.Entry)
 			if !ok || err != nil || digest != s.EntryDigest || s.Slot != entry.Slot || s.DomainID != a.DomainID || s.SnapshotID != a.SnapshotID ||
 				s.HEADDigest != a.HEADDigest || s.HEADRevision != a.HEADRevision || s.AccessRoot != a.AccessRoot || s.Root != a.Root || s.HEADToken != a.HEADToken ||

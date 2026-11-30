@@ -154,7 +154,7 @@ func TestPublicNativePrepareMaximumCurrentIntents(t *testing.T) {
 		expected[name] = intent
 		hashes[name] = hex.EncodeToString(secretHash[:])
 	}
-	archive := installedarchive.ReadMaximumIntentFixture(t, filepath.Join(nativeRepository(t), "crypto", "testsupport", "installedarchive", "testdata", "maximum-intents-aws.json.gz"))
+	archive := installedarchive.ReadMaximumIntentFixture(t, filepath.Join(nativeRepository(t), "crypto", "testsupport", "installedarchive", "testdata", "maximum-intents-current-aws.json.gz"))
 	if archive.SignerSelector != signer.KeySelector() || !bytes.Equal(archive.SignerPublicKey, signer.PublicKey()) || !bytes.Equal(archive.AuthorityBinding.SPKI, knownAuthority) || archive.Location.Bucket != "fixture-bucket" || archive.Location.Region != "us-east-1" || archive.Location.ExpectedOwner != "123456789012" {
 		t.Fatal("maximum fixture changed independent signer, authority key or Store")
 	}

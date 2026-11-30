@@ -113,7 +113,7 @@ func previewText(text string) *string { owned := strings.Clone(text); return &ow
 func previewTarget(target contract.PublicOutputTarget, incarnation contract.ID) contract.OutputTarget {
 	return contract.OutputTarget{EntryIncarnationID: incarnation, ServiceContractID: target.ServiceContractID.Value, TargetContractID: target.TargetContractID.Value,
 		CanonicalTarget: target.CanonicalTarget.Value, ConsumerLocator: target.ConsumerLocator.Value, TargetData: target.TargetData.Value,
-		PayloadEncoding: target.PayloadEncoding.Value, LocatorRequiresCreation: target.LocatorRequiresCreation.Value, Capabilities: target.Capabilities.Value, CreateValueBounds: target.CreateValueBounds.Value, WriteValueBounds: target.WriteValueBounds.Value, Policy: target.ConsumerPolicy.Value}
+		PayloadEncoding: target.PayloadEncoding.Value, WriteSettings: target.WriteSettings.Value, ConsumerParameters: target.ConsumerParameters.Value, WriteSemanticsID: target.WriteSemanticsID.Value, LocatorRequiresCreation: target.LocatorRequiresCreation.Value, Capabilities: target.Capabilities.Value, CreateValueBounds: target.CreateValueBounds.Value, WriteValueBounds: target.WriteValueBounds.Value, Policy: target.ConsumerPolicy.Value}
 }
 
 func previewStampAfterDelete(selected *publicSelection, coordinate contract.PublicationCoordinate, incarnation contract.ID, ordinal uint64) bool {

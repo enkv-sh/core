@@ -2,8 +2,7 @@
 
 Run `enkv --help` to list commands and `enkv COMMAND --help` for accepted flags.
 For nested commands, use a form such as `enkv generated retire --help`.
-The CLI has no `--version` command; use the release archive records and checksums
-to identify the installed release.
+Run `enkv version` to print the Core version in the local CLI.
 
 Most commands read `enkv.yaml` in the current directory by default. They do not
 search parent directories. Use `--source PATH` to choose another file. `plan`

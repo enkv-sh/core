@@ -298,6 +298,9 @@ func publicGeneratorBuildSettingsValid(info *debug.BuildInfo, race bool) bool {
 func buildPublicProcessConsumer(ctx context.Context, root, output string, overlay nativeprocess.Overlay, race bool) error {
 	helperDirectory := filepath.Join(root, filepath.FromSlash(publicProcessSourceDirectory))
 	helper := publicConfigurationBuildArgs(output, overlay.Path, race)
+	if input := moduleTestModfile(root, publicProcessBuildDirectory); input != "" {
+		helper = append(helper, "-modfile="+input)
+	}
 	sourceFiles, err := filepath.Glob(filepath.Join(helperDirectory, "*.go"))
 	if err != nil {
 		return err

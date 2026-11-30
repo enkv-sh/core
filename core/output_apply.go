@@ -35,9 +35,10 @@ func (r outputApplyRoute) validEntrySelector() bool {
 }
 
 type outputApplyInput struct {
-	bindings []outputApplyBinding
-	routes   []outputApplyRoute
-	groups   [][]string
+	deriveCurrentTargets bool
+	bindings             []outputApplyBinding
+	routes               []outputApplyRoute
+	groups               [][]string
 }
 
 type outputApplyRouteKey struct {
@@ -131,6 +132,9 @@ func (s *StateSession) normalOutputTransition(ctx context.Context, c *Comparison
 	if err := v.Inspect(selected); err != nil {
 		return nil, err
 	}
+	if err := s.qualifyOutputContinuity(ctx, c, v); err != nil {
+		return nil, err
+	}
 	return v.Own()
 }
 
@@ -157,7 +161,7 @@ func ownOutputApplyInput(input *outputApplyInput) *outputApplyInput {
 	if input == nil {
 		return nil
 	}
-	owned := &outputApplyInput{bindings: make([]outputApplyBinding, len(input.bindings)), routes: make([]outputApplyRoute, len(input.routes))}
+	owned := &outputApplyInput{deriveCurrentTargets: input.deriveCurrentTargets, bindings: make([]outputApplyBinding, len(input.bindings)), routes: make([]outputApplyRoute, len(input.routes))}
 	for i, binding := range input.bindings {
 		owned.bindings[i].destinationID = strings.Clone(binding.destinationID)
 		owned.bindings[i].targetsComplete = binding.targetsComplete
@@ -278,7 +282,7 @@ func outputApplyConfigurationRows(domain contract.ID, input *outputApplyInput, e
 // transition plan. The returned records are complete, owned kind-17 bodies;
 // the full image and intermediate slice copies stay invocation-local.
 func (s *StateSession) outputProjectionForPlan(ctx context.Context, c *Comparison, p transitionPlan, before contract.OutputConfiguration) (*outputApplySelection, error) {
-	if s == nil || c == nil || c.session != s || c.outputIntent == nil || before.DomainID != s.root.Domain || before.Schema != contract.OutputConfigurationSchema {
+	if s == nil || c == nil || c.session != s || c.outputIntent == nil || before.DomainID != s.root.Domain || (before.Schema != 5 && before.Schema != contract.OutputConfigurationSchema) {
 		return nil, contract.ErrRecord
 	}
 	v, err := s.normalOutputTransition(ctx, c)
@@ -301,7 +305,7 @@ func (s *StateSession) outputProjectionForPlan(ctx context.Context, c *Compariso
 // Those changes still change the canonical projection, but do not alone
 // prove that an old physical container must be deleted.
 func outputApplyTargetDifferences(domain contract.ID, before, after contract.OutputConfiguration) ([]outputTargetDifference, error) {
-	if domain.IsZero() || before.DomainID != domain || after.DomainID != domain || before.Schema != contract.OutputConfigurationSchema || after.Schema != contract.OutputConfigurationSchema {
+	if domain.IsZero() || before.DomainID != domain || after.DomainID != domain || (before.Schema != 5 && before.Schema != contract.OutputConfigurationSchema) || (after.Schema != 5 && after.Schema != contract.OutputConfigurationSchema) {
 		return nil, contract.ErrRecord
 	}
 	type targetKey struct{ binding, entry, coordinate contract.ID }
@@ -497,15 +501,14 @@ func (s *StateSession) outputApplyChangesSelected(ctx context.Context, c *Compar
 	if changedIdentity {
 		return true, Result{}
 	}
-	_, image, err := outputApplyConfiguration(s.root.Domain, input, entryIDs, currentBindings)
+	after, err := outputApplyConfigurationRows(s.root.Domain, input, entryIDs, currentBindings)
 	if err != nil {
 		return false, refused(InvalidIntent)
 	}
-	descriptor, _, err := contract.SplitOutputConfiguration(s.root.Domain, image)
-	if err != nil {
+	if _, err := contract.OutputConfigurationLength(after); err != nil {
 		return false, refused(InvalidIntent)
 	}
-	return descriptor != s.root.OutputConfiguration, Result{}
+	return !before.SameDeclaration(after), Result{}
 }
 
 func expectedNormalOutputDescriptor(c *Comparison) contract.OutputConfigurationDescriptor {
@@ -662,7 +665,7 @@ func (s *StateSession) generatedOutputTransitionWithRecipients(ctx context.Conte
 		if err != nil {
 			return nil, err
 		}
-		id, err := contract.OutputConfigurationSliceID(s.root.Domain, descriptor.ConfigurationDigest, part.SliceIndex)
+		id, err := contract.OutputConfigurationSliceIDForSchema(descriptor.Schema, s.root.Domain, descriptor.ConfigurationDigest, part.SliceIndex)
 		if err != nil {
 			return nil, err
 		}

@@ -104,18 +104,18 @@ func runPrepareWithCoordinator(ctx context.Context, args []string, out, diagnost
 			r.ExpectedDomain = &id
 		}
 		for _, key := range []*string{r.NormalSigningKey, r.RecoverySigningKey} {
-			if key != nil && !contract.PublicKeySelectorValid(r.Provider, *key, true) {
+			if key != nil && !compositionfull.PublicKeySelectorValid(r.Provider, *key, true) {
 				return refuse()
 			}
 		}
-		if r.ExpectedAuthorityEncryptionKey != nil && !contract.PublicKeySelectorValid(r.Provider, *r.ExpectedAuthorityEncryptionKey, false) || r.ExpectedOwner != nil && (*r.ExpectedOwner == "" || r.Provider != contract.AWS) {
+		if r.ExpectedAuthorityEncryptionKey != nil && !compositionfull.PublicKeySelectorValid(r.Provider, *r.ExpectedAuthorityEncryptionKey, false) || r.ExpectedOwner != nil && *r.ExpectedOwner == "" {
 			return refuse()
 		}
 		expectedOwner := ""
 		if r.ExpectedOwner != nil {
 			expectedOwner = *r.ExpectedOwner
 		}
-		if !contract.StoreLocationValid(contract.StoreLocation{Provider: r.Provider, Region: r.Region, Bucket: r.Bucket, PrefixBeforeHEAD: *r.Prefix, ExpectedOwner: expectedOwner}) {
+		if _, valid := configuration.CanonicalStoreLocation(r.Provider, r.Region, r.Bucket, *r.Prefix, expectedOwner); !valid {
 			return refuse()
 		}
 	}

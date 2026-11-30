@@ -155,7 +155,7 @@ func TestPublicationRequestTargetsRejectAmbiguousCoordinatesAndBlockers(t *testi
 
 // full_only: false
 func TestPublicationRequestTargetsCompleteMaximum(t *testing.T) {
-	protocol := publicationContractVectorID(t, "c0432dd35c122a5bf0b44a58234ef9aef0a2cbeb48acd2169f4bc027f322dcf2")
+	protocol := publicationContractVectorID(t, "a2cd040818ebc3731bf8d3d08f525ab94e8e7ad47780e5bdab98b6c41df7f827")
 	domain, config := publicationTestID(1), publicationTestID(2)
 	service, target := string(bytes.Repeat([]byte{'s'}, 256)), string(bytes.Repeat([]byte{'t'}, 256))
 	request, err := PublicationRequestContractDigest(protocol, config, service, target, PublicationCreateEmpty)

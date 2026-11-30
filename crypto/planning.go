@@ -38,7 +38,7 @@ type planningTarget struct {
 	packetContext contract.ID
 }
 
-func NewPlanningCustody(ctx context.Context, route KeyDecryptor, admission contract.PlanningAdmission) (*PlanningCustody, error) {
+func NewPlanningCustody(ctx context.Context, route KeyDecryptor, contracts contract.ProviderContracts, admission contract.PlanningAdmission) (*PlanningCustody, error) {
 	if ctx == nil || ctx.Done() == nil || ctx.Err() != nil || route == nil {
 		return nil, ErrAdmission
 	}
@@ -50,7 +50,7 @@ func NewPlanningCustody(ctx context.Context, route KeyDecryptor, admission contr
 	for i := range admission.Options.SelectedNames {
 		admission.Options.SelectedNames[i] = strings.Clone(admission.Options.SelectedNames[i])
 	}
-	targets, ok := checkPlanningAdmission(route, admission)
+	targets, ok := checkPlanningAdmission(route, contracts, admission)
 	if !ok {
 		return nil, ErrAdmission
 	}
@@ -67,7 +67,7 @@ func NewPlanningCustody(ctx context.Context, route KeyDecryptor, admission contr
 	return c, nil
 }
 
-func checkPlanningAdmission(route KeyDecryptor, a contract.PlanningAdmission) ([]planningTarget, bool) {
+func checkPlanningAdmission(route KeyDecryptor, contracts contract.ProviderContracts, a contract.PlanningAdmission) ([]planningTarget, bool) {
 	for _, id := range []contract.ID{a.RequestID, a.SessionID, a.DomainID, a.HEADDigest, a.HEADRevision, a.SnapshotID, a.AccessRoot, a.CredentialRoute} {
 		if id.IsZero() {
 			return nil, false
@@ -75,7 +75,7 @@ func checkPlanningAdmission(route KeyDecryptor, a contract.PlanningAdmission) ([
 	}
 	if !a.Sources.Trusted.Valid() || !a.Sources.Proposed.Valid() || !a.Options.Valid() || !planningPurposeValid(a) ||
 		len(a.Targets) > contract.CryptoMaxValueEntries || a.Control.DomainID != a.DomainID || a.Control.CompatibilityID != contract.CompatibilityID() ||
-		a.Control.CryptoSupportID != contract.CryptoSupportID() || route.Family() != a.Control.Provider || route.CredentialRoute() != a.CredentialRoute ||
+		!contracts.Valid() || contracts.Code != route.Family() || a.Control.CryptoSupportID != contracts.CryptoSupportID() || route.Family() != a.Control.Provider || route.CredentialRoute() != a.CredentialRoute ||
 		!a.Root.ValidFor(contract.CanonicalSchema) || a.Root.Kind != contract.RootKind || a.Root.Domain != a.DomainID || a.Root.Object != a.SnapshotID ||
 		!a.HEADToken.Valid() || a.HEADToken.Family != a.Control.Provider || a.Authority.SubjectKind != contract.OrdinaryWrapSubject ||
 		a.Authority.SubjectID != a.Control.AuthorityRecipientID || !sameApplyBinding(a.Authority.Binding, a.Control.AuthorityKMSBinding) {
@@ -114,7 +114,7 @@ func checkPlanningAdmission(route KeyDecryptor, a contract.PlanningAdmission) ([
 		}
 		if target.Current != nil {
 			s := *target.Current
-			index, packet, ok := checkConsumerSelection(s, a.Control.Provider)
+			index, packet, ok := checkConsumerSelection(s, a.Control.Provider, a.Control.CryptoSupportID)
 			if !ok || s.Entry.Name != input.Name || s.Entry.ValueSource != contract.Supplied || s.DomainID != a.DomainID || s.HEADDigest != a.HEADDigest ||
 				s.HEADRevision != a.HEADRevision || s.HEADToken != a.HEADToken || s.Root != a.Root || s.SnapshotID != a.SnapshotID || s.AccessRoot != a.AccessRoot ||
 				s.Binding.SubjectKind != a.Authority.SubjectKind || s.Binding.SubjectID != a.Authority.SubjectID || !sameApplyBinding(s.Binding.Binding, a.Authority.Binding) ||

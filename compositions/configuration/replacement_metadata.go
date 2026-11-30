@@ -50,7 +50,7 @@ func (r ReplacementRequest) valid(provider contract.Family, recovery bool) bool 
 	if r.Authorizer != contract.NormalSigningRole && r.Authorizer != contract.RecoverySigningRole || r.Authorizer == contract.RecoverySigningRole && !recovery {
 		return false
 	}
-	if r.SigningSelector == "" && r.EncryptionSelector == "" || r.SigningSelector != "" && !contract.PublicKeySelectorValid(provider, r.SigningSelector, true) || r.EncryptionSelector != "" && !contract.PublicKeySelectorValid(provider, r.EncryptionSelector, false) {
+	if r.SigningSelector == "" && r.EncryptionSelector == "" || r.SigningSelector != "" && !contract.PublicKeySelectorShapeValid(r.SigningSelector) || r.EncryptionSelector != "" && !contract.PublicKeySelectorShapeValid(r.EncryptionSelector) {
 		return false
 	}
 	if r.EncryptionSelector == "" {

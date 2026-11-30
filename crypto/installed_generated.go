@@ -154,6 +154,13 @@ func NewGeneratedVerificationCustody(r *Runtime, q contract.CryptoGeneratedCompa
 	})
 }
 
+func (c *GeneratedCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.runtime == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.runtime.QualificationProfile()
+}
+
 func (c *GeneratedCustody) InstanceID() contract.ID {
 	if c == nil || c.runtime == nil {
 		return contract.ID{}

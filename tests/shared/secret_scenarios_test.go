@@ -232,7 +232,7 @@ func TestInternalFirstSecretSelectionAndReader(t *testing.T) {
 					recipients := []contract.ID{authority, reader}
 					slices.SortFunc(recipients, func(a, b contract.ID) int { return bytes.Compare(a[:], b[:]) })
 					core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{
-						Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: env.Domain,
+						Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: env.Store.Descriptor().Contracts.CryptoSupportID(), DomainID: env.Domain,
 						FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, "source"), DataKeyID: fixtureID(env.Domain, "source-data-key"), DataKeyEpoch: 1,
 						InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"}
 					sealed, code := keys.SealInput(stdcontext.Background(), core, recipients, choice)
@@ -313,7 +313,7 @@ func TestFirstSecretSelectionAtCapacity(t *testing.T) {
 				slices.SortFunc(recipients, func(a, b contract.ID) int { return bytes.Compare(a[:], b[:]) })
 				name := fmt.Sprintf("secret-%03d", i)
 				source := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{
-					Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: env.Domain,
+					Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: env.Store.Descriptor().Contracts.CryptoSupportID(), DomainID: env.Domain,
 					FileIdentity: fixtureID(env.Domain, name+"-file"), SourceID: fixtureID(env.Domain, name+"-source"), DataKeyID: fixtureID(env.Domain, name+"-key"), DataKeyEpoch: 1,
 					InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: name}
 				sealed, code := keys.SealInput(stdcontext.Background(), source, recipients, custody.MaximumValue)
@@ -437,7 +437,7 @@ func runFirstFlowScenario(t testing.TB, ctx stdcontext.Context, env fixtureEnvir
 			recipients = append(recipients, fixtureID(env.Domain, "reader"))
 		}
 		slices.SortFunc(recipients, func(a, b contract.ID) int { return bytes.Compare(a[:], b[:]) })
-		source := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, "source"), DataKeyID: fixtureID(env.Domain, "source-key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"}
+		source := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: env.Store.Descriptor().Contracts.CryptoSupportID(), DomainID: env.Domain, FileIdentity: fixtureID(env.Domain, "source-file"), SourceID: fixtureID(env.Domain, "source"), DataKeyID: fixtureID(env.Domain, "source-key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"}
 		sealed, code := env.Custody.SealInput(ctx, source, recipients, custody.StandardValue)
 		if code != contract.CryptoSuccess {
 			t.Fatal("first source sealing", code)

@@ -7,6 +7,7 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/providers/aws/storeconfig"
 	"enkv.sh/telemetry"
 	"github.com/aws/aws-sdk-go-v2/aws"
 )
@@ -28,8 +29,9 @@ type CandidateReader struct {
 }
 
 func (c CandidateReadConfig) location() contract.StoreLocation {
-	return contract.StoreLocation{Provider: contract.AWS, Region: c.Region, Bucket: c.Bucket,
-		PrefixBeforeHEAD: c.Prefix, ExpectedOwner: c.ExpectedBucketOwner}
+	l, _ := storeconfig.Location(c.Region, c.Bucket, c.Prefix, c.ExpectedBucketOwner)
+	l.Contracts, l.Checks = Contracts(), Checks()
+	return l
 }
 
 func validCandidateReadConfig(c CandidateReadConfig) bool {

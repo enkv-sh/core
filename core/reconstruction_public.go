@@ -46,8 +46,8 @@ func candidateReadFailure(read contract.ReadResult, head bool) Result {
 // public resource. The location comes from the same reader that issued GETs;
 // no caller may pair an unrelated asserted location with those bytes.
 func anchorPublicCandidate(ctx context.Context, source candidateReadSource, expectedDomain contract.ID,
-	normal, recovery candidateSigningQualifier) (anchoredPublicCandidate, Result) {
-	return anchorConfiguredCandidate(ctx, source, expectedDomain, normal, recovery, nil)
+	normal, recovery ReconstructionSigningAnchor) (anchoredPublicCandidate, Result) {
+	return anchorConfiguredCandidate(ctx, source, expectedDomain, installedSigningQualifier(normal), installedSigningQualifier(recovery), nil)
 }
 
 // Reconstruction reads the helper when the installed configuration is absent.
@@ -59,14 +59,14 @@ func anchorConfiguredCandidate(ctx context.Context, source candidateReadSource, 
 		return empty, refused(AdmissionInvalid)
 	}
 	location := source.CandidateLocation()
-	if !contract.StoreLocationValid(location) {
+	if !location.Contracts.Valid() || location.Contracts.Code != location.Provider || !contract.StoreLocationValid(location) {
 		return empty, refused(AdmissionInvalid)
 	}
 	headr := readCandidateHEAD(ctx, source)
 	if headr.Status != contract.ReadOK {
 		return empty, candidateReadFailure(headr, true)
 	}
-	if headr.Token.Family != location.Provider {
+	if !location.Checks.AcceptsToken(location.Provider, headr.Token) {
 		return empty, failure(IntegrityFailure, ConstructionMismatch)
 	}
 	h, err := format.DecodeHead(headr.Body)
@@ -81,7 +81,7 @@ func anchorConfiguredCandidate(ctx context.Context, source candidateReadSource, 
 		if configr.Status != contract.ReadOK {
 			return empty, candidateReadFailure(configr, false)
 		}
-		if configr.Token.Family != location.Provider {
+		if !location.Checks.AcceptsToken(location.Provider, configr.Token) {
 			return empty, failure(IntegrityFailure, ConstructionMismatch)
 		}
 		configBody = configr.Body
@@ -93,12 +93,15 @@ func anchorConfiguredCandidate(ctx context.Context, source candidateReadSource, 
 		return empty, failure(IntegrityFailure, InvalidFormat)
 	}
 	canonical, err := contract.EncodeStoreConfiguration(configuration)
-	if err != nil || !bytes.Equal(canonical, configBody) || configuration.DomainID != h.Core.Domain ||
-		configuration.Provider != location.Provider || configuration.Region != location.Region ||
-		configuration.Bucket != location.Bucket || configuration.PrefixBeforeHEAD != location.PrefixBeforeHEAD ||
-		location.ExpectedOwner != "" && configuration.ExpectedOwner != location.ExpectedOwner {
+	if err != nil || !bytes.Equal(canonical, configBody) || configuration.DomainID != h.Core.Domain || !location.Checks.MatchStoreConfiguration(location, configuration) {
 		return empty, failure(IntegrityFailure, ConstructionMismatch)
 	}
+	selectedLocation, ok := location.Checks.DecodeStoreConfiguration(configuration)
+	if !ok || selectedLocation.Provider != location.Provider || selectedLocation.OwnerGuardRequired != location.OwnerGuardRequired ||
+		selectedLocation.OwnerGuardRequired && selectedLocation.Owner == "" {
+		return empty, failure(IntegrityFailure, ConstructionMismatch)
+	}
+
 	if h.Core.Root.Domain != h.Core.Domain {
 		return empty, failure(IntegrityFailure, InvalidReference)
 	}
@@ -106,18 +109,18 @@ func anchorConfiguredCandidate(ctx context.Context, source candidateReadSource, 
 	if rootr.Status != contract.ReadOK {
 		return empty, candidateReadFailure(rootr, false)
 	}
-	if rootr.Token.Family != location.Provider {
+	if !location.Checks.AcceptsToken(location.Provider, rootr.Token) {
 		return empty, failure(IntegrityFailure, ConstructionMismatch)
 	}
 	root, err := format.DecodeRoot(rootr.Body)
 	if err != nil || root.Domain != h.Core.Domain || root.Snapshot != h.Core.Root.Object {
 		return empty, failure(IntegrityFailure, InvalidReference)
 	}
-	anchor, result := qualifyCandidateSelection(ctx, h, root, normal, recovery)
+	anchor, result := qualifyCandidateSelection(ctx, h, root, location.Contracts, location.Checks, normal, recovery)
 	if result.Outcome != 0 {
 		return empty, result
 	}
-	if location.Provider == contract.AWS {
+	if location.OwnerGuardRequired {
 		guarded, ok := source.(guardedCandidateHEADSource)
 		if !ok {
 			return empty, refused(AdmissionInvalid)
@@ -125,7 +128,7 @@ func anchorConfiguredCandidate(ctx context.Context, source candidateReadSource, 
 		if ctx.Err() != nil {
 			return empty, failure(EvidenceUnavailable, ReadUnavailable)
 		}
-		checked := ownCandidateRead(guarded.ReadHEADGuarded(ctx, configuration.ExpectedOwner), contract.MaxHeadLength, nil, 0)
+		checked := ownCandidateRead(guarded.ReadHEADGuarded(ctx, selectedLocation.Owner), contract.MaxHeadLength, nil, 0)
 		if ctx.Err() != nil {
 			return empty, failure(EvidenceUnavailable, ReadUnavailable)
 		}

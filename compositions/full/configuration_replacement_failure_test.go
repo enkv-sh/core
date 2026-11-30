@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	"errors"
 	"fmt"
 	"io"
@@ -194,12 +195,12 @@ func replacementFailurePair(t *testing.T, target configuration.ReplacementTarget
 			}
 		}
 		for _, r := range d.Recipients {
-			if r.CurrentBinding != nil && contract.IndependentKMSBindings(authorityKMS, *r.CurrentBinding) {
+			if r.CurrentBinding != nil && contract.ReleasedKMSBindingsIndependent(authorityKMS, *r.CurrentBinding) {
 				kek = *r.CurrentBinding
 				break
 			}
 		}
-		if kek.BindingID.IsZero() || !contract.IndependentKMSBindings(authorityKMS, kek) {
+		if kek.BindingID.IsZero() || !contract.ReleasedKMSBindingsIndependent(authorityKMS, kek) {
 			t.Fatal("fixture requires independent existing Authority and Recovery public encryption keys")
 		}
 		kek.BindingID, kek.BindingIncarnationID = id("recovery binding"), id("recovery incarnation")
@@ -298,7 +299,7 @@ func replacementFailurePair(t *testing.T, target configuration.ReplacementTarget
 			t.Fatal("fixture missing nominated row")
 		}
 	}
-	head := format.Head{Core: format.HeadCore{Form: format.SuccessorHead, Domain: m.DomainID, Revision: id("candidate revision"), PreviousRevision: id("previous revision"), PreviousDigest: id("previous digest"), PreviousToken: contract.Token{Family: contract.AWS, Value: `"etag"`}, Root: format.Ref{Kind: format.RootKind, Format: format.Version, Domain: m.DomainID, Object: id("root object"), Digest: id("root digest"), Length: 123}, Store: store.Identity, Coordinate: store.Coordinate, NonBody: store.NonBody, Trust: after.NormalSigning.Binding.Trust, Interpretation: contract.InterpretationID(), Epoch: after.NormalSigning.Binding.Epoch}}
+	head := format.Head{Core: format.HeadCore{Form: format.SuccessorHead, Domain: m.DomainID, Revision: id("candidate revision"), PreviousRevision: id("previous revision"), PreviousDigest: id("previous digest"), PreviousToken: contract.Token{Family: contract.AWS, Value: `"etag"`}, Root: format.Ref{Kind: format.RootKind, Format: format.Version, Domain: m.DomainID, Object: id("root object"), Digest: id("root digest"), Length: 123}, Store: store.Identity, Coordinate: store.Coordinate, NonBody: store.NonBody, Trust: after.NormalSigning.Binding.Trust, Interpretation: providercell.Contracts(contract.AWS).InterpretationID(), Epoch: after.NormalSigning.Binding.Epoch}}
 	coreBytes, err := format.EncodeHeadCore(head.Core)
 	if err != nil {
 		t.Fatal(err)
@@ -387,7 +388,7 @@ func replacementFailurePair(t *testing.T, target configuration.ReplacementTarget
 				recipient = row.ID
 			}
 		}
-		intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: contract.RSAOAEPWrapProfile, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: m.DomainID, BeforeAccessRoot: id("before access"), RecipientID: recipient}, Before: old, Successor: next}
+		intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: contract.RSAOAEPWrapProfile, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.AWS).CryptoSupportID(), DomainID: m.DomainID, BeforeAccessRoot: id("before access"), RecipientID: recipient}, Before: old, Successor: next}
 		intentDescriptor, err := contract.RecipientReplacementIntentDescriptor(intent)
 		if err != nil {
 			t.Fatal(err)
@@ -483,7 +484,11 @@ func replacementFailurePair(t *testing.T, target configuration.ReplacementTarget
 		})
 	}
 	recaptureSource()
-	reader := &replacementFailureReader{descriptor: store, location: contract.StoreConfiguration{Provider: m.Provider, ConstructionProfile: contract.StoreConstructionProfile, DomainID: m.DomainID, Region: m.Store.Region, Bucket: m.Store.Bucket, PrefixBeforeHEAD: m.Store.PrefixBeforeHEAD, ExpectedOwner: m.Store.ExpectedOwner}}
+	selectedStore, err := configuration.StoreConfigurationForModel(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &replacementFailureReader{descriptor: store, location: selectedStore}
 	return source, path, request, reader
 }
 

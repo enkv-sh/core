@@ -333,6 +333,9 @@ type prepared struct {
 }
 
 func (implementation testImplementation) Prepare(ctx context.Context, command output.Preparation, policy protocol.Policy, inputs []credentialroute.Input) (output.Prepared, error) {
+	if command.Target.CanonicalTarget == "value-type" && !bytes.Equal(command.Target.WriteSettings, []byte(`{"selector":201}`)) {
+		return nil, protocol.ErrProtocol
+	}
 	if len(inputs) != 1 || inputs[0].Name != "ENKV_OUTPUT_TEST_CREDENTIAL" || !inputs[0].Present {
 		return nil, protocol.ErrProtocol
 	}
@@ -347,7 +350,8 @@ func (p *prepared) Send(ctx context.Context, payload []byte) (output.Outcome, er
 func (*prepared) Close() error { return nil }
 
 func (testImplementation) Execute(ctx context.Context, command output.Preparation, policy protocol.Policy, payload, credential []byte) (output.Outcome, error) {
-	if command.Target.CanonicalTarget == "sleep" || strings.HasPrefix(command.Target.CanonicalTarget, "plain-target-sleep-") || command.Target.CanonicalTarget == "deny-cleanup-sleep" {
+	fault := string(command.Target.WriteSettings)
+	if fault == `{"fixture_fault":"sleep"}` || command.Target.CanonicalTarget == "sleep" || strings.HasPrefix(command.Target.CanonicalTarget, "plain-target-sleep-") || command.Target.CanonicalTarget == "deny-cleanup-sleep" {
 		// A staged test-only marker proves the private child reached Execute
 		// after Ready and payload delivery before the parent cancels it.
 		if err := os.WriteFile(".entered-execute", nil, 0600); err != nil {
@@ -416,12 +420,12 @@ func (testImplementation) Execute(ctx context.Context, command output.Preparatio
 		}
 	}
 	switch {
-	case strings.Contains(command.Target.CanonicalTarget, "-unknown-"):
+	case fault == `{"fixture_fault":"unknown"}` || strings.Contains(command.Target.CanonicalTarget, "-unknown-"):
 		result.Class, result.NormalizedStatus, result.SafeResourceID, result.AssignedLocator = protocol.ClassUnproved, 0, "", ""
-	case strings.Contains(command.Target.CanonicalTarget, "-unqualified-") && command.Action == protocol.ActionCreateWithValue:
+	case (fault == `{"fixture_fault":"unqualified"}` || strings.Contains(command.Target.CanonicalTarget, "-unqualified-")) && command.Action == protocol.ActionCreateWithValue:
 		result.SafeResourceID = ""
 	}
-	if strings.Contains(command.Target.CanonicalTarget, "-cleanup-failure-") {
+	if fault == `{"fixture_fault":"cleanup-failure"}` || strings.Contains(command.Target.CanonicalTarget, "-cleanup-failure-") {
 		if err := os.Chmod("..", 0500); err != nil {
 			return output.Outcome{}, err
 		}
@@ -454,7 +458,7 @@ func main() {
 	if len(os.Args) != 2 {
 		os.Exit(2)
 	}
-	if os.Args[1] == "output-public-v3" {
+	if os.Args[1] == "output-public-v4" {
 		control, result := os.NewFile(3, "control"), os.NewFile(4, "result")
 		status := output.RunPublic(context.Background(), output.PublicEndpoints{Control: control, Result: &publicTestWriter{file: result}}, implementation)
 		if !closeEndpoints(control, result) || status != 0 || publicFailureMode == "process-failure" {
@@ -462,7 +466,7 @@ func main() {
 		}
 		return
 	}
-	if os.Args[1] != "output-wire-v6" {
+	if os.Args[1] != "output-wire-v8" {
 		os.Exit(2)
 	}
 	control, credential, payload, result := os.NewFile(3, "control"), os.NewFile(4, "credential"), os.NewFile(5, "payload"), os.NewFile(6, "result")
@@ -505,7 +509,7 @@ func testOwnedInstance(slot, instance string) bool {
 }
 
 func serveRetainedEndpoint() {
-	passive := len(os.Args) == 2 && os.Args[1] == "output-public-v3"
+	passive := len(os.Args) == 2 && os.Args[1] == "output-public-v4"
 	control, result := os.NewFile(3, "control"), os.NewFile(6, "result")
 	if passive {
 		result = os.NewFile(4, "public result")
@@ -629,4 +633,11 @@ func (testImplementation) SelectPolicyAction(ctx context.Context, request output
 		return 0, protocol.ErrProtocol
 	}
 	return protocol.ActionUpdatePolicy, nil
+}
+
+func (testImplementation) QualifyResourceContinuity(ctx context.Context, request protocol.ResourceContinuityRequest) (output.ResourceContinuity, error) {
+	if ctx == nil || ctx.Err() != nil || !request.Valid() || request.ServiceContractID != "test-output" {
+		return output.ResourceContinuity{}, protocol.ErrProtocol
+	}
+	return output.ResourceContinuity{OriginalResourceKey: bytes.Clone(request.Original.TargetData), CurrentResourceKey: bytes.Clone(request.Current.TargetData)}, nil
 }

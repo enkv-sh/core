@@ -338,7 +338,7 @@ func recoveryProofFixture(r PublicOutputRecoveryInput) PublicOutputRecoveryProof
 		id := recoveryCoordinateID(v.Domain, target.ServiceContractID, target.PhysicalTarget)
 		binding, entry, inc := contract.ID{byte(10 + i/2)}, contract.ID{byte(20 + i%2)}, contract.ID{byte(30 + i)}
 		target.CoordinateID, target.BindingID = hex.EncodeToString(id[:]), hex.EncodeToString(binding[:])
-		c := contract.PublicationCoordinate{Schema: 5, DomainID: v.Domain, CoordinateID: id, ServiceContractID: target.ServiceContractID, CanonicalTarget: target.PhysicalTarget, BindingState: contract.PublicationBindingRetired, LastBindingIncarnationID: binding, LastEntryIncarnationID: entry, CurrentPublicationIncarnationID: inc}
+		c := contract.PublicationCoordinate{Schema: contract.PublicationCoordinateSchema, DomainID: v.Domain, CoordinateID: id, ServiceContractID: target.ServiceContractID, CanonicalTarget: target.PhysicalTarget, BindingState: contract.PublicationBindingRetired, LastBindingIncarnationID: binding, LastEntryIncarnationID: entry, CurrentPublicationIncarnationID: inc}
 		row := PublicOutputRecoveryDisposition{Target: target, Coordinate: c, Disposition: "passive", Incarnations: []contract.ID{inc}}
 		v.Initial = append(v.Initial, row)
 		v.Final = append(v.Final, row)

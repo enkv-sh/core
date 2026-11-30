@@ -263,7 +263,7 @@ func (e *installedReplacement) prepareRecipient(ctx context.Context, s *StateSes
 	if err != nil {
 		return fail(err)
 	}
-	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: e.recipient}, Before: before, Successor: successor}
+	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: s.admission.store.Contracts.CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: e.recipient}, Before: before, Successor: successor}
 	actor.intent = intent
 	actor.intent.Before.SPKI = bytes.Clone(intent.Before.SPKI)
 	actor.intent.Successor.SPKI = bytes.Clone(intent.Successor.SPKI)

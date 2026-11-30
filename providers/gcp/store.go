@@ -17,22 +17,27 @@ import (
 	"strings"
 
 	"enkv.sh/core/contract"
+	"enkv.sh/providers/gcp/storeconfig"
 	"enkv.sh/telemetry"
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/storage/v1"
 )
 
-const StoreClass = "gcp-gcs-json-v2"
+const StoreClass = storeconfig.Namespace
 
 // StoreConfig records an independently admitted domain construction. CredentialRoute
 // is a runtime route identity, not a persistent Store fact or credential material.
 type StoreConfig struct {
+	// SourceConfiguration is an exact helper selected by a validated source
+	// basis. Nil constructs the current v2 helper. Credentials remain local.
+	SourceConfiguration                               *contract.StoreConfiguration
 	Client                                            *Client
 	Domain                                            contract.ID
 	Region, Endpoint, Bucket, Prefix, CredentialRoute string
 }
 type Store struct {
 	config     StoreConfig
+	selected   contract.StoreConfiguration
 	descriptor contract.Descriptor
 	service    *storage.Service
 	apiService *storage.Service
@@ -42,6 +47,11 @@ type Store struct {
 var _ contract.ConditionalDeleteStore = (*Store)(nil)
 
 func NewStore(ctx context.Context, c StoreConfig) (*Store, error) {
+	if c.SourceConfiguration != nil {
+		selected := *c.SourceConfiguration
+		c.SourceConfiguration = nil
+		return NewStoreFromConfiguration(ctx, c, selected)
+	}
 	if !sdkEnvironmentAdmitted() || c.Client == nil || c.Client.http == nil || c.Client.credentials == nil ||
 		c.Endpoint != StorageEndpoint(c.Region) || !CredentialRouteValid(c.CredentialRoute) {
 		return nil, ErrConstruction
@@ -62,7 +72,7 @@ func NewStore(ctx context.Context, c StoreConfig) (*Store, error) {
 		return nil, ErrConstruction
 	}
 	host, _ := url.Parse(c.Endpoint)
-	return &Store{config: c, descriptor: d, service: service, apiService: apiService, host: host.Host}, nil
+	return &Store{config: c, selected: storeConfiguration(c), descriptor: d, service: service, apiService: apiService, host: host.Host}, nil
 }
 func storeDescriptor(c StoreConfig) (contract.Descriptor, error) {
 	identity, err := contract.StoreConfigurationID(storeConfiguration(c))
@@ -70,19 +80,23 @@ func storeDescriptor(c StoreConfig) (contract.Descriptor, error) {
 		return contract.Descriptor{}, ErrConstruction
 	}
 	domain := hex.EncodeToString(c.Domain[:])
-	d := contract.Descriptor{Family: contract.GCP, Prefix: c.Prefix, HeadKey: c.Prefix + "/HEAD"}
+	d := contract.Descriptor{Checks: Checks(), Contracts: Contracts(), Family: contract.GCP, Prefix: c.Prefix, HeadKey: c.Prefix + "/HEAD"}
 	d.Identity = identity
 	d.Coordinate = storeBinding(StoreClass, "HEAD", c.Endpoint, c.Bucket, d.HeadKey, domain)
 	d.NonBody = storeBinding(StoreClass, "JSON-MULTIPART-INSERT/v1", c.Endpoint, c.Bucket, "ifGenerationMatch", "application/octet-stream", "private, no-store, no-transform", "crc32c", "one-send")
 	return d, nil
 }
 func storeConfiguration(c StoreConfig) contract.StoreConfiguration {
-	return contract.StoreConfiguration{Provider: contract.GCP, ConstructionProfile: contract.StoreConstructionProfile,
-		DomainID: c.Domain, Region: c.Region, Bucket: c.Bucket, PrefixBeforeHEAD: c.Prefix}
+	l, _ := storeconfig.Location(c.Region, c.Bucket, c.Prefix, "")
+	selected, _ := storeconfig.Configuration(c.Domain, l)
+	return selected
 }
 func (s *Store) Descriptor() contract.Descriptor { return s.descriptor }
 func (s *Store) StoreConfiguration() contract.StoreConfiguration {
-	return storeConfiguration(s.config)
+	if s == nil {
+		return contract.StoreConfiguration{}
+	}
+	return s.selected
 }
 func (s *Store) keyLimit(key string) int {
 	return storeKeyLimit(key, s.config.Prefix, s.descriptor.HeadKey, s.config.Domain)
@@ -124,7 +138,7 @@ func readGCSObject(ctx context.Context, client *Client, service *storage.Service
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonMalformed}
 	}
 	token := contract.Token{Family: contract.GCP, Value: response.Header.Get("X-Goog-Generation")}
-	if !token.Valid() {
+	if !validStoreToken(token.Value) {
 		return contract.ReadResult{Status: contract.ReadInvalid, Reason: contract.ReasonMalformed}
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
@@ -217,7 +231,7 @@ func (s *Store) CompareAndSwap(ctx context.Context, key string, token contract.T
 	ctx, call := startTelemetryDetails(ctx, telemetry.OpStoreCompareAndSwap, storeDetails(s, key))
 	call.InputBytes(int64(len(body)))
 	defer func() { finishWriteTelemetry(call, result) }()
-	if key != s.descriptor.HeadKey || token.Family != contract.GCP || !token.Valid() {
+	if key != s.descriptor.HeadKey || token.Family != contract.GCP || !validStoreToken(token.Value) {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonConstruction}
 	}
 	generation, _ := strconv.ParseInt(token.Value, 10, 64)
@@ -227,7 +241,7 @@ func (s *Store) CompareAndSwap(ctx context.Context, key string, token contract.T
 func (s *Store) DeleteIfToken(ctx context.Context, key string, token contract.Token) (result contract.WriteResult) {
 	ctx, call := startTelemetryDetails(ctx, telemetry.OpCleanup, storeDetails(s, key))
 	defer func() { finishWriteTelemetry(call, result) }()
-	if s == nil || s.keyLimit(key) == 0 || key == s.descriptor.HeadKey || token.Family != contract.GCP || !token.Valid() {
+	if s == nil || s.keyLimit(key) == 0 || key == s.descriptor.HeadKey || token.Family != contract.GCP || !validStoreToken(token.Value) {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonConstruction}
 	}
 	generation, err := strconv.ParseInt(token.Value, 10, 64)
@@ -238,6 +252,7 @@ func (s *Store) DeleteIfToken(ctx context.Context, key string, token contract.To
 	if !ok {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonAccess, NotSent: true}
 	}
+	s.mutation(ctx.Value(operationKey{}).(*operation), http.MethodDelete, key, generation, nil)
 	if err := s.apiService.Objects.Delete(s.config.Bucket, key).IfGenerationMatch(generation).Context(ctx).Do(); err != nil {
 		return writeFailure(ctx, err)
 	}
@@ -267,6 +282,7 @@ func (s *Store) write(ctx context.Context, key string, generation int64, body []
 	if !ok {
 		return contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonAccess, NotSent: true}
 	}
+	s.mutation(ctx.Value(operationKey{}).(*operation), http.MethodPost, key, generation, frozen)
 	metadata := &storage.Object{Name: key, ContentType: "application/octet-stream", CacheControl: "private, no-store, no-transform", Crc32c: checksum}
 	object, err := s.service.Objects.Insert(s.config.Bucket, metadata).Media(bytes.NewReader(frozen), googleapi.ChunkSize(0), googleapi.ContentType("application/octet-stream")).IfGenerationMatch(generation).Context(ctx).Do()
 	if err != nil {
@@ -278,7 +294,7 @@ func (s *Store) write(ctx context.Context, key string, generation int64, body []
 	}
 	rawGeneration, present := responseString(ctx, "generation")
 	returnedToken := contract.Token{Family: contract.GCP, Value: rawGeneration}
-	if !present || !returnedToken.Valid() || rawGeneration != strconv.FormatInt(object.Generation, 10) || object.Name != key || object.Bucket != s.config.Bucket || object.Size != uint64(len(frozen)) || object.Crc32c != checksum {
+	if !present || !validStoreToken(returnedToken.Value) || rawGeneration != strconv.FormatInt(object.Generation, 10) || object.Name != key || object.Bucket != s.config.Bucket || object.Size != uint64(len(frozen)) || object.Crc32c != checksum {
 		return contract.WriteResult{Status: contract.WriteUnknown, Reason: contract.ReasonMalformed}
 	}
 	return contract.WriteResult{Status: contract.WriteAcknowledged}
@@ -317,4 +333,29 @@ func writeFailure(ctx context.Context, err error) contract.WriteResult {
 		}
 	}
 	return contract.WriteResult{Status: contract.WriteUnknown, Reason: contract.ReasonTransport, NotSent: complete && op.sent.Load() == 0}
+}
+
+// NewStoreFromConfiguration retains one exact validated source helper while
+// keeping credentials and transport outside its durable identity.
+func NewStoreFromConfiguration(ctx context.Context, c StoreConfig, selected contract.StoreConfiguration) (*Store, error) {
+	c.SourceConfiguration = nil
+	location, _ := storeconfig.Location(c.Region, c.Bucket, c.Prefix, "")
+	if !storeconfig.MatchConfiguration(location, selected) || selected.DomainID != c.Domain {
+		return nil, ErrConstruction
+	}
+	source, err := NewStore(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	identity, err := contract.StoreConfigurationID(selected)
+	if err != nil {
+		return nil, ErrConstruction
+	}
+	projected, ok := storeconfig.DecodeConfiguration(selected)
+	if !ok {
+		return nil, ErrConstruction
+	}
+	selected.Region, selected.Bucket, selected.PrefixBeforeHEAD, selected.ExpectedOwner = projected.Region, projected.Bucket, projected.PrefixBeforeHEAD, projected.ExpectedOwner
+	source.selected, source.descriptor.Identity = selected, identity
+	return source, nil
 }

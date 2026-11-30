@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	stdcontext "context"
+	"enkv.sh/core/testsupport/providercell"
 	"testing"
 
 	"enkv.sh/core/contract"
@@ -185,7 +186,7 @@ func generatedLifecycleCanonicalRetirement(t testing.TB, s *StateSession, attemp
 	if !ok || len(a.result) == 0 {
 		t.Fatal("retirement fixture has no recorded result")
 	}
-	a.material.Core.CryptoSupportID = contract.CryptoSupportID()
+	a.material.Core.CryptoSupportID = providercell.Contracts(contract.AWS).CryptoSupportID()
 	materialBody, err := contract.EncodeOperationMaterialRecord(a.material)
 	if err != nil {
 		t.Fatal(err)

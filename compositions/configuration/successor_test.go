@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
 	"errors"
 	"io"
 	"os"
@@ -58,14 +59,18 @@ func successorFileFixture(t *testing.T, selected Format) (*Pair, *Model, Replace
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := contract.StoreConfigurationID(contract.StoreConfiguration{Provider: m.Provider, ConstructionProfile: contract.StoreConstructionProfile, DomainID: m.DomainID, Region: m.Store.Region, Bucket: m.Store.Bucket, PrefixBeforeHEAD: m.Store.PrefixBeforeHEAD, ExpectedOwner: m.Store.ExpectedOwner})
+	selectedStore, err := CanonicalStoreConfiguration(m.Provider, m.DomainID, m.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := contract.StoreConfigurationID(selectedStore)
 	if err != nil {
 		t.Fatal(err)
 	}
 	binding := contract.BindingSubject{Domain: m.DomainID, Coordinate: successorID(9), Store: store, Trust: successorID(8), PublicKey: contract.Hash(public), Interpretation: successorID(11), ControlIncarnationID: successorID(12), Epoch: 1}
 	signing := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: contract.NormalSigningRole, Provider: contract.AWS, SigningProfile: contract.P256SigningProfile, BindingID: successorID(13), KeySelector: sourceSigningSelector, SPKI: public, Fingerprint: contract.Hash(public), Binding: binding}
 	kek := contract.KMSBinding{BindingID: successorID(4), BindingIncarnationID: successorID(5), BindingSerial: 1, Provider: contract.AWS, WrapProfile: contract.RSAOAEPWrapProfile, ProtectionClass: contract.SoftwareProtection, KeySelector: sourceEncryptionSelector, SPKI: encryption, Fingerprint: contract.Hash(encryption)}
-	control := contract.ControlCore{CurrentControl: contract.CurrentControl{CurrentControlFields: contract.CurrentControlFields{Schema: contract.CanonicalSchema, Profile: contract.MaterialCryptoProfile, DomainID: m.DomainID, Provider: contract.AWS, StoreID: store, CoordinateID: binding.Coordinate, NonBodyID: successorID(10), TrustInterpretationID: contract.TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: m.Authority.ID, AccessIncarnationID: successorID(14), AccessGeneration: 1}, NormalSigning: signing}, AuthorityKMSBinding: kek}
+	control := contract.ControlCore{CurrentControl: contract.CurrentControl{CurrentControlFields: contract.CurrentControlFields{Schema: contract.CanonicalSchema, Profile: contract.MaterialCryptoProfile, DomainID: m.DomainID, Provider: contract.AWS, StoreID: store, CoordinateID: binding.Coordinate, NonBodyID: successorID(10), TrustInterpretationID: providercell.Contracts(contract.AWS).TrustInterpretationID(), CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.AWS).CryptoSupportID(), AuthorityRecipientID: m.Authority.ID, AccessIncarnationID: successorID(14), AccessGeneration: 1}, NormalSigning: signing}, AuthorityKMSBinding: kek}
 	token := contract.Token{Family: contract.AWS, Value: `"etag"`}
 	core := format.HeadCore{Form: format.SuccessorHead, Domain: m.DomainID, Revision: successorID(20), PreviousRevision: successorID(21), PreviousDigest: successorID(22), PreviousToken: token, Root: format.Ref{Kind: format.RootKind, Format: format.Version, Domain: m.DomainID, Object: successorID(23), Digest: successorID(24), Length: 123}, Store: store, Trust: binding.Trust, Coordinate: binding.Coordinate, NonBody: control.NonBodyID, Interpretation: binding.Interpretation, Epoch: 1}
 	body, err := format.EncodeHeadCore(core)
@@ -258,7 +263,7 @@ func TestSuccessorPairFailureRetainsInstalledNamesAndBlocksReuse(t *testing.T) {
 	for _, damage := range []string{"write", "file-sync", "conflict", "directory-sync", "readback", "source-change"} {
 		t.Run(damage, func(t *testing.T) {
 			pair, _, request, material := successorFileFixture(t, JSON)
-			path := filepath.Join(t.TempDir(), "successor")
+			path := canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "successor"))
 			output, err := PrepareSuccessorOutput(t.Context(), pair, path, request)
 			if err != nil {
 				t.Fatal(err)

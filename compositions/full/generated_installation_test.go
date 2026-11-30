@@ -267,7 +267,7 @@ func TestGeneratedRequestDigestUsesCanonicalIntentAndExactRetirementTarget(t *te
 
 // full_only: false
 func TestGeneratedProducerCloseEndsOnlyItsOwnedFork(t *testing.T) {
-	parent, err := enkvcrypto.New(contract.GCP, nil)
+	parent, err := enkvcrypto.New(stateProviderContracts(contract.GCP), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestGeneratedArtifactRequiresCapturedInstallation(t *testing.T) {
 // full_only: false
 func TestGeneratedInstallationConstructionDoesNotCaptureCredential(t *testing.T) {
 	t.Setenv("PRIVATE_GENERATOR_TOKEN", "invalid-input-must-not-be-read-here")
-	runtime, err := enkvcrypto.New(contract.GCP, nil)
+	runtime, err := enkvcrypto.New(stateProviderContracts(contract.GCP), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

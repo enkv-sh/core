@@ -52,12 +52,12 @@ func TestInspectionAdministrativeRelationsPreserveCompactIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := projectInspectionWork(state.root, state.adminIndex, facts.coordinates)
+	view, err := projectInspectionWork(state.root, state.adminIndex, facts.coordinates, facts.continuity)
 	if err != nil || len(view.Groups) != len(state.adminIndex.Groups) || !reflect.DeepEqual(view.Pages, state.adminIndex.Pages) || !reflect.DeepEqual(view.PublicationOrder, state.adminIndex.PublicationOrder) {
 		t.Fatal("work relation changed", err)
 	}
 	for i, row := range view.Groups {
-		if !reflect.DeepEqual(row, state.adminIndex.Groups[i]) || view.GroupSelections[i].Selectable != administrativeTargetSelectable(state.root, state.adminIndex, row, facts.coordinates) {
+		if !reflect.DeepEqual(row, state.adminIndex.Groups[i]) || view.GroupSelections[i].Selectable != administrativeTargetSelectable(state.root, state.adminIndex, row, facts.coordinates, facts.continuity) {
 			t.Fatal("work group lost owner fields")
 		}
 	}

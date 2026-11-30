@@ -49,7 +49,7 @@ func newPublicationFacadeKeys(t *testing.T, secret bool) *publicationFacadeKeys 
 		f.binding.SubjectID = publicationFixtureID("actor")
 		routes = append(routes, route)
 	}
-	runtime, err := New(contract.GCP, routes)
+	runtime, err := New(testProviderContracts(contract.GCP), routes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestPublicationCustodyRefusesMissingInstallation(t *testing.T) {
 	}
 }
 
-func publicationFacadeFixture(t *testing.T, kind string, encodings ...string) (*publicationFacadeOwner, *contract.ConsumerSelection, contract.PublicationDispatch, []byte, *publicationFacadeKeys) {
+func publicationFacadeFixture(t *testing.T, kind string, valueType uint8, encodings ...string) (*publicationFacadeOwner, *contract.ConsumerSelection, contract.PublicationDispatch, []byte, *publicationFacadeKeys) {
 	t.Helper()
 	id := publicationFixtureID
 	f := newPublicationFacadeKeys(t, kind == "secret")
@@ -109,7 +109,7 @@ func publicationFacadeFixture(t *testing.T, kind string, encodings ...string) (*
 		selected = &contract.ConsumerSelection{DomainID: id("domain"), Slot: 3, Entry: entry}
 		if kind == "secret" {
 			selected.Entry.ConfidentialityClass = contract.Secret
-			core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: id("domain"), Name: entry.Name, EntryIncarnationID: entry.Incarnation, ValueStateID: entry.ValueState, OriginSnapshotID: entry.OriginSnapshot, OriginTransitionID: entry.OriginTransition, DataKeyID: id("data"), DataKeyEpoch: 1, CommitmentKeyID: id("commitment"), CommitmentKeyEpoch: 1, ContentLength: uint32(len(expected)), InputEncoding: contract.InputEncodingRaw, RetainedLength: uint32(len(expected))}
+			core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DomainID: id("domain"), Name: entry.Name, EntryIncarnationID: entry.Incarnation, ValueStateID: entry.ValueState, OriginSnapshotID: entry.OriginSnapshot, OriginTransitionID: entry.OriginTransition, DataKeyID: id("data"), DataKeyEpoch: 1, CommitmentKeyID: id("commitment"), CommitmentKeyEpoch: 1, ContentLength: uint32(len(expected)), InputEncoding: contract.InputEncodingRaw, RetainedLength: uint32(len(expected))}
 			payload, keys, err := primitive.SealValue(core, expected)
 			if err != nil {
 				t.Fatal(err)
@@ -143,6 +143,9 @@ func publicationFacadeFixture(t *testing.T, kind string, encodings ...string) (*
 	target := contract.OutputTarget{EntryIncarnationID: id("entry"), ServiceContractID: "test-output", CanonicalTarget: "planned", ConsumerLocator: "consumer", TargetContractID: "test-output/target/v1", TargetData: []byte("single"), PayloadEncoding: contract.OutputEncodingRaw, Capabilities: (contract.OutputCapabilityCreateEmpty | contract.OutputCapabilityCreateWithValue | contract.OutputCapabilityWriteValue | contract.OutputCapabilityUpdatePolicy | contract.OutputCapabilityDeleteOwned | contract.OutputCapabilityDeleteReservedSlot), CreateValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, WriteValueBounds: contract.OutputPayloadBounds{Maximum: 65536}, Policy: contract.OutputPolicy{ContractID: "test-policy", Data: []byte("1,9")}}
 	if len(encodings) != 0 {
 		target.PayloadEncoding = publicationTestEncoding(encodings[0])
+	}
+	if valueType != 0 {
+		target.WriteSettings = []byte(`{"value_type":"string"}`)
 	}
 	if selected != nil {
 		selected.Entry.OutputEncoding = target.PayloadEncoding
@@ -223,7 +226,7 @@ func TestPublicationFacadeSelectedValueLifetimes(t *testing.T) {
 		t.Run(encoding, func(t *testing.T) {
 			for _, kind := range []string{"plain", "empty", "secret", "metadata"} {
 				t.Run(kind, func(t *testing.T) {
-					o, selected, dispatch, expected, f := publicationFacadeFixture(t, kind, encoding)
+					o, selected, dispatch, expected, f := publicationFacadeFixture(t, kind, 0, encoding)
 					original := slices.Clone(expected)
 					var stored []byte
 					if selected != nil {
@@ -232,8 +235,8 @@ func TestPublicationFacadeSelectedValueLifetimes(t *testing.T) {
 					if encoding == "base64" && kind != "empty" && kind != "metadata" {
 						expected = []byte("Zml4ZWQtdmFsdWU=")
 					}
-					q, _, err := publicationActionCheckRequest(o.projection.DomainID, o.projection.Action, o.target,
-						o.sink.coordinate, nil, nil, contract.ID{}, uint32(len(expected)), o.deadline, o.sink.artifact)
+					q, _, err := publicationActionCheckRequest(o.projection.DomainID, o.destination, o.projection.Action, o.target,
+						o.sink.coordinate, nil, nil, nil, contract.ID{}, uint32(len(expected)), o.deadline, o.sink.artifact)
 					if err != nil || q.PayloadLength != uint32(len(expected)) || (kind == "metadata") != (q.PayloadLengthMode == protocol.LengthAbsent) {
 						t.Fatal("passive request did not carry the exact encoded count", err)
 					}
@@ -296,7 +299,7 @@ func TestPublicationFacadeSelectedValueLifetimes(t *testing.T) {
 	}
 	for _, kind := range []string{"plain", "secret"} {
 		t.Run("encoded-capacity/"+kind, func(t *testing.T) {
-			o, selected, _, _, f := publicationFacadeFixture(t, kind, "base64")
+			o, selected, _, _, f := publicationFacadeFixture(t, kind, 0, "base64")
 			raw := make([]byte, 49153)
 			var value publicationSelectedValue
 			if kind == "secret" {
@@ -323,7 +326,7 @@ func TestPublicationFacadeSelectedValueLifetimes(t *testing.T) {
 		})
 	}
 	t.Run("invalid-payload-encoding", func(t *testing.T) {
-		o, selected, _, _, f := publicationFacadeFixture(t, "secret")
+		o, selected, _, _, f := publicationFacadeFixture(t, "secret", 0)
 		o.target.PayloadEncoding = 0
 		publicBefore, privateBefore := f.Calls()
 		uses, code := o.Prepare(context.Background(), publicationFixtureID("admission"), selected)
@@ -340,7 +343,7 @@ func TestPublicationFacadeRejectsCompleteResultDamage(t *testing.T) {
 		t.Run(encoding, func(t *testing.T) {
 			for _, field := range []string{"schema", "domain", "operation", "attempt", "coordinate", "projection", "dispatch", "response", "class"} {
 				t.Run(field, func(t *testing.T) {
-					o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", encoding)
+					o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", 0, encoding)
 					o.sink.dispatchCall = func(_ context.Context, q protocol.Command, _ protocol.Policy, _ []byte) (protocol.Result, error) {
 						result := publicationWireAck(q)
 						switch field {
@@ -392,9 +395,9 @@ func TestPublicationFacadeRejectsCompleteResultDamage(t *testing.T) {
 func TestPublicationFacadeDispatchPinsCannotChange(t *testing.T) {
 	for _, encoding := range []string{"raw", "base64"} {
 		t.Run(encoding, func(t *testing.T) {
-			for _, field := range []string{"executor", "route", "response", "projection", "encoding"} {
+			for _, field := range []string{"executor", "route", "response", "projection", "encoding", "value type"} {
 				t.Run(field, func(t *testing.T) {
-					o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", encoding)
+					o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", 0, encoding)
 					calls := 0
 					o.sink.dispatchCall = func(_ context.Context, q protocol.Command, _ protocol.Policy, _ []byte) (protocol.Result, error) {
 						calls++
@@ -411,9 +414,11 @@ func TestPublicationFacadeDispatchPinsCannotChange(t *testing.T) {
 						dispatch.CredentialRouteID = "changed"
 					case "response":
 						dispatch.ResponseContractDigest[0] ^= 1
-					case "encoding":
+					case "encoding", "value type":
 						target := o.target
-						if target.PayloadEncoding == contract.OutputEncodingRaw {
+						if field == "value type" {
+							target.WriteSettings = []byte(`{"value_type":"string"}`)
+						} else if target.PayloadEncoding == contract.OutputEncodingRaw {
 							target.PayloadEncoding = contract.OutputEncodingBase64
 						} else {
 							target.PayloadEncoding = contract.OutputEncodingRaw
@@ -444,7 +449,7 @@ func TestPublicationFacadeDispatchPinsCannotChange(t *testing.T) {
 
 // full_only: false
 func TestPublicationNativeSinkCloseBeforeSendBarsEntry(t *testing.T) {
-	o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain")
+	o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", 0)
 	var calls atomic.Int32
 	o.sink.dispatchCall = func(_ context.Context, q protocol.Command, _ protocol.Policy, _ []byte) (protocol.Result, error) {
 		calls.Add(1)
@@ -471,7 +476,7 @@ func TestPublicationNativeSinkRejectsPayloadLengthAndPresenceBeforeEntry(t *test
 		t.Run(encoding, func(t *testing.T) {
 			for _, kind := range []string{"plain", "empty", "metadata"} {
 				t.Run(kind, func(t *testing.T) {
-					o, selected, dispatch, expected, _ := publicationFacadeFixture(t, kind, encoding)
+					o, selected, dispatch, expected, _ := publicationFacadeFixture(t, kind, 0, encoding)
 					if encoding == "base64" && kind == "plain" {
 						expected = []byte("Zml4ZWQtdmFsdWU=")
 					}
@@ -513,7 +518,7 @@ func TestPublicationFacadeRetireCancelsAndJoinsSend(t *testing.T) {
 	for _, encoding := range []string{"raw", "base64"} {
 		t.Run(encoding, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", encoding)
+				o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", 0, encoding)
 				entered, joined := make(chan struct{}), make(chan struct{})
 				o.sink.dispatchCall = func(ctx context.Context, _ protocol.Command, _ protocol.Policy, _ []byte) (protocol.Result, error) {
 					close(entered)
@@ -552,7 +557,7 @@ func TestPublicationFacadeRetireCancelsAndJoinsSend(t *testing.T) {
 // full_only: false
 func TestPublicationNativeSinkConcurrentCloseJoins(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		o, selected, dispatch, expected, _ := publicationFacadeFixture(t, "plain")
+		o, selected, dispatch, expected, _ := publicationFacadeFixture(t, "plain", 0)
 		entered, release, joined := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		o.sink.dispatchCall = func(ctx context.Context, q protocol.Command, _ protocol.Policy, _ []byte) (protocol.Result, error) {
 			close(entered)
@@ -593,7 +598,7 @@ func TestPublicationNativeSinkConcurrentCloseJoins(t *testing.T) {
 // full_only: false
 func TestPublicationNativeSinkCancellationCallbackCloseJoins(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		o, _, dispatch, expected, _ := publicationFacadeFixture(t, "plain")
+		o, _, dispatch, expected, _ := publicationFacadeFixture(t, "plain", 0)
 		entered, joined := make(chan struct{}), make(chan struct{})
 		o.sink.dispatchCall = func(ctx context.Context, _ protocol.Command, _ protocol.Policy, _ []byte) (protocol.Result, error) {
 			close(entered)
@@ -623,7 +628,7 @@ func TestPublicationNativeSinkCancellationCallbackCloseJoins(t *testing.T) {
 
 // full_only: false
 func TestPublicationProfileRequestsUseQualifiedBirth(t *testing.T) {
-	o, _, dispatch, _, _ := publicationFacadeFixture(t, "plain")
+	o, _, dispatch, _, _ := publicationFacadeFixture(t, "plain", 0)
 	birth := contract.PublicationMarker{Schema: 5, DomainID: dispatch.DomainID, CoordinateID: dispatch.CoordinateID, AttemptID: dispatch.AttemptID, Projection: dispatch.Projection, State: contract.PublicationAcknowledged, Evidence: contract.PublicationEvidence{Schema: 3, Entry: 2, Class: 1, ResponseContractDigest: dispatch.ResponseContractDigest, NormalizedStatus: 200, SafeResourceID: "resource", ConsumerLocator: o.target.ConsumerLocator}}
 	coordinate := contract.PublicationCoordinate{DomainID: dispatch.DomainID, CoordinateID: dispatch.CoordinateID, ServiceContractID: o.target.ServiceContractID, CanonicalTarget: o.target.CanonicalTarget, OwnerState: contract.PublicationOwnerQualified, OwnedBirthAttemptID: birth.AttemptID}
 	birth.BirthServiceContractID, birth.BirthTargetContractID = o.target.ServiceContractID, o.target.TargetContractID
@@ -655,24 +660,24 @@ func TestPublicationProfileRequestsUseQualifiedBirth(t *testing.T) {
 			if action == contract.PublicationDeleteOwned {
 				target.Policy = contract.OutputPolicy{}
 			}
-			request, policy, err := publicationActionCheckRequest(dispatch.DomainID, action, target, coordinate, &birth, nil, contract.ID{}, raw, o.deadline, o.sink.artifact)
+			request, policy, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, target, coordinate, &birth, nil, nil, contract.ID{}, raw, o.deadline, o.sink.artifact)
 			if err != nil || request.OwnedInstance != "resource" || request.OwnedInstanceDigest != protocol.ID(coordinate.OwnedInstanceDigest) || request.OwnershipMode != protocol.OwnershipQualified || request.UncertainCreateAttemptID != (protocol.ID{}) {
 				t.Fatalf("qualified request=%+v err=%v", request, err)
 			}
 			if action == contract.PublicationDeleteOwned && (policy.ContractID != "" || len(policy.Data) != 0 || !request.PolicyDigest.IsZero()) {
 				t.Fatal("delete policy was not the explicit zero body")
 			}
-			if _, _, err := publicationActionCheckRequest(dispatch.DomainID, action, target, coordinate, nil, nil, contract.ID{}, raw, o.deadline, o.sink.artifact); err == nil {
+			if _, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, target, coordinate, nil, nil, nil, contract.ID{}, raw, o.deadline, o.sink.artifact); err == nil {
 				t.Fatal("owned action admitted without actual birth")
 			}
 			changed := birth
 			changed.Evidence.SafeResourceID = "other"
-			if _, _, err := publicationActionCheckRequest(dispatch.DomainID, action, target, coordinate, &changed, nil, contract.ID{}, raw, o.deadline, o.sink.artifact); err == nil {
+			if _, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, target, coordinate, &changed, nil, nil, contract.ID{}, raw, o.deadline, o.sink.artifact); err == nil {
 				t.Fatal("changed birth admitted")
 			}
 			changed = birth
 			changed.Evidence.ConsumerLocator = "other-consumer"
-			if _, _, err := publicationActionCheckRequest(dispatch.DomainID, action, target, coordinate, &changed, nil, contract.ID{}, raw, o.deadline, o.sink.artifact); err == nil {
+			if _, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, target, coordinate, &changed, nil, nil, contract.ID{}, raw, o.deadline, o.sink.artifact); err == nil {
 				t.Fatal("changed exact birth consumer locator admitted")
 			}
 		})
@@ -697,19 +702,20 @@ func TestPublicationProfileRequestsUseQualifiedBirth(t *testing.T) {
 		}
 		retained.DeletionTargetRowDigest = older.Projection.TargetRowDigest
 		target.Policy = contract.OutputPolicy{}
-		if _, _, err := publicationActionCheckRequest(dispatch.DomainID, contract.PublicationDeleteOwned, target, retained, &older, nil, contract.ID{}, 0, o.deadline, o.sink.artifact); err != nil {
+		if _, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, contract.PublicationDeleteOwned, target, retained, &older, nil, nil, contract.ID{}, 0, o.deadline, o.sink.artifact); err != nil {
 			t.Fatal("older assigned birth was forced to use the later consumer locator", err)
 		}
 	})
 }
 
-func publicationFacadeDeletionFixture(t *testing.T, action uint8, encodings ...string) (*publicationFacadeOwner, contract.PublicationDispatch) {
+func publicationFacadeDeletionFixture(t *testing.T, action uint8, valueType uint8, encodings ...string) (*publicationFacadeOwner, contract.PublicationDispatch) {
 	t.Helper()
-	o, _, dispatch, _, _ := publicationFacadeFixture(t, "plain", encodings...)
+	o, _, dispatch, _, _ := publicationFacadeFixture(t, "plain", valueType, encodings...)
 	id := publicationFixtureID
 	birth := contract.PublicationMarker{Schema: 5, DomainID: dispatch.DomainID, OperationID: dispatch.OperationID, AttemptID: dispatch.AttemptID, CoordinateID: dispatch.CoordinateID, PublicationIncarnationID: id("publication incarnation"), AdmissionOrdinal: 1, Projection: dispatch.Projection, ProjectionCommitment: dispatch.ProjectionCommitment, AuthoritySubjectDigest: dispatch.AuthoritySubjectDigest, ExecutorID: dispatch.ExecutorID, CredentialRouteID: dispatch.CredentialRouteID, State: contract.PublicationAcknowledged, Evidence: contract.PublicationEvidence{Schema: 3, Entry: 2, Class: 1, ResponseContractDigest: dispatch.ResponseContractDigest, NormalizedStatus: 201, SafeResourceID: "created resource", ConsumerLocator: o.target.ConsumerLocator}, BirthServiceContractID: o.target.ServiceContractID, BirthTargetContractID: o.target.TargetContractID}
 	c := contract.PublicationCoordinate{Schema: 5, DomainID: dispatch.DomainID, CoordinateID: dispatch.CoordinateID, ServiceContractID: o.target.ServiceContractID, CanonicalTarget: o.target.CanonicalTarget, BindingState: contract.PublicationBindingRetired, OwnerState: contract.PublicationOwnerQualified, LastBindingIncarnationID: dispatch.Projection.BindingIncarnationID, LastEntryIncarnationID: dispatch.Projection.EntryIncarnationID, OwnedBirthAttemptID: birth.AttemptID, CurrentPublicationIncarnationID: birth.PublicationIncarnationID, LastAdmissionOrdinal: 1, PossibleRemoteObject: 1, DeletionDestinationID: o.destination, DeletionConsumerLocator: o.target.ConsumerLocator, DeletionTargetContractID: o.target.TargetContractID, DeletionConfigContractID: o.sink.configContractID, DeletionCredentialRouteContractID: "route/v1", DeletionTargetData: o.target.TargetData, DeletionPayloadEncoding: o.target.PayloadEncoding, DeletionTargetRowDigest: dispatch.Projection.TargetRowDigest}
 	var err error
+
 	c.OwnedInstanceDigest, err = contract.PublicationOwnedInstanceDigest(birth.DomainID, birth.CoordinateID, birth.Projection.BindingIncarnationID, birth.Projection.EntryIncarnationID, birth.Projection.TargetRowDigest, birth.AttemptID, birth.Evidence.SafeResourceID)
 	if err != nil {
 		t.Fatal(err)
@@ -717,6 +723,7 @@ func publicationFacadeDeletionFixture(t *testing.T, action uint8, encodings ...s
 	p := dispatch.Projection
 	p.Action = action
 	p.ValueBasisDigest, p.PolicyDigest = contract.ID{}, contract.ID{}
+	o.target.WriteSettings, o.target.ConsumerParameters, o.target.WriteSemanticsID = nil, nil, ""
 	deletion := &publicationDeletionSelection{Coordinate: c, Birth: &birth}
 	if action == contract.PublicationDeleteReservedSlot {
 		birth.State = contract.PublicationUnknown
@@ -768,9 +775,9 @@ func TestPublicationFacadeRetiredDeletionUsesDistinctProofs(t *testing.T) {
 		t.Run(encoding, func(t *testing.T) {
 			for _, action := range []uint8{contract.PublicationDeleteOwned, contract.PublicationDeleteReservedSlot} {
 				t.Run(string(rune('0'+action)), func(t *testing.T) {
-					o, dispatch := publicationFacadeDeletionFixture(t, action, encoding)
+					o, dispatch := publicationFacadeDeletionFixture(t, action, 0, encoding)
 					birth, uncertain := o.deletion.Birth, o.deletion.UncertainCreate
-					request, policy, err := publicationActionCheckRequest(dispatch.DomainID, action, o.target, o.sink.coordinate, birth, uncertain, dispatch.Projection.ExclusiveNamespaceDigest, 0, o.deadline, o.sink.artifact)
+					request, policy, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, o.target, o.sink.coordinate, birth, uncertain, nil, dispatch.Projection.ExclusiveNamespaceDigest, 0, o.deadline, o.sink.artifact)
 					if err != nil || policy.ContractID != "" || len(policy.Data) != 0 {
 						t.Fatalf("retained deletion profile failed: %v", err)
 					}
@@ -805,10 +812,10 @@ func TestPublicationFacadeRetiredDeletionUsesDistinctProofs(t *testing.T) {
 						t.Fatal(err)
 					}
 					if action == contract.PublicationDeleteReservedSlot {
-						if _, _, err := publicationActionCheckRequest(dispatch.DomainID, action, o.target, o.sink.coordinate, nil, nil, dispatch.Projection.ExclusiveNamespaceDigest, 0, o.deadline, o.sink.artifact); err == nil {
+						if _, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, o.target, o.sink.coordinate, nil, nil, nil, dispatch.Projection.ExclusiveNamespaceDigest, 0, o.deadline, o.sink.artifact); err == nil {
 							t.Fatal("absent create proof admitted")
 						}
-						if _, _, err := publicationActionCheckRequest(dispatch.DomainID, action, o.target, o.sink.coordinate, nil, uncertain, contract.ID{}, 0, o.deadline, o.sink.artifact); err == nil {
+						if _, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, o.target, o.sink.coordinate, nil, uncertain, nil, contract.ID{}, 0, o.deadline, o.sink.artifact); err == nil {
 							t.Fatal("absent namespace premise admitted")
 						}
 					}
@@ -820,7 +827,7 @@ func TestPublicationFacadeRetiredDeletionUsesDistinctProofs(t *testing.T) {
 
 // full_only: false
 func TestPublicationFacadeReturnsDispatchCleanupFailure(t *testing.T) {
-	o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain")
+	o, selected, dispatch, _, _ := publicationFacadeFixture(t, "plain", 0)
 	cleanup := errors.New("controlled output cleanup failed")
 	o.sink.dispatchCall = func(_ context.Context, q protocol.Command, _ protocol.Policy, _ []byte) (protocol.Result, error) {
 		return publicationWireAck(q), cleanup
@@ -837,5 +844,199 @@ func TestPublicationFacadeReturnsDispatchCleanupFailure(t *testing.T) {
 	}
 	if err := o.Retire(context.Background()); !errors.Is(err, cleanup) {
 		t.Fatal("cleanup failure not returned", err)
+	}
+}
+
+// full_only: false
+func TestPublicationValueTypeCustody(t *testing.T) {
+	for _, kind := range []string{"plain", "secret"} {
+		t.Run(kind, func(t *testing.T) {
+			for _, encoding := range []string{"raw", "base64"} {
+				t.Run(encoding, func(t *testing.T) {
+					o, selected, dispatch, expected, _ := publicationFacadeFixture(t, kind, 1, encoding)
+					if encoding == "base64" {
+						expected = []byte("Zml4ZWQtdmFsdWU=")
+					}
+					request, _, err := publicationActionCheckRequest(o.projection.DomainID, o.destination, o.projection.Action, o.target,
+						o.sink.coordinate, nil, nil, nil, contract.ID{}, uint32(len(expected)), o.deadline, o.sink.artifact)
+					if err != nil || !bytes.Equal(request.Target.WriteSettings, []byte(`{"value_type":"string"}`)) {
+						t.Fatal("passive request lost selected value type", request.Target.WriteSettings, err)
+					}
+					calls := 0
+					o.sink.dispatchCall = func(_ context.Context, command protocol.Command, _ protocol.Policy, payload []byte) (protocol.Result, error) {
+						calls++
+						if !bytes.Equal(command.Target.WriteSettings, []byte(`{"value_type":"string"}`)) || !bytes.Equal(payload, expected) {
+							t.Fatal("dispatch changed selected type or bytes")
+						}
+						return publicationWireAck(command), nil
+					}
+					admission := publicationFixtureID("value type admission")
+					if _, code := o.Prepare(t.Context(), admission, selected); code != contract.CryptoSuccess {
+						t.Fatal("prepare", code)
+					}
+					if err := o.Arm(t.Context(), admission, dispatch); err != nil {
+						t.Fatal(err)
+					}
+					if _, code := o.Send(t.Context(), admission); code != contract.CryptoSuccess || calls != 1 {
+						t.Fatal("send", code, calls)
+					}
+				})
+			}
+		})
+	}
+}
+
+// full_only: false
+func TestPublicationValueTypeRetainedDeletion(t *testing.T) {
+	for _, action := range []uint8{contract.PublicationDeleteOwned, contract.PublicationDeleteReservedSlot} {
+		t.Run(string(rune('0'+action)), func(t *testing.T) {
+			o, dispatch := publicationFacadeDeletionFixture(t, action, 1, "raw")
+			birth, uncertain := o.deletion.Birth, o.deletion.UncertainCreate
+			request, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, o.target, o.sink.coordinate, birth, uncertain, nil, dispatch.Projection.ExclusiveNamespaceDigest, 0, o.deadline, o.sink.artifact)
+			if err != nil || len(request.Target.WriteSettings) != 0 {
+				t.Fatal("retained deletion included write settings", request.Target.WriteSettings, err)
+			}
+			if payload, _, code := preparePublicationValue(t.Context(), o.projection, o.destination, o.target, o.deletion, nil, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID()); code != contract.CryptoSuccess || payload != nil {
+				t.Fatal("retained type refused", code)
+			}
+			changed := o.target
+			changed.WriteSettings = []byte(`{"unexpected":true}`)
+			if _, _, err := publicationActionCheckRequest(dispatch.DomainID, o.destination, action, changed, o.sink.coordinate, birth, uncertain, nil, dispatch.Projection.ExclusiveNamespaceDigest, 0, o.deadline, o.sink.artifact); err == nil {
+				t.Fatal("changed retained type admitted by passive check")
+			}
+			if _, _, code := preparePublicationValue(t.Context(), o.projection, o.destination, changed, o.deletion, nil, nil, 0, 0, testProviderContracts(contract.GCP).CryptoSupportID()); code != contract.CryptoInvalidAdmission {
+				t.Fatal("changed retained type admitted by custody", code)
+			}
+		})
+	}
+}
+
+// full_only: false
+func TestPublicationCaptureOwnsEveryPublicPurposeSection(t *testing.T) {
+	target := contract.OutputTarget{EntryIncarnationID: publicationFixtureID("entry"), ServiceContractID: "service", TargetContractID: "record/v2", CanonicalTarget: "physical", ConsumerLocator: "consumer", TargetData: []byte("resource"), PayloadEncoding: contract.OutputEncodingRaw, WriteSettings: []byte(`{"mode":"text"}`), ConsumerParameters: []byte(`{"read":"text"}`), WriteSemanticsID: "record/v1"}
+	owned, err := clonePublicationTarget(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target.TargetData[0] = 'X'
+	target.WriteSettings[0] = 'X'
+	target.ConsumerParameters[0] = 'X'
+	if string(owned.TargetData) != "resource" || string(owned.WriteSettings) != `{"mode":"text"}` || string(owned.ConsumerParameters) != `{"read":"text"}` || owned.WriteSemanticsID != "record/v1" {
+		t.Fatal("captured public purpose sections retained caller backing")
+	}
+}
+
+// full_only: false
+func TestPublicationRecordChangeRequiresSelectedResourceContinuity(t *testing.T) {
+	owner, dispatch := publicationFacadeDeletionFixture(t, contract.PublicationDeleteOwned, 0, "raw")
+	coordinate := owner.sink.coordinate
+	birth := owner.deletion.Birth
+	coordinate.BindingState = contract.PublicationBindingActive
+	coordinate.ActiveBindingIncarnationID = coordinate.LastBindingIncarnationID
+	current := owner.target
+	current.TargetContractID += "/next"
+	current.TargetData = []byte("current resource encoding")
+	current.Capabilities = contract.OutputCapabilityWriteValue | contract.OutputCapabilityDeleteOwned
+	current.CreateValueBounds = contract.OutputPayloadBounds{}
+	current.WriteValueBounds = contract.OutputPayloadBounds{Maximum: 65536}
+	check := func(target contract.OutputTarget, coordinate contract.PublicationCoordinate, action uint8) error {
+		length := uint32(0)
+		if action == contract.PublicationWriteValue {
+			length = 1
+		}
+		_, _, err := publicationActionCheckRequest(dispatch.DomainID, owner.destination, action, target, coordinate, birth, nil, birth, contract.ID{}, length, owner.deadline, owner.sink.artifact)
+		return err
+	}
+	if err := check(current, coordinate, contract.PublicationWriteValue); err == nil {
+		t.Fatal("unattested current resource record admitted")
+	}
+	coordinate.Schema = contract.PublicationCoordinateSchema
+	var err error
+	coordinate.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(coordinate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coordinate.ActiveContinuityDigest, err = contract.PublicationTargetContinuityDigest(coordinate, current, birth.AttemptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := check(current, coordinate, contract.PublicationWriteValue); err != nil {
+		t.Fatal("exact selected continuity refused", err)
+	}
+	changed := current
+	changed.TargetData = []byte("substituted resource")
+	if err := check(changed, coordinate, contract.PublicationWriteValue); err == nil {
+		t.Fatal("different current resource record admitted")
+	}
+	coordinate.BindingState = contract.PublicationBindingRetired
+	coordinate.ActiveBindingIncarnationID = contract.ID{}
+	if err := check(current, coordinate, contract.PublicationDeleteOwned); err == nil {
+		t.Fatal("current encoding replaced original retained deletion facts")
+	}
+	retained := owner.target
+	if err := check(retained, coordinate, contract.PublicationDeleteOwned); err != nil {
+		t.Fatal("original retained deletion facts refused", err)
+	}
+}
+
+// full_only: false
+func TestPublicationCompatibleRetryKeepsDistinctOriginalAttestation(t *testing.T) {
+	owner, dispatch := publicationFacadeDeletionFixture(t, contract.PublicationDeleteOwned, 0, "raw")
+	c := owner.sink.coordinate
+	original := *owner.deletion.Birth
+	c.Schema, c.BindingState, c.ActiveBindingIncarnationID = contract.PublicationCoordinateSchema, contract.PublicationBindingActive, c.LastBindingIncarnationID
+	current := owner.target
+	current.TargetContractID += "/next"
+	current.TargetData = []byte("compatible current resource")
+	var err error
+	c.DeletionTargetDigest, err = contract.PublicationDeletionTargetDigest(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.ActiveContinuityDigest, err = contract.PublicationTargetContinuityDigest(c, current, original.AttemptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	birth := original
+	birth.Schema, birth.AttemptID, birth.BirthTargetContractID, birth.DeletionTargetDigest = contract.PublicationMarkerSchema, publicationFixtureID("new acknowledged retry"), current.TargetContractID, c.DeletionTargetDigest
+	birth.Projection.TargetRowDigest, err = contract.PublicationTargetRowDigest(c.DomainID, owner.destination, c.LastBindingIncarnationID, current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	birth.ProjectionCommitment, err = contract.PublicationProjectionCommitment(birth.Projection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.OwnedBirthAttemptID = birth.AttemptID
+	c.OwnedInstanceDigest, err = contract.PublicationOwnedInstanceDigest(c.DomainID, c.CoordinateID, c.LastBindingIncarnationID, c.LastEntryIncarnationID, birth.Projection.TargetRowDigest, birth.AttemptID, birth.Evidence.SafeResourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(destination string, target contract.OutputTarget, coordinate contract.PublicationCoordinate, prior *contract.PublicationMarker, deletion bool) error {
+		return publicationBirthMatches(dispatch.DomainID, destination, target, coordinate, &birth, prior, deletion)
+	}
+	if err := check(owner.destination, current, c, &original, false); err != nil {
+		t.Fatal("selected original and new birth refused", err)
+	}
+	if err := check(owner.destination, current, c, &birth, false); err == nil {
+		t.Fatal("new birth substituted for original apply anchor")
+	}
+	if err := check("foreign", current, c, &original, false); err == nil {
+		t.Fatal("foreign destination reused attestation")
+	}
+	changed := original
+	changed.AttemptID = publicationFixtureID("substituted original")
+	if err := check(owner.destination, current, c, &changed, false); err == nil {
+		t.Fatal("substituted original accepted")
+	}
+	if err := check(owner.destination, current, c, nil, false); err == nil {
+		t.Fatal("missing original accepted")
+	}
+	c.BindingState, c.ActiveBindingIncarnationID = contract.PublicationBindingRetired, contract.ID{}
+	if err := check(owner.destination, current, c, &original, true); err == nil {
+		t.Fatal("current record replaced deletion")
+	}
+	if err := check(owner.destination, owner.target, c, nil, true); err != nil {
+		t.Fatal("original retained deletion refused", err)
 	}
 }

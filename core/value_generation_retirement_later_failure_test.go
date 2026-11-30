@@ -20,7 +20,7 @@ func generatedLiveEnteredRetirementForLaterFailure(t testing.TB) (*StateSession,
 	t.Helper()
 	s, original, duty, target := generatedEnteredRetirementState(t, true)
 	generatedLifecycleCanonicalRetirement(t, s, original.record.AttemptID, duty.DutyID)
-	generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+	generatedLifecycleFixture(t, s)
 	canonical, err := s.selectedGeneratedWork(t.Context())
 	if err != nil {
 		t.Fatal("canonical entered retirement", err)

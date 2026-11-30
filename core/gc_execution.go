@@ -46,7 +46,7 @@ func (g *InstalledGC) executeGC(ctx context.Context, out PublicGCResult, plan co
 		return out
 	}
 	read = ownCandidateRead(read, contract.MaxHeadLength, nil, 0)
-	if read.Status != contract.ReadOK || read.Token.Family != base.admission.store.Family {
+	if read.Status != contract.ReadOK || !base.admission.store.AcceptsToken(read.Token) {
 		out.Result = failure(IntegrityFailure, InvalidFormat)
 		out.StateResult = gcStateResult(out.Result)
 		return out

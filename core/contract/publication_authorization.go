@@ -116,7 +116,7 @@ func writeOutputReserveAdmission(w *cryptoWriter, s OutputReserveSubject) {
 // DispatchContextDigest and the final HEAD fields are deliberately excluded.
 func OutputReserveAdmissionDigest(s OutputReserveSubject, marker PublicationMarker) (ID, error) {
 	projection := marker.Projection
-	if !outputReserveAdmissionValid(s) || marker.Schema != 5 || marker.DomainID != s.DomainID || marker.OperationID != s.OperationID ||
+	if !outputReserveAdmissionValid(s) || (marker.Schema != 5 && marker.Schema != PublicationMarkerSchema) || marker.DomainID != s.DomainID || marker.OperationID != s.OperationID ||
 		marker.AttemptID != s.AttemptID || marker.CoordinateID != s.CoordinateID || marker.PublicationIncarnationID != s.PublicationIncarnationID || marker.AdmissionOrdinal != s.AdmissionOrdinal ||
 		marker.BlockerCount != s.BlockerCount || marker.BlockerDigest != s.BlockerDigest ||
 		projection.DomainID != s.DomainID || projection.ConfigurationDigest != s.ConfigurationDigest || projection.CoordinateID != s.CoordinateID ||
@@ -144,6 +144,12 @@ func OutputReserveAdmissionDigest(s OutputReserveSubject, marker PublicationMark
 	w.id(marker.Evidence.ResponseContractDigest)
 	w.blob([]byte(marker.BirthServiceContractID))
 	w.blob([]byte(marker.BirthTargetContractID))
+	if marker.Schema == PublicationMarkerSchema && create {
+		if marker.DeletionTargetDigest.IsZero() {
+			return ID{}, ErrSubject
+		}
+		w.id(marker.DeletionTargetDigest)
+	}
 	return w.result(0).Digest, nil
 }
 

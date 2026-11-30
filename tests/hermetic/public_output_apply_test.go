@@ -66,7 +66,7 @@ func hermeticPublicOutputTarget(name string, target contract.OutputTarget) contr
 	return contract.PublicOutputTarget{EntryName: name, ServiceContractID: publicPresent(target.ServiceContractID),
 		CanonicalTarget: publicPresent(target.CanonicalTarget), ConsumerLocator: publicPresent(target.ConsumerLocator),
 		TargetContractID: publicPresent(target.TargetContractID), TargetData: publicPresent(bytes.Clone(target.TargetData)),
-		PayloadEncoding: publicPresent(target.PayloadEncoding), LocatorRequiresCreation: publicPresent(target.LocatorRequiresCreation),
+		PayloadEncoding: publicPresent(target.PayloadEncoding), WriteSettings: publicPresent(bytes.Clone(target.WriteSettings)), ConsumerParameters: publicPresent(bytes.Clone(target.ConsumerParameters)), WriteSemanticsID: publicPresent(target.WriteSemanticsID), LocatorRequiresCreation: publicPresent(target.LocatorRequiresCreation),
 		Capabilities: publicPresent(target.Capabilities), CreateValueBounds: publicPresent(target.CreateValueBounds), WriteValueBounds: publicPresent(target.WriteValueBounds),
 		ConsumerPolicy: publicPresent(target.Policy)}
 }
@@ -540,7 +540,7 @@ func TestPublicGeneratedOutputApplySelectsCompleteDeclaration(t *testing.T) {
 func publicGeneratedOutputEngine(t testing.TB, ctx context.Context, f installedApplyTestFixture, input []ApplyEntryInput, output *outputApplyInput, callbacks *GeneratedApplyInstallation) *InstalledApply {
 	t.Helper()
 	engine := installedGeneratedTestEngine(t, ctx, f, f.selected, input, currentApplyRecipients(f.selected.registry()), callbacks)
-	engine.installation.ConfigurationValidator = NewPublicConfigurationValidator(f.selected.admission.outputInterpreter)
+	engine.installation.ConfigurationValidator = NewPublicConfigurationValidator(testPublicProviderSelection, f.selected.admission.outputInterpreter)
 	publicOutputApplyProposal(&engine.installation.PublicConfiguration, output)
 	return engine
 }

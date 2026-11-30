@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 	"net/url"
 	"strconv"
@@ -59,7 +60,7 @@ type PublicSigningAnchor struct {
 }
 
 func validSigningLocation(client *Client, region, keyVersion, route string) bool {
-	selector, ok := contract.ParseGCPKeySelector(keyVersion, true)
+	selector, ok := gcpkeyselector.Parse(keyVersion, true)
 	return sdkEnvironmentAdmitted() && client != nil && client.http != nil && client.credentials != nil &&
 		regionPattern.MatchString(region) && CredentialRouteValid(route) && ok && selector.Region == region
 }

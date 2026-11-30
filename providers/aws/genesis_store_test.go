@@ -99,7 +99,7 @@ func TestFirstFlowCurrentAccessKeys(t *testing.T) {
 // full_only: false
 func TestStoreConfigurationKeyIsLimitedToSelectedDomain(t *testing.T) {
 	c := testStoreConfig()
-	key, err := contract.StoreConfigurationKey(storeConfiguration(c))
+	key, err := Checks().StoreConfigurationKey(storeConfiguration(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestStoreConfigurationUsesBoundedImmutableIO(t *testing.T) {
 	for _, size := range []int{1, contract.MaxStoreConfigurationLength} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			c := testStoreConfig()
-			key, err := contract.StoreConfigurationKey(storeConfiguration(c))
+			key, err := Checks().StoreConfigurationKey(storeConfiguration(c))
 			if err != nil {
 				t.Fatal(err)
 			}

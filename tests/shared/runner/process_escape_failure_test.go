@@ -24,10 +24,10 @@ func TestProcessEscapedStopFailureKeepsPhysicalJoin(t *testing.T) {
 	source := filepath.Clean(filepath.Join(filepath.Dir(savedWorkflowPath(t, "dev")), "../.."))
 	for _, path := range supervisorFixturePaths {
 		name := filepath.Base(path)
-		if !strings.HasPrefix(path, "tests/shared/runner/") || !strings.HasSuffix(name, ".go") || name == "supervisor_driver.go" {
+		if !strings.HasPrefix(path, "tests/shared/runner/") && path != qualificationRunnerSource+"/module_sources_generated.go" || !strings.HasSuffix(name, ".go") || name == "supervisor_driver.go" {
 			continue
 		}
-		body, err := os.ReadFile(filepath.Join(source, path))
+		body, err := os.ReadFile(supervisorFixtureInputPath(t, source, path))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -410,17 +410,22 @@ func TestReaderManifestOpenTofuUsesCommonTransportAssurance(t *testing.T) {
 	}
 }
 
-// These vectors were derived by literal Python concatenation, without Go code:
-// v3 NUL domain, raw nonce, renderer fields, format/config, settings, selectors,
-// nil filter, zero target and empty names. Strings/slices use u64 lengths; each
-// ID is array length 32 followed by 32 u64 elements. Preimages are 2371/2341 bytes.
+// Independent v4 vectors use u64 lengths, 32-byte framed IDs and a one-byte
+// absent filter. The last case changes only the selected executable digest.
 // full_only: false
 func TestManifestRequestDigestBindsSelectedBuildAndDeclaredFormat(t *testing.T) {
-	for _, test := range []struct{ format, config, digest string }{
-		{"ENKV/CONSUMPTION-MANIFEST/v3", "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1", "74f332a6264a257885d47e7de38e05bf1fa36bfd8a59f68ebef756a0a77026df"},
-		{"private/ini/v1", "private/settings/v1", "862910fdaf849b4453e42c270e6d31cedd1eea2c802ac927166e450b8aa0c82a"},
+	for _, test := range []struct {
+		format, config string
+		executable     byte
+		digest         string
+	}{
+		{"fixture/alternate-format/v1", "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1", 7, "ed7757b8a27f46c49f97d19d37604c46127e52886fe052d60f3abfb947bb179d"},
+		{"ENKV/CONSUMPTION-MANIFEST/v5", "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1", 7, "f7980b0438a42a232c7a184f39f6f5a62e3f65c0145d09819ebcd1795ba1fe7a"},
+		{"private/ini/v1", "private/settings/v1", 7, "688202371b4bacb614a27121ed9d669aaa9997a84e02beb2b9c7b425710c2928"},
+		{"ENKV/CONSUMPTION-MANIFEST/v5", "ENKV/CONSUMPTION-MANIFEST-CONFIG/v1", 8, "1f65c4fe68e346c00c53761bd925692d3202c05e2b5fc25a14a1142c0ec72529"},
 	} {
 		request := hermeticManifestRequest(contract.ManifestRequest{TargetMode: manifestsdk.CurrentAuthority, EntryMode: manifestsdk.AllAuthorized})
+		request.Renderer.ArtifactSHA256 = contract.ID{test.executable}
 		request.FormatContractID, request.ConfigContractID = test.format, test.config
 		owned, err := contract.OwnManifestRequest(request)
 		if err != nil {

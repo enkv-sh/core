@@ -169,8 +169,7 @@ func publicationCoordinateCloseValid(before, after contract.PublicationCoordinat
 		create := marker.Projection.Action == contract.PublicationCreateEmpty || marker.Projection.Action == contract.PublicationCreateWithValue
 		uncertain := marker.State == contract.PublicationMayHaveEntered || marker.State == contract.PublicationUnknown
 		matching := create && marker.Projection.BindingIncarnationID == before.LastBindingIncarnationID &&
-			marker.Projection.EntryIncarnationID == before.LastEntryIncarnationID && marker.Projection.TargetRowDigest == before.DeletionTargetRowDigest &&
-			marker.BirthServiceContractID == before.ServiceContractID && marker.BirthTargetContractID == before.DeletionTargetContractID
+			marker.Projection.EntryIncarnationID == before.LastEntryIncarnationID && contract.PublicationRetainedCreationMatches(before, marker)
 		if matching && uncertain {
 			remainingUncertain = true
 		}

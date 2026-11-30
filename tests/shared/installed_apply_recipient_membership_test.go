@@ -50,7 +50,7 @@ func TestInstalledApplyCreatesRecipientWithPlainAndSecretMembershipAtomically(t 
 			}
 			orderBindings(bindings)
 			sealer := custody.NewCurrentConsumer(t, fixtureID(f.env.Domain, "atomic input producer"), authority, recovery, bindings, authorityBinding)
-			core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: contract.RSAOAEPWrapProfile, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: f.env.Domain, FileIdentity: fixtureID(f.env.Domain, "source-file"), SourceID: fixtureID(f.env.Domain, "atomic secret source"), DataKeyID: fixtureID(f.env.Domain, "atomic source key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"}
+			core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: contract.SealedInputSchema, Profile: contract.RSAOAEPWrapProfile, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: f.env.Store.Descriptor().Contracts.CryptoSupportID(), DomainID: f.env.Domain, FileIdentity: fixtureID(f.env.Domain, "source-file"), SourceID: fixtureID(f.env.Domain, "atomic secret source"), DataKeyID: fixtureID(f.env.Domain, "atomic source key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"}
 			sealed, code := sealer.SealInput(ctx, core, readers, custody.StandardValue)
 			if code != contract.CryptoSuccess {
 				t.Fatal("prepared recipient source sealing", code)

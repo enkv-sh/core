@@ -141,17 +141,90 @@ func (s *StateSession) installedApplyReceiptLayout(ctx context.Context, c *Compa
 		if err != nil {
 			return mutationReceiptLayout{}, err
 		}
-		owners, err := generatedReservationGroupsFromEntries(entries, s, rows, locations, g.bundles)
+		owners, err := generatedReservationGroupsFromEntries(entries, s, after.OutputConfiguration, rows, locations, g.bundles)
 		if err != nil {
 			return mutationReceiptLayout{}, err
+		}
+		// Unchanged bytes can change ownership class. Repartition the whole
+		// physical page when any row moves between mandatory and optional support.
+		futureMandatory := make(map[generatedRecordKey]bool)
+		for _, group := range owners {
+			for _, row := range group.Records {
+				key := generatedRecordKey{kind: row.Kind, id: row.RecordID}
+				futureMandatory[key] = futureMandatory[key] || group.Mandatory
+			}
+		}
+		prior, err := s.priorAdministrativeRows()
+		if err != nil {
+			return mutationReceiptLayout{}, err
+		}
+		for index, pageRows := range layout.rows {
+			repack := false
+			for _, row := range pageRows {
+				key := generatedRecordKey{kind: row.Kind, id: row.RecordID}
+				future, known := futureMandatory[key]
+				position, present := prior[key]
+				if known && present && s.priorAdministrativeOwnership(position).mandatory != future {
+					repack = true
+					break
+				}
+			}
+			if !repack {
+				continue
+			}
+			if uint16(index) == layout.receipts || uint16(index) == layout.index {
+				return mutationReceiptLayout{}, contract.ErrRecord
+			}
+			// A moved opaque row must own its exact authenticated body before
+			// the byte-based packer assigns it to a different physical page.
+			missing := make(map[generatedRecordKey]int)
+			for slot, row := range pageRows {
+				if row.Body == nil {
+					missing[generatedRecordKey{kind: row.Kind, id: row.RecordID}] = slot
+				}
+			}
+			if len(missing) != 0 {
+				position := slices.IndexFunc(s.supportFacts, func(f selectedSupportPageFacts) bool { return int(f.ref.Index) == index })
+				if position < 0 || position >= len(s.root.RequiredSupport) || s.supportFacts[position].ref != s.root.RequiredSupport[position] {
+					return mutationReceiptLayout{}, contract.ErrRecord
+				}
+				reader := s.selectedObjectReader()
+				result, readErr := withAuthenticatedSupportRows(ctx, func(ctx context.Context, ref format.Ref) ([]byte, Result) {
+					body, _, result := reader.readBorrowed(ctx, ref)
+					return body, result
+				}, s.root.Domain, s.supportFacts[position], func(_ uint16, _ uint16, row contract.SupportRecordView) error {
+					key := generatedRecordKey{kind: row.Kind, id: row.RecordID}
+					if slot, present := missing[key]; present {
+						pageRows[slot].Body = bytes.Clone(row.Body)
+						delete(missing, key)
+					}
+					return nil
+				})
+				if result.Outcome != 0 {
+					return mutationReceiptLayout{}, selectedReadFailure(result)
+				}
+				if readErr != nil {
+					return mutationReceiptLayout{}, readErr
+				}
+				if len(missing) != 0 {
+					return mutationReceiptLayout{}, contract.ErrRecord
+				}
+			}
+			for _, row := range pageRows {
+				replacements[generatedRecordKey{kind: row.Kind, id: row.RecordID}] = row
+			}
+			layout.rows[index], layout.changed[index] = nil, true
+			occupied--
 		}
 		for _, group := range owners {
 			var added []contract.SupportRecord
 			for _, row := range group.Records {
 				key := generatedRecordKey{kind: row.Kind, id: row.RecordID}
-				if _, present := replacements[key]; present || c.outputChanged && row.Kind == contract.OutputConfigurationSliceSupportKind {
-					added = append(added, row)
+				if replacement, present := replacements[key]; present {
+					added = append(added, replacement)
 					delete(replacements, key)
+				} else if c.outputChanged && row.Kind == contract.OutputConfigurationSliceSupportKind {
+					added = append(added, row)
 				}
 			}
 			if len(added) != 0 {

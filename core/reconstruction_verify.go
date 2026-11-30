@@ -93,7 +93,11 @@ func verifyReconstructionSelection(ctx context.Context, selected *publicSelectio
 	if !ok {
 		return failure(IntegrityFailure, InvalidRelation)
 	}
-	pins := contract.ReconstructionVerificationPins{DomainID: selected.image.root.Domain,
+	profile, ok := selected.basis.reader.descriptor.ReadProfile(selected.image.root.CurrentAccess.Core.CurrentControl)
+	if !ok {
+		return refused(AdmissionInvalid)
+	}
+	pins := contract.ReconstructionVerificationPins{ReadProfile: profile, DomainID: selected.image.root.Domain,
 		SnapshotID: selected.image.root.Snapshot,
 		HEADDigest: contract.Hash(selected.basis.anchor.headBody), HEADRevision: selected.basis.anchor.head.Core.Revision,
 		HEADToken: selected.basis.anchor.headToken, Root: selected.basis.anchor.head.Core.Root,

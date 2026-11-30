@@ -177,7 +177,7 @@ func scanSelectedImage(ctx context.Context, reader selectedObjectReader, root fo
 		index = previous.administrativeIndexFacts.index
 		image.administrativeIndexFacts = previous.administrativeIndexFacts
 	} else if reader.replacementRead {
-		index, err = format.DecodeAdministrativeIndexSource(indexRefs, func(ref format.Ref) ([]byte, error) {
+		index, err = reader.indexEncoding.DecodeAdministrativeIndexSource(indexRefs, func(ref format.Ref) ([]byte, error) {
 			body, _, result := reader.readBorrowed(ctx, ref)
 			if result.Outcome != 0 {
 				return nil, selectedReadFailure(result)
@@ -196,7 +196,7 @@ func scanSelectedImage(ctx context.Context, reader selectedObjectReader, root fo
 				image.cache[ref] = body
 			}
 		}
-		index, err = format.DecodeAdministrativeIndexPages(indexPages)
+		index, err = reader.indexEncoding.DecodeAdministrativeIndexPages(indexPages)
 	}
 	if result, ok := selectedReadResult(err); ok {
 		return selectedImage{}, result

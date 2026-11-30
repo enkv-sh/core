@@ -556,6 +556,9 @@ func bootstrapFixtureConfigured(t *testing.T, configure func(string)) (root, tem
 			if err != nil {
 				return err
 			}
+			if public == "distribution" && strings.HasPrefix(filepath.ToSlash(relative), "qualification/runner/") && strings.HasSuffix(relative, "_test.go") {
+				return nil
+			}
 			body, err := os.ReadFile(path)
 			if err != nil {
 				return err

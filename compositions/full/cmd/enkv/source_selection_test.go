@@ -80,7 +80,9 @@ func TestCommandSourcesDefaultAndInferBeforeExecution(t *testing.T) {
 			})
 		}},
 		{"set", func(args []string, check sourceCheck) {
-			runSetWithSetter(t.Context(), append(args, "--name=entry"), io.NopCloser(strings.NewReader("value")), io.Discard, io.Discard, func(_ context.Context, path string, format configuration.Format, _ string, input io.ReadCloser, _ compositionfull.SetOptions) (*compositionfull.SetResult, error) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			runSetWithSetter(ctx, append(args, "--name=entry"), io.NopCloser(strings.NewReader("value")), io.Discard, io.Discard, func(_ context.Context, path string, format configuration.Format, _ string, input io.ReadCloser, _ compositionfull.SetOptions) (*compositionfull.SetResult, error) {
 				check(path, format)
 				if err := input.Close(); err != nil {
 					t.Fatal(err)

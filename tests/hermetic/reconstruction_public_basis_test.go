@@ -23,7 +23,7 @@ func TestReconstructionExportsPortablePublicBasisWithoutSavedTrust(t *testing.T)
 	env, _ := genesisEnvironment(t, contract.GCP, false)
 	f := newEnvironmentFixture(t, ctx, env, []int{1}, false)
 	store := env.Store.(*memoryStore)
-	input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session), normal: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+	input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session), normal: candidateQualifier(env), expectedDomain: env.Domain,
 		construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration}, Result{}
 		}, verifier: func(context.Context, contract.ReconstructionVerificationPins, time.Time) (reconstructionVerifier, error) {
@@ -164,7 +164,7 @@ func TestReconstructedObservationPinsSuccessionAndPermitsLaterAccess(t *testing.
 				projection, basis = reconstructedBasisFixture(t, ctx, env, selected)
 			} else {
 				store := env.Store.(*memoryStore)
-				input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, selected), recovery: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+				input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, selected), recovery: candidateQualifier(env), expectedDomain: env.Domain,
 					construct: func(_ context.Context, config contract.StoreConfiguration) (PublicSelectedReader, Result) {
 						return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: config}, Result{}
 					},
@@ -438,7 +438,7 @@ func TestReconstructedObservationWaitsForLastSecretAndFinalHEAD(t *testing.T) {
 			var verifiers []*reconstructionVerifyProbe
 			var readers []*constructedReadProbe
 			creates, cas := store.creates, store.cas
-			input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session), normal: &candidateQualifierProbe{}, expectedDomain: env.Domain,
+			input := reconstructionInputs{candidate: candidateProbeForSelected(t, env, f.session), normal: candidateQualifier(env), expectedDomain: env.Domain,
 				construct: func(_ context.Context, config contract.StoreConfiguration) (PublicSelectedReader, Result) {
 					reader := &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: config}
 					reads := 0

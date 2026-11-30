@@ -38,7 +38,11 @@ func generatedCapacityEvidence(t *testing.T) func(string, any) error {
 	directory := os.Getenv("ENKV_PERFORMANCE_EVIDENCE_DIRECTORY")
 	retained := directory != ""
 	if !retained {
-		directory = t.TempDir()
+		var err error
+		directory, err = os.MkdirTemp(t.TempDir(), "capacity-")
+		if err != nil {
+			t.Fatal("private performance evidence directory", err)
+		}
 	}
 	info, err := os.Lstat(directory)
 	if err != nil || !filepath.IsAbs(directory) || !info.IsDir() || info.Mode().Perm() != 0700 {

@@ -11,9 +11,11 @@ import (
 // A complete publication proof is local selected-state evidence. It grants no
 // action. In particular, an administrative partial read cannot make one.
 type selectedPublicationProof struct {
-	rootDigest contract.ID
-	indexRef   format.Ref
-	rows       map[generatedRecordKey]selectedPublicationRowProof
+	rootDigest    contract.ID
+	indexRef      format.Ref
+	rows          map[generatedRecordKey]selectedPublicationRowProof
+	continuity    map[contract.ID]contract.ID
+	configuration contract.OutputConfigurationDescriptor
 }
 
 type selectedPublicationRowProof struct {
@@ -68,12 +70,13 @@ func publicationBirthAvailable(coordinate contract.PublicationCoordinate, birth 
 }
 
 type selectedPublicationChecks struct {
-	selected     selectedPublication
-	entries      map[contract.ID]bool
-	active       map[contract.ID]bool
-	destinations map[string]uint64
-	targets      map[contract.ID]uint64
-	routes       map[contract.ID]uint64
+	selected      selectedPublication
+	validateIndex bool
+	entries       map[contract.ID]bool
+	active        map[contract.ID]bool
+	destinations  map[string]uint64
+	targets       map[contract.ID]uint64
+	routes        map[contract.ID]uint64
 }
 
 func publicationRootDigest(root format.Root) (contract.ID, error) {
@@ -95,14 +98,19 @@ func newSelectedPublicationChecks(image *selectedImage) (*selectedPublicationChe
 }
 
 func newPublicationChecks(image *selectedImage, planned []plannedPublicationEntry) (*selectedPublicationChecks, error) {
-	selected, err := selectedPublicationRelation(image)
+	selected, err := selectedPublicationRowsRelation(image)
 	if err != nil {
 		return nil, err
 	}
-	return newPublicationChecksFromRelation(image, planned, selected)
+	checks, err := newPublicationChecksFromRelation(image, planned, selected)
+	if err == nil {
+		checks.validateIndex = true
+	}
+	return checks, err
 }
 
 func newPublicationChecksFromRelation(image *selectedImage, planned []plannedPublicationEntry, selected selectedPublication) (*selectedPublicationChecks, error) {
+	selected.continuity = make(map[contract.ID]contract.ID)
 	checks := &selectedPublicationChecks{selected: selected,
 		entries:      make(map[contract.ID]bool, image.root.ValueEntryCount),
 		active:       make(map[contract.ID]bool, len(selected.coordinates)),
@@ -159,6 +167,25 @@ func (c *selectedPublicationChecks) visitor(image *selectedImage) contract.Outpu
 			}
 			return nil
 		},
+		TargetFields: func(binding contract.ID, destination string, target contract.OutputTarget) error {
+			id, err := contract.PublicationCoordinateID(image.root.Domain, target.ServiceContractID, target.CanonicalTarget)
+			if err != nil {
+				return err
+			}
+			coordinate := c.selected.coordinates[id]
+			if coordinate.ActiveContinuityDigest.IsZero() {
+				return nil
+			}
+			if binding != coordinate.LastBindingIncarnationID {
+				return contract.ErrRecord
+			}
+			original, err := publicationContinuityOriginal(coordinate, target, destination, c.selected)
+			if err != nil {
+				return err
+			}
+			c.selected.continuity[id] = original.AttemptID
+			return nil
+		},
 		Target: func(binding, entry, id contract.ID, destination string) error {
 			coordinate, present := c.selected.coordinates[id]
 			if !present || !c.entries[entry] || c.active[id] ||
@@ -201,6 +228,9 @@ func (c *selectedPublicationChecks) visitor(image *selectedImage) contract.Outpu
 
 func (c *selectedPublicationChecks) complete() error {
 	for id, coordinate := range c.selected.coordinates {
+		if !coordinate.ActiveContinuityDigest.IsZero() && c.selected.continuity[id].IsZero() {
+			return contract.ErrRecord
+		}
 		if coordinate.BindingState == contract.PublicationBindingActive && !c.active[id] {
 			return contract.ErrRecord
 		}
@@ -326,6 +356,11 @@ func validatePublicationChecks(ctx context.Context, image *selectedImage, reader
 	if err := checks.complete(); err != nil {
 		return nil, Result{}, err
 	}
+	if checks.validateIndex {
+		if err := validatePublicationIndexRelation(image, checks.selected); err != nil {
+			return nil, Result{}, err
+		}
+	}
 	return checks, Result{}, nil
 }
 
@@ -344,7 +379,7 @@ func validateSelectedPublicationConfiguration(ctx context.Context, image *select
 	if err != nil {
 		return nil, Result{}, err
 	}
-	return &selectedPublicationProof{rootDigest: digest, indexRef: image.root.AdministrativeIndex, rows: rows}, Result{}, nil
+	return &selectedPublicationProof{rootDigest: digest, indexRef: image.root.AdministrativeIndex, rows: rows, continuity: checks.selected.continuity, configuration: image.root.OutputConfiguration}, Result{}, nil
 }
 
 func (p *selectedPublicationProof) validFor(image *selectedImage) bool {

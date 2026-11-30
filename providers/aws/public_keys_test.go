@@ -424,7 +424,7 @@ func TestPublicEncryptionQualifierPinsExactSuccessorAcrossLocations(t *testing.T
 	valid := binding
 	valid.SPKI = bytes.Clone(binding.SPKI)
 	clear(binding.SPKI)
-	if got := qualifier.Qualify(ctx, valid); got != (enkvcrypto.KeyResult{Status: enkvcrypto.KeyOK, Uses: enkvcrypto.KeyUses{Completed: 2}}) || calls != 2 {
+	if got := qualifier.Qualify(ctx, valid); got.Status != enkvcrypto.KeyOK || got.Uses != (enkvcrypto.KeyUses{Completed: 2}) || !got.Facts.ValidFor(valid, Contracts().KMS) || calls != 2 {
 		t.Fatal("public qualifier did not own and qualify the exact successor", got, calls)
 	}
 	assertKeyTelemetry(t, snapshot(), telemetry.OpKeyQualify, "success", 1, 2)

@@ -24,6 +24,8 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"enkv.sh/crypto/testsupport/custody"
 	testtrust "enkv.sh/crypto/testsupport/trust"
 )
@@ -322,11 +324,20 @@ func openFreshProcessFileStore(f processFixture) (*freshProcessFileStore, error)
 	return &freshProcessFileStore{desc: f.Descriptor, configuration: f.Configuration, directory: f.ObjectDirectory}, nil
 }
 
+// Child processes receive only semantic IDs. Verification functions come from
+// their own compiled provider entry and require the complete matching tuple.
+func restoreProcessProviderChecks(descriptor *contract.Descriptor) {
+	cell := providercell.Contracts(descriptor.Family)
+	if cell.Valid() && descriptor.Contracts == cell {
+		descriptor.Checks = qualifiedcell.Checks(cell.Code)
+	}
+}
+
 // full_only: false
 func TestFreshProcessFileStorePreservesExactObjectsAndRefusesWrites(t *testing.T) {
 	for _, mode := range []string{"memory", "file", "body_facts"} {
 		t.Run(mode, func(t *testing.T) {
-			descriptor := contract.Descriptor{Family: contract.GCP, HeadKey: "head", Prefix: "objects"}
+			descriptor := contract.Descriptor{Checks: qualifiedcell.Checks(contract.GCP), Contracts: providercell.Contracts(contract.GCP), Family: contract.GCP, HeadKey: "head", Prefix: "objects"}
 			original := &memoryStore{desc: descriptor, objects: make(map[string]stored)}
 			original.put(descriptor.HeadKey, []byte("head-body"))
 			original.put("objects/value", []byte("value-body"))
@@ -387,7 +398,7 @@ func TestFreshProcessFileStorePreservesExactObjectsAndRefusesWrites(t *testing.T
 func TestFreshProcessSnapshotRefusesUnreadableSourceBody(t *testing.T) {
 	for _, mode := range []string{"missing", "invalid"} {
 		t.Run(mode, func(t *testing.T) {
-			store := &memoryStore{desc: contract.Descriptor{Family: contract.GCP, HeadKey: "head", Prefix: "objects"}, objects: make(map[string]stored)}
+			store := &memoryStore{desc: contract.Descriptor{Checks: qualifiedcell.Checks(contract.GCP), Contracts: providercell.Contracts(contract.GCP), Family: contract.GCP, HeadKey: "head", Prefix: "objects"}, objects: make(map[string]stored)}
 			store.put("objects/value", []byte("value-body"))
 			if err := store.useFileBodies(filepath.Join(t.TempDir(), "bodies")); err != nil {
 				t.Fatal(err)
@@ -861,6 +872,7 @@ func TestFreshProcessChild(t *testing.T) {
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
 	}
+	restoreProcessProviderChecks(&f.Descriptor)
 	var store contract.Store
 	var memory *memoryStore
 	var counts func() (int, int, int)
@@ -1537,7 +1549,7 @@ func TestFreshReceiptTransportRequiresExactResults(t *testing.T) {
 }
 
 func processPublicAdmission(domain, trust contract.ID, store contract.Descriptor, public, basis []byte) OpenContext {
-	return OpenContext{admission: &openAdmission{domain: domain, trust: trust, controlIncarnation: fixtureControlIncarnation(domain, trust), interpretation: contract.InterpretationID(), recipient: fixtureID(domain, "recipient"), composition: fixtureID(domain, "composition"), store: store, epoch: 1, publicKey: bytes.Clone(public), descriptor: bytes.Clone(basis), expires: time.Now().Add(time.Hour)}}
+	return OpenContext{admission: &openAdmission{domain: domain, trust: trust, controlIncarnation: fixtureControlIncarnation(domain, trust), interpretation: store.Contracts.InterpretationID(), recipient: fixtureID(domain, "recipient"), composition: fixtureID(domain, "composition"), store: store, epoch: 1, publicKey: bytes.Clone(public), descriptor: bytes.Clone(basis), expires: time.Now().Add(time.Hour)}}
 }
 
 // full_only: false

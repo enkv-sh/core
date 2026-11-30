@@ -25,7 +25,7 @@ import (
 
 func installedGeneratedCleanupTestEngine(t testing.TB, env fixtureEnvironment, selected *StateSession, generated *GeneratedApplyInstallation) *InstalledApply {
 	t.Helper()
-	validator := NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 	engine, err := NewInstalledApply(ApplyInstallation{
 		ExpectedDomain: selected.root.Domain, ExpectedStore: env.Store.Descriptor(), PublicBasis: selected.admission.publicBasis(),
 		ExpectedControl: currentControlOf(selected), DesiredRecipients: currentApplyRecipients(selected.registry()),
@@ -661,7 +661,7 @@ func TestInstalledGeneratedCleanupReflectsActualOriginalWithoutProducer(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.objects[key] = stored{Body: bytes.Clone(packet), Token: contract.Token{Family: store.desc.Family, Value: "42"}}
+	store.put(key, packet)
 	store.creates, store.cas, trust.signs = 0, 0, 0
 	before, recipients := selected.pages, selected.registry()
 	engine := installedGeneratedCleanupTestEngine(t, env, selected, installedGeneratedVerificationTestCallbacks(t, env))
@@ -811,7 +811,7 @@ func TestInstalledGeneratedCleanupRejectsUnauthenticatedFirstOriginalBeforeSigni
 	}
 	packet = bytes.Clone(packet)
 	packet[len(packet)-1] ^= 1
-	store.objects[key] = stored{Body: packet, Token: contract.Token{Family: store.desc.Family, Value: `"damaged-original"`}}
+	store.put(key, packet)
 	store.creates, store.cas, trust.signs = 0, 0, 0
 	before := bytes.Clone(store.objects[store.desc.HeadKey].Body)
 	got := installedGeneratedCleanupTestEngine(t, env, selected, installedGeneratedVerificationTestCallbacks(t, env)).CleanupGenerated(ctx, generatedVectorID(247))

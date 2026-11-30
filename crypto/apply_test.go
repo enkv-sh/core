@@ -70,7 +70,7 @@ func applyFixture(t *testing.T, recovery bool) applyTestFixture {
 		t.Fatal(err)
 	}
 	signing := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: 1, Provider: contract.GCP, SigningProfile: 1, BindingID: consumerID("signing binding"), KeySelector: "projects/test-project/locations/us-central1/keyRings/test/cryptoKeys/signing/cryptoKeyVersions/1", SPKI: signingSPKI, Fingerprint: contract.Hash(signingSPKI), Binding: contract.BindingSubject{Domain: selection.DomainID, Store: consumerID("store"), Coordinate: consumerID("coordinate"), Trust: consumerID("trust"), PublicKey: contract.Hash(signingSPKI), Interpretation: consumerID("interpretation"), ControlIncarnationID: consumerID("signing incarnation"), Epoch: 1}}
-	f.control = contract.ControlCore{CurrentControl: contract.CurrentControl{CurrentControlFields: contract.CurrentControlFields{Schema: contract.CanonicalSchema, Profile: 2, DomainID: selection.DomainID, Provider: contract.GCP, StoreID: signing.Binding.Store, CoordinateID: signing.Binding.Coordinate, NonBodyID: consumerID("nonbody"), TrustInterpretationID: signing.Binding.Interpretation, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: selection.Binding.SubjectID, AccessIncarnationID: contract.DeriveAccessIncarnationID(selection.DomainID, signing.Binding.ControlIncarnationID), AccessGeneration: 1}, NormalSigning: signing}, AuthorityKMSBinding: selection.Binding.Binding}
+	f.control = contract.ControlCore{CurrentControl: contract.CurrentControl{CurrentControlFields: contract.CurrentControlFields{Schema: contract.CanonicalSchema, Profile: 2, DomainID: selection.DomainID, Provider: contract.GCP, StoreID: signing.Binding.Store, CoordinateID: signing.Binding.Coordinate, NonBodyID: consumerID("nonbody"), TrustInterpretationID: signing.Binding.Interpretation, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), AuthorityRecipientID: selection.Binding.SubjectID, AccessIncarnationID: contract.DeriveAccessIncarnationID(selection.DomainID, signing.Binding.ControlIncarnationID), AccessGeneration: 1}, NormalSigning: signing}, AuthorityKMSBinding: selection.Binding.Binding}
 	if recovery {
 		rec := rows[len(rows)-1]
 		signing.Role = 2
@@ -114,7 +114,7 @@ func applyFixture(t *testing.T, recovery bool) applyTestFixture {
 		if i == 1 {
 			plain = []byte{}
 		}
-		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: 4, Profile: 2, CompatibilityID: c.CompatibilityID, DomainID: c.DomainID, FileIdentity: consumerID("source file"), FilePredecessorDigest: consumerID("source predecessor"), SourceID: consumerID(name + " source"), CryptoSupportID: contract.CryptoSupportID(), DataKeyID: consumerID(name + " source data"), DataKeyEpoch: 1, ContentLength: uint32(len(plain)), IntendedRecipientBindingSetDigest: set, InputEncoding: contract.InputEncodingRaw, RetainedLength: uint32(len(plain))}, Name: name}
+		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: 4, Profile: 2, CompatibilityID: c.CompatibilityID, DomainID: c.DomainID, FileIdentity: consumerID("source file"), FilePredecessorDigest: consumerID("source predecessor"), SourceID: consumerID(name + " source"), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DataKeyID: consumerID(name + " source data"), DataKeyEpoch: 1, ContentLength: uint32(len(plain)), IntendedRecipientBindingSetDigest: set, InputEncoding: contract.InputEncodingRaw, RetainedLength: uint32(len(plain))}, Name: name}
 		envelope, err := custody.SealInput(core, selection.Binding, plain)
 		if err != nil {
 			t.Fatal(err)
@@ -286,7 +286,7 @@ func TestApplyFirstSelectionStagesAndRecipientOracles(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: f.q.Context.CompatibilityID, CryptoSupportID: contract.CryptoSupportID(), DomainID: f.q.Context.DomainID, Name: entry.Name, EntryIncarnationID: entry.Incarnation, ValueStateID: entry.ValueState, OriginSnapshotID: entry.OriginSnapshot, OriginTransitionID: entry.OriginTransition, DataKeyID: payload.DataKeyID, DataKeyEpoch: payload.DataKeyEpoch, CommitmentKeyID: payload.CommitmentKeyID, CommitmentKeyEpoch: payload.CommitmentKeyEpoch, ContentLength: payload.ContentLength, InputEncoding: contract.InputEncodingRaw, RetainedLength: payload.ContentLength}
+				core := contract.ValueCore{ValueSource: 1, Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: f.q.Context.CompatibilityID, CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DomainID: f.q.Context.DomainID, Name: entry.Name, EntryIncarnationID: entry.Incarnation, ValueStateID: entry.ValueState, OriginSnapshotID: entry.OriginSnapshot, OriginTransitionID: entry.OriginTransition, DataKeyID: payload.DataKeyID, DataKeyEpoch: payload.DataKeyEpoch, CommitmentKeyID: payload.CommitmentKeyID, CommitmentKeyEpoch: payload.CommitmentKeyEpoch, ContentLength: payload.ContentLength, InputEncoding: contract.InputEncodingRaw, RetainedLength: payload.ContentLength}
 				if len(access.Wraps) != len(f.q.Bindings) || payload.DataKeyID == f.accepted[contract.Hash(f.q.SealedInputs[i].EnvelopeBytes)].DataKeyID || payload.DataKeyID == payload.CommitmentKeyID {
 					t.Fatal("canonical value reused source key identity or omitted target")
 				}
@@ -441,7 +441,7 @@ func TestPrivateDecryptFailureMeaningAcrossPreparationOwners(t *testing.T) {
 					case "access-replacement":
 						_, code = accessOwner.rewrap(t.Context(), route, accessRow, &reply)
 					case "publication":
-						plain, reply.KeyUseRows, code = preparePublicationValue(t.Context(), projection, destination, target, nil, &publication, route, 0, maximumPublicationPayloadBytes)
+						plain, reply.KeyUseRows, code = preparePublicationValue(t.Context(), projection, destination, target, nil, &publication, route, 0, maximumPublicationPayloadBytes, testProviderContracts(contract.GCP).CryptoSupportID())
 					case "reconstruction":
 						plain, reply.KeyUseRows, code = openConsumerValue(t.Context(), &session{ctx: t.Context(), deadline: time.Now().Add(time.Minute)}, route, selected, 0, packetContext)
 					}

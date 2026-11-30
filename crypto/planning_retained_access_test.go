@@ -90,7 +90,7 @@ func planningRetainedAccessFixture(t *testing.T, ordinary, current []int, values
 		if _, err := contract.AccessRecordLength(selection.Access); err != nil {
 			t.Fatal("invalid retained union row", err)
 		}
-		if _, _, ok := checkConsumerSelection(selection, a.Control.Provider); !ok {
+		if _, _, ok := checkConsumerSelection(selection, a.Control.Provider, testProviderContracts(a.Control.Provider).CryptoSupportID()); !ok {
 			t.Fatal("invalid current selection fixture")
 		}
 		a.Targets = append(a.Targets, contract.PlanningTarget{
@@ -118,7 +118,7 @@ func TestPlanningRetainedAccessUnionKeepsCurrentMembershipBound(t *testing.T) {
 		if wraps != 4609 || members != 18 {
 			t.Fatal("wrong independent fixture dimensions", wraps, members)
 		}
-		owner, err := NewPlanningCustody(planningContext(t), route, a)
+		owner, err := NewPlanningCustody(planningContext(t), route, testProviderContracts(a.Control.Provider), a)
 		if owner != nil {
 			owner.Close()
 		}
@@ -144,7 +144,7 @@ func TestPlanningRetainedAccessUnionKeepsCurrentMembershipBound(t *testing.T) {
 		if wraps != 4162 || members != 4097 {
 			t.Fatal("wrong independent fixture dimensions", wraps, members)
 		}
-		owner, err := NewPlanningCustody(planningContext(t), route, a)
+		owner, err := NewPlanningCustody(planningContext(t), route, testProviderContracts(a.Control.Provider), a)
 		if owner != nil {
 			owner.Close()
 		}

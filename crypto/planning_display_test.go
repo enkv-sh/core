@@ -91,7 +91,7 @@ func TestPlanningDisplaySelectedSealedAndRetainedOwnership(t *testing.T) {
 	target.Input.SealedInput = nil
 	target.Input.Retained = contract.RetainedSecretInput{Incarnation: target.Current.Entry.Incarnation, Material: target.Current.Entry.ValueState}
 	ctx := planningContext(t)
-	c, err := NewPlanningCustody(ctx, route, a)
+	c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestPlanningDisplayFailureBarrierAndNoReplay(t *testing.T) {
 				last.Input.SealedInput = slices.Clone(last.Input.SealedInput)
 				last.Input.SealedInput[len(last.Input.SealedInput)-1] ^= 1
 			}
-			c, err := NewPlanningCustody(ctx, route, a)
+			c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 			if condition == "duplicate" || condition == "missing" {
 				if err == nil {
 					c.Close()
@@ -268,7 +268,7 @@ func TestPlanningDisplayCloseJoinsBorrowedValue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		c, err := NewPlanningCustody(ctx, route, a)
+		c, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -298,7 +298,7 @@ func TestPlanningDisplayTelemetryExcludesPrivateLengths(t *testing.T) {
 	base, runtime := cryptoTelemetryReader(t)
 	ctx, cancel := context.WithTimeout(base, time.Minute)
 	defer cancel()
-	owner, err := NewPlanningCustody(ctx, route, a)
+	owner, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestPlanningDisplaySubsetReopensOnlyExactSelectedBytes(t *testing.T) {
 	base, runtime := cryptoTelemetryReader(t)
 	ctx, cancel := context.WithTimeout(base, time.Minute)
 	defer cancel()
-	owner, err := NewPlanningCustody(ctx, route, a)
+	owner, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +389,7 @@ func TestPlanningDisplayExactEmptyAndUnicodeNames(t *testing.T) {
 			a.Options.SelectedNames = []string{name}
 			f := &planningTestDisplayFactory{id: a.Options.SinkID, sink: &planningTestDisplaySink{id: a.Options.SinkID, checkValue: true, expected: value}}
 			ctx := planningContext(t)
-			owner, err := NewPlanningCustody(ctx, route, a)
+			owner, err := NewPlanningCustody(ctx, route, testProviderContracts(route.Family()), a)
 			if err != nil {
 				t.Fatal(err)
 			}

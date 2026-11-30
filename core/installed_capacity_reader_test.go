@@ -76,8 +76,13 @@ func (s *gcPublicFixtureStore) CompareAndSwap(_ context.Context, key string, tok
 type gcPublicFixtureCandidate struct{ store *gcPublicFixtureStore }
 
 func (c gcPublicFixtureCandidate) CandidateLocation() contract.StoreLocation {
-	s := c.store.configuration
-	return contract.StoreLocation{Provider: s.Provider, Region: s.Region, Bucket: s.Bucket, PrefixBeforeHEAD: s.PrefixBeforeHEAD, ExpectedOwner: s.ExpectedOwner}
+	descriptor := c.store.Descriptor()
+	location, valid := descriptor.Checks.DecodeStoreConfiguration(c.store.configuration)
+	if !valid {
+		return contract.StoreLocation{}
+	}
+	location.Contracts, location.Checks = descriptor.Contracts, descriptor.Checks
+	return location
 }
 func (c gcPublicFixtureCandidate) ReadHEAD(ctx context.Context) contract.ReadResult {
 	return c.store.Read(ctx, c.store.descriptor.HeadKey, contract.MaxHeadLength)

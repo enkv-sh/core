@@ -1,7 +1,9 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -171,5 +173,41 @@ func TestFreshPartialAuthorityGoalUsesOnlyChangedRole(t *testing.T) {
 	selectedControl, err := contract.DecodeControlCore(candidate.succession.basis.control)
 	if err != nil || !kmsGoalMatches(*goal.KMS, selectedControl.AuthorityKMSBinding, contract.GCP) || selectedControl.AuthorityKMSBinding.BindingID != before.AuthorityKMSBinding.BindingID {
 		t.Fatal("partial signer change replaced the equal KEK")
+	}
+}
+
+// full_only: false
+func TestSuccessionPlanningRejectsAmbiguousGCPRecoveryParent(t *testing.T) {
+	ctx := context.Background()
+	env, keys := genesisEnvironment(t, contract.GCP, true)
+	fixture := newEnvironmentFixture(t, ctx, env, []int{1}, false)
+	after := currentControlOf(fixture.session)
+	after.AuthorityKMSBinding = keys.KEKSuccessor(t, contract.SuccessorAuthorityKEK)
+	after.AccessGeneration++
+	if !env.Store.Descriptor().AcceptsControl(after) {
+		t.Fatal("independent successor fixture failed selected provider checks")
+	}
+	parts := strings.Split(after.Recovery.KMS.KeySelector, "/")
+	if len(parts) != 10 {
+		t.Fatal("fixture Recovery selector", after.Recovery.KMS.KeySelector)
+	}
+	parts[1] = "123456789"
+	parts[9] = "2"
+	after.AuthorityKMSBinding.KeySelector = strings.Join(parts, "/")
+	if _, err := contract.EncodeControlCore(after); err != nil {
+		t.Fatal("fixture is structurally invalid", err)
+	}
+	public, private := keys.Calls()
+	store := env.Store.(*memoryStore)
+	reads, creates, cas, signs := store.reads, store.creates, store.cas, env.Trust.(*fixtureTrust).signs
+	entropy := bytes.NewReader(make([]byte, 32))
+	fixture.session.admission.entropy = entropy
+	_, _, ok := fixture.session.planSuccession(ctx, after, contract.SuccessionReplaceAuthority, contract.NormalSigningRole, contract.SuccessionChangeAuthorityKEK, testID("ambiguous-parent-admission"), contract.SuccessionMaterialAuthority)
+	if ok {
+		t.Fatal("selected GCP provider admitted unresolved project aliases to succession planning")
+	}
+	gotPublic, gotPrivate := keys.Calls()
+	if gotPublic != public || gotPrivate != private || store.reads != reads || store.creates != creates || store.cas != cas || env.Trust.(*fixtureTrust).signs != signs || entropy.Len() != 32 {
+		t.Fatal("invalid provider identity reached provider access or identity generation")
 	}
 }

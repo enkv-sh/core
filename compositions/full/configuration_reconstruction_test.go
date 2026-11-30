@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"errors"
 	"os"
 	"path/filepath"
@@ -32,7 +34,13 @@ type configurationReconstructionArchive struct {
 }
 
 func (s *configurationReconstructionArchive) CandidateLocation() contract.StoreLocation {
-	return s.archive.Location
+	archived := s.archive.Location
+	location, valid := configuration.CanonicalStoreLocation(archived.Provider, archived.Region, archived.Bucket, archived.PrefixBeforeHEAD, archived.ExpectedOwner)
+	if !valid {
+		return contract.StoreLocation{}
+	}
+	location.Contracts, location.Checks = providercell.Contracts(archived.Provider), qualifiedcell.Checks(archived.Provider)
+	return location
 }
 func (s *configurationReconstructionArchive) ReadHEAD(ctx context.Context) contract.ReadResult {
 	return s.Read(ctx, s.archive.Location.PrefixBeforeHEAD+"/HEAD", contract.MaxHeadLength)
@@ -89,6 +97,22 @@ func (s *configurationReconstructionArchive) QualifySigningBinding(ctx context.C
 	return contract.SigningQualificationResult{Qualified: 1, TargetRole: contract.NormalSignerTarget, Provider: b.Provider, SigningBindingDigest: digest}
 }
 
+func (s *configurationReconstructionArchive) UsageProfile() contract.TrustUsageProfile {
+	return contract.TrustUsageProfile{ContractID: providercell.Contracts(s.archive.Family).Trust, PublicReadLimit: 1}
+}
+func (s *configurationReconstructionArchive) QualifySigningBindingScoped(ctx context.Context, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	if !contract.TrustScopeMatchesBinding(scope, s.UsageProfile().ContractID, b) || scope.Operation != contract.TrustPublicQualification {
+		return contract.SigningQualificationResult{Reason: contract.ReasonConstruction}
+	}
+	result := s.QualifySigningBinding(ctx, b)
+	counts := contract.UseCounts{Failed: 1}
+	if result.Qualified == 1 && result.Reason == contract.ReasonNone {
+		counts = contract.UseCounts{Completed: 1}
+	}
+	result.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPublicKeyRead, Counts: counts}}}
+	return result
+}
+
 type configurationReconstructionVerifier struct {
 	source *configurationReconstructionArchive
 	pins   contract.ReconstructionVerificationPins
@@ -129,7 +153,7 @@ func configurationReconstructionArchiveProjection(t *testing.T, a installedarchi
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := &configurationReconstructionArchive{archive: a, configuration: stored, verified: map[string]int{}, descriptor: contract.Descriptor{Family: a.Family, Identity: head.Core.Store, Coordinate: head.Core.Coordinate, NonBody: head.Core.NonBody, Prefix: a.Location.PrefixBeforeHEAD, HeadKey: a.Location.PrefixBeforeHEAD + "/HEAD"}}
+	source := &configurationReconstructionArchive{archive: a, configuration: stored, verified: map[string]int{}, descriptor: contract.Descriptor{Checks: qualifiedcell.Checks(a.Family), Contracts: providercell.Contracts(a.Family), Family: a.Family, Identity: head.Core.Store, Coordinate: head.Core.Coordinate, NonBody: head.Core.NonBody, Prefix: a.Location.PrefixBeforeHEAD, HeadKey: a.Location.PrefixBeforeHEAD + "/HEAD"}}
 	engine, err := core.NewInstalledReconstruction(core.ReconstructionInstallation{Candidate: source, Normal: source, ExpectedDomain: a.Domain,
 		Construct: func(_ context.Context, c contract.StoreConfiguration) (core.PublicSelectedReader, core.Result) {
 			if c != stored {
@@ -162,8 +186,8 @@ func configurationReconstructionArchiveProjection(t *testing.T, a installedarchi
 // full_only: true
 func TestReconstructionConfigurationPreservesNearLimitOutputDeclaration(t *testing.T) {
 	directory := filepath.Join("..", "..", "crypto", "testsupport", "installedarchive", "testdata")
-	archive := installedarchive.ReadOutputBoundsFixture(t, filepath.Join(directory, "reconstruction-output-bounds.json.gz"))
-	body, err := os.ReadFile(filepath.Join(directory, "reconstruction-output-bounds.basis.json"))
+	archive := installedarchive.ReadOutputBoundsFixture(t, filepath.Join(directory, "reconstruction-output-bounds-current.json.gz"))
+	body, err := os.ReadFile(filepath.Join(directory, "reconstruction-output-bounds-current.basis.json"))
 	if err != nil || len(body) > 64<<10 {
 		t.Fatal("independent output bounds basis unavailable", err)
 	}

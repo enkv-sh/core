@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,6 +30,13 @@ import (
 	"enkv.sh/sdk/examples/testservice"
 )
 
+func nativeExtensionAuthorEnvironment(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{"GOFLAGS", "GOEXPERIMENT", "GCCGO", "CC", "CXX", "CGO_CFLAGS", "CGO_CPPFLAGS", "CGO_CXXFLAGS", "CGO_FFLAGS", "CGO_LDFLAGS", "GOTOOLDIR", "GOCACHEPROG", "GOFIPS140", "GODEBUG"} {
+		t.Setenv(key, "")
+	}
+}
+
 // full_only: false
 func TestPublicNativeUnknownPluginsGeneratePublishAndRenderWithUnchangedCLI(t *testing.T) {
 	cli, _ := workflowBuildExecutables(t, false)
@@ -38,9 +46,7 @@ func TestPublicNativeUnknownPluginsGeneratePublishAndRenderWithUnchangedCLI(t *t
 	}
 	nativeExtensionCLIClosure(t, cli)
 	root := nativeRepository(t)
-	for _, key := range []string{"GOFLAGS", "GOEXPERIMENT", "GCCGO", "CC", "CXX", "CGO_CFLAGS", "CGO_CPPFLAGS", "CGO_CXXFLAGS", "CGO_FFLAGS", "CGO_LDFLAGS", "GOTOOLDIR", "GOCACHEPROG", "GOFIPS140", "GODEBUG"} {
-		t.Setenv(key, "")
-	}
+	nativeExtensionAuthorEnvironment(t)
 	var renderer artifact.Digest
 	var builds []artifact.LocalPlugin
 	var declared []string
@@ -457,7 +463,7 @@ func nativeExtensionCLIClosure(t *testing.T, cli string) {
 				if err != nil {
 					t.Fatal("captured CLI source unavailable", path, err)
 				}
-				for _, identity := range []string{"private-local-token", "private-incompatible-token", "private-local-values", "private-local-values-alias", "workshop-ini", "workshop-ini-defective", "local-values-service/v1", "example/ini-reference/v1", "enkv.sh/sdk/examples/"} {
+				for _, identity := range []string{"private-local-token", "private-incompatible-token", "private-local-values", "private-local-values-alias", "workshop-ini", "workshop-ini-defective", "local-values-service/v1", "example/ini-reference/v3", "enkv.sh/sdk/examples/"} {
 					if bytes.Contains(body, []byte(identity)) {
 						t.Fatal("captured CLI source contains independent example admission or implementation", p.ImportPath, name)
 					}
@@ -536,8 +542,8 @@ func nativeExtensionExpectedINI(t *testing.T, s *workflowServer, root stateforma
 	// Fixed grammar and public field values derive from the example's declared
 	// INI format. Only selected state IDs and the loopback port vary per run.
 	return fmt.Sprintf(`[client.manifest]
-format="example/ini-reference/v1"
-projection_schema="ENKV/CONSUMPTION-PROJECTION/v1"
+format="example/ini-reference/v3"
+projection_schema="ENKV/CONSUMPTION-PROJECTION/v3"
 config_contract="example/ini-reference-settings/v1"
 settings_base64="eyJzZWN0aW9uX3ByZWZpeCI6ImNsaWVudCJ9"
 domain_id="%s"
@@ -574,6 +580,7 @@ canonical_target_base64="%s"
 consumer_locator_base64="%s"
 target_data_base64="%s"
 payload_encoding="raw"
+consumer_parameters_base64=""
 policy_present="false"
 policy_contract_base64=""
 policy_digest=""
@@ -638,5 +645,294 @@ func nativeExtensionPublicationFailure(t *testing.T, child workflowChild, result
 			}
 			t.Logf("publication action[%d/%d]: action=%s disposition=%s reason=%d evidence_entry=%s evidence_class=%s normalized_status=%d blockers=%d remote_possible=%t late_risk=%t", index, at, action, disposition, row.Reason, entry, class, status, len(row.Blockers), row.Remote, row.Late)
 		}
+	}
+}
+
+func nativeExtensionOutputSettingsBuild(t *testing.T, successor bool) (artifact.LocalPlugin, artifact.Metadata) {
+	t.Helper()
+	directory := nativeExtensionCopyExample(t, "local-value-output")
+	if successor {
+		path := filepath.Join(directory, "implementation.go")
+		nativeExtensionRewrite(t, path, "const targetContract = \"local-values-target/v1\"", "const targetContract = \"local-values-target/v1\"\nconst currentTargetContract = \"local-values-target/v2\"")
+		nativeExtensionRewrite(t, path, "type settings struct {", "type settings struct {\n Mode string `json:\"mode,omitempty\"`\n Consumer string `json:\"consumer,omitempty\"`")
+		nativeExtensionRewrite(t, path, "encoded, err := json.Marshal(v)\n\treturn v, encoded, err", "v.Mode = strings.ToLower(strings.TrimSpace(v.Mode))\n if v.Mode == \"base\" { v.Mode = \"\" }\n if v.Mode != \"\" && v.Mode != \"text\" { return settings{}, nil, errLocalValue }\n encoded, err := json.Marshal(v)\n\treturn v, encoded, err")
+		original := "return protocol.Target{ServiceContractID: serviceContract, TargetContractID: targetContract, CanonicalTarget: locator, ConsumerLocator: locator, TargetData: data, PayloadEncoding: r.PayloadEncoding, Capabilities: actions, CreateValueBounds: protocol.PayloadBounds{Maximum: protocol.MaximumPayloadBytes}, WriteValueBounds: protocol.PayloadBounds{Maximum: protocol.MaximumPayloadBytes}}, nil"
+		replacement := `target := protocol.Target{
+ ServiceContractID: serviceContract, TargetContractID: currentTargetContract,
+ WriteSemanticsID: targetContract, CanonicalTarget: locator, ConsumerLocator: locator,
+ TargetData: data, PayloadEncoding: r.PayloadEncoding, Capabilities: actions,
+ CreateValueBounds: protocol.PayloadBounds{Maximum: protocol.MaximumPayloadBytes},
+ WriteValueBounds: protocol.PayloadBounds{Maximum: protocol.MaximumPayloadBytes},
+}
+if v.Mode != "" {
+ target.WriteSettings, err = json.Marshal(map[string]string{"mode": v.Mode})
+ if err != nil { return protocol.Target{}, err }
+}
+label := v.Consumer
+if label == "" { label = "first" }
+encodedLabel, err := json.Marshal(label)
+if err != nil { return protocol.Target{}, err }
+target.ConsumerParameters = append([]byte("{\"label\":"), encodedLabel...)
+target.ConsumerParameters = append(target.ConsumerParameters, []byte(",\"number\":9007199254740993}")...)
+return target, nil`
+		nativeExtensionRewrite(t, path, original, replacement)
+		nativeExtensionRewrite(t, path, "len(t.WriteSettings) != 0 || len(t.ConsumerParameters) != 0 || t.WriteSemanticsID != \"\" || t.ServiceContractID != serviceContract || t.TargetContractID != targetContract", "t.WriteSemanticsID != \"\" && t.WriteSemanticsID != targetContract || t.ServiceContractID != serviceContract || t.TargetContractID != targetContract && t.TargetContractID != currentTargetContract")
+		nativeExtensionRewrite(t, path, "request.Header.Set(\"Content-Type\", \"application/octet-stream\")", "request.Header.Set(\"Content-Type\", \"application/octet-stream\")\n if len(p.command.Target.WriteSettings) != 0 { var mode struct { Mode string `json:\"mode\"` }; if decodeJSON(p.command.Target.WriteSettings, &mode) != nil || mode.Mode != \"text\" { return result, errLocalValue }; request.Header.Set(\"X-Value-Mode\", mode.Mode) }")
+	}
+	return nativeExtensionBuildAuthor(t, directory)
+}
+
+// full_only: false
+func TestFrozenCLIOutputSettingsAcrossCompatibleBuilds(t *testing.T) {
+	testFrozenCLIOutputSettingsAcrossCompatibleBuilds(t, false)
+}
+
+// full_only: false
+func TestFrozenCLIOutputContinuityAfterUnknownCreate(t *testing.T) {
+	testFrozenCLIOutputSettingsAcrossCompatibleBuilds(t, true)
+}
+
+func testFrozenCLIOutputSettingsAcrossCompatibleBuilds(t *testing.T, unknownCreate bool) {
+	cli, _ := workflowBuildExecutables(t, false)
+	before, err := artifact.ExecutableIdentity(t.Context(), cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeExtensionAuthorEnvironment(t)
+	a, aMetadata := nativeExtensionOutputSettingsBuild(t, false)
+	b, bMetadata := nativeExtensionOutputSettingsBuild(t, true)
+	aID, err := aMetadata.Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bID, err := bMetadata.Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if aID == bID || aMetadata.Executable.SHA256 == bMetadata.Executable.SHA256 {
+		t.Fatal("compatible builds did not change executable identity")
+	}
+	t.Logf("frozen CLI sha256=%s length=%d outputA=%s executableA=%s outputB=%s executableB=%s", before.SHA256, before.Length, aID, aMetadata.Executable.SHA256, bID, bMetadata.Executable.SHA256)
+	renderer := nativeManifestProductionBuild(t)
+	histories := []string{"prior-ack", "no-prior-ack"}
+	if unknownCreate {
+		histories = []string{"unknown-create"}
+	}
+	for _, name := range histories {
+		acknowledged := name == "prior-ack"
+		t.Run(name, func(t *testing.T) {
+			const bearer = "frozen-output-settings-credential"
+			service, err := testservice.New(testservice.Config{Token: bearer, Namespace: "settings"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var modes []string
+			var modeMu sync.Mutex
+			dropCreate := unknownCreate
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					modeMu.Lock()
+					drop := dropCreate
+					dropCreate = false
+					modeMu.Unlock()
+					if drop {
+						connection, _, err := w.(http.Hijacker).Hijack()
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						if err := connection.Close(); err != nil {
+							t.Error(err)
+						}
+						return
+					}
+				}
+				if r.Method == http.MethodPost || r.Method == http.MethodPut {
+					modeMu.Lock()
+					modes = append(modes, r.Header.Get("X-Value-Mode"))
+					modeMu.Unlock()
+				}
+				service.ServeHTTP(w, r)
+			}))
+			t.Cleanup(func() {
+				server.Close()
+				if err := service.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			s := newWorkflowServer(t, "aws", false)
+			s.childLimit, s.requestLimit, s.objectLimit = 32, 32*workflowChildRequestLimit, 1024
+			path := filepath.Join(t.TempDir(), "configuration.json")
+			if err := os.WriteFile(path, workflowSetup(t, s, false), 0600); err != nil {
+				t.Fatal(err)
+			}
+			plugins := newNativePluginFixture(t, a, renderer)
+			run := func(phase string, readOnly bool, args ...string) workflowChild {
+				t.Helper()
+				env := append(plugins.Environment(t, path), "ENKV_EXAMPLE_TOKEN="+bearer)
+				child := workflowRunDeclaredEnvironment(t, s, cli, phase, observer.Policy{NoKMS: readOnly}, nil, env, []string{"ENKV_EXAMPLE_TOKEN"}, append(args, "--source", path, "--source-format", "json", "--json")...)
+				if child.code != 0 {
+					t.Logf("bounded public operation result: %.8192s", child.out)
+				}
+				return child
+			}
+			workflowResult(t, run("init", false, "init"), "success")
+			var source map[string]any
+			nativeGeneratedReadJSON(t, path, &source)
+			source["entries"] = map[string]any{"VALUE": map[string]any{"confidentiality": "secret", "recipients": []string{}, "source": map[string]any{"kind": "supplied"}}}
+			nativeGeneratedWriteJSON(t, path, source)
+			env := append(plugins.Environment(t, path), "ENKV_EXAMPLE_TOKEN="+bearer)
+			set := workflowRunDeclaredEnvironment(t, s, cli, "set", observer.Policy{NoKMS: true}, []byte("unchanged"), env, []string{"ENKV_EXAMPLE_TOKEN"}, "set", "--name", "VALUE", "--source", path, "--source-format", "json", "--json")
+			workflowResult(t, set, "success")
+			nativeGeneratedReadJSON(t, path, &source)
+			settings := map[string]any{"endpoint": server.URL, "namespace": "settings"}
+			source["outputs"] = map[string]any{"destinations": map[string]any{"vault": map[string]any{"plugin": a.Name, "settings": settings}}, "routing": map[string]any{"default": []string{"vault"}}}
+			nativeGeneratedWriteJSON(t, path, source)
+			workflowResult(t, run("apply", false, "apply"), "success")
+			head, _ := workflowHead(t, s)
+			selected := workflowRoot(t, s, head)
+			expectedCoordinate := nativePublicationCoordinate(t, hex.EncodeToString(selected.Domain[:]), "local-values-service/v1", server.URL+"/values/settings/VkFMVUU")
+			publish := func(action string) {
+				t.Helper()
+				child := run("apply", action == "", "publish", "--name", "VALUE")
+				state := "success"
+				if action == "" {
+					state = "no-op"
+				}
+				nativePublicationDecode(t, child, map[string][]string{expectedCoordinate: {action}}, state)
+			}
+			checkManifest := func(label string) {
+				t.Helper()
+				encodedLabel, _ := json.Marshal(label)
+				expected := append([]byte("{\"label\":"), encodedLabel...)
+				expected = append(expected, []byte(",\"number\":9007199254740993}")...)
+
+				destination := filepath.Join(t.TempDir(), "manifest.json")
+				child := run("reader", true, "manifest", "--out", destination, "--plugin", "generic-json", "--settings", "{}", "--name", "VALUE")
+				result := nativeManifestResult(t, child)
+				if child.code != 0 || result.Issuance.State != "success" || result.Delivery.Completion != "complete" {
+					t.Fatal("new consumer parameters unavailable", child.summary)
+				}
+				body, err := os.ReadFile(destination)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var manifest struct {
+					Entries []struct {
+						Content struct {
+							Destinations []struct {
+								Locator    string          `json:"consumer_locator"`
+								Parameters json.RawMessage `json:"consumer_parameters"`
+							}
+						}
+					}
+				}
+				if json.Unmarshal(body, &manifest) != nil || len(manifest.Entries) != 1 || len(manifest.Entries[0].Content.Destinations) != 1 {
+					t.Fatal("manifest partition differs")
+				}
+				row := manifest.Entries[0].Content.Destinations[0]
+				if row.Locator != server.URL+"/values/settings/VkFMVUU" || !bytes.Equal(row.Parameters, expected) {
+					t.Fatal("frozen renderer lost consumer bytes or locator", string(row.Parameters))
+				}
+			}
+
+			if acknowledged {
+				publish("create-with-value")
+			}
+
+			var originalAttempt string
+			var originalMarker []byte
+			if unknownCreate {
+				first := nativePublicationUnknown(t, run("apply", false, "publish", "--name", "VALUE"), expectedCoordinate, []string{"create-with-value"})
+				originalAttempt = *first.Payload.Entries[0].Actions[0].Attempt
+				originalMarker = nativePublicationRows(nativePublicationSelectedParts(t, s))[fmt.Sprintf("%d/%s", contract.PublicationMarkerSupportKind, originalAttempt)]
+				if len(originalMarker) == 0 {
+					t.Fatal("original uncertain creation absent")
+				}
+			}
+			for i := range plugins.builds {
+				if plugins.builds[i].Name == a.Name {
+					plugins.builds[i] = b
+				}
+			}
+			workflowResult(t, run("apply", false, "apply"), "success")
+			if unknownCreate {
+				retry := run("apply", false, "publish", "--name", "VALUE", "--republish-after-unknown", originalAttempt)
+				var result nativePublicationOutput
+				if retry.code != 0 || json.Unmarshal(retry.out, &result) != nil || result.State != "success" || len(result.Payload.Entries) != 1 || len(result.Payload.Entries[0].Actions) != 1 {
+					t.Fatal("qualified compatible retry failed", retry.summary)
+				}
+				action := result.Payload.Entries[0].Actions[0]
+				if action.Action == nil || *action.Action != "create-with-value" || action.Attempt == nil || *action.Attempt == originalAttempt || action.Disposition != "acknowledged" || !action.Late || !slices.Equal(action.Blockers, []string{originalAttempt}) {
+					t.Fatal("retry lost exact old unknown or new owned birth")
+				}
+				checkManifest("first")
+				oldKey, err := stateformat.Key(s.prefix, head.Core.Root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				nativeMaterializationGC(t, s, cli, path, oldKey)
+				checkManifest("first")
+				rows := nativePublicationRows(nativePublicationSelectedParts(t, s))
+				if !bytes.Equal(originalMarker, rows[fmt.Sprintf("%d/%s", contract.PublicationMarkerSupportKind, originalAttempt)]) {
+					t.Fatal("GC lost or changed the attestation anchor")
+				}
+				source["outputs"] = map[string]any{"destinations": map[string]any{}, "routing": map[string]any{}}
+				nativeGeneratedWriteJSON(t, path, source)
+				workflowResult(t, run("apply", false, "apply"), "success")
+				beforeDelete := service.Counts()
+				blocked := run("apply", true, "publish", "--delete-coordinate", expectedCoordinate+"="+b.Name)
+				if blocked.code != 2 || service.Counts() != beforeDelete {
+					t.Fatal("retained old unknown did not guard deletion")
+				}
+				deleted := run("apply", false, "publish", "--delete-coordinate", expectedCoordinate+"="+b.Name, "--republish-after-unknown", originalAttempt)
+				if deleted.code != 0 || json.Unmarshal(deleted.out, &result) != nil || result.State != "success" || len(result.Payload.Entries) != 1 || len(result.Payload.Entries[0].Actions) != 1 || result.Payload.Entries[0].Actions[0].Action == nil || *result.Payload.Entries[0].Actions[0].Action != "delete-owned" || result.Payload.Entries[0].Actions[0].Disposition != "acknowledged" || service.Counts().ValueDeletes != beforeDelete.ValueDeletes+1 {
+					t.Fatal("original retained deletion did not complete", deleted.summary)
+				}
+				return
+			}
+			if acknowledged {
+				publish("")
+				if service.Counts().ValueWrites != 0 {
+					t.Fatal("compatible record format rewrote the value")
+				}
+			} else {
+				publish("create-with-value")
+			}
+			baseline := service.Counts()
+			settings["mode"] = " TEXT "
+			nativeGeneratedWriteJSON(t, path, source)
+			workflowResult(t, run("apply", false, "apply"), "success")
+			if service.Counts() != baseline {
+				t.Fatal("apply wrote the output")
+			}
+			publish("write-value")
+			if service.Counts().ValueWrites != baseline.ValueWrites+1 {
+				t.Fatal("changed write setting did not send exactly once")
+			}
+			publish("")
+			settings["mode"] = "text"
+			nativeGeneratedWriteJSON(t, path, source)
+			workflowResult(t, run("apply", false, "apply"), "no-op")
+			publish("")
+			settings["consumer"] = "reader-Ω"
+			nativeGeneratedWriteJSON(t, path, source)
+			workflowResult(t, run("apply", false, "apply"), "success")
+			publish("")
+			if service.Counts().ValueWrites != baseline.ValueWrites+1 {
+				t.Fatal("equivalent or consumer-only setting rewrote the value")
+			}
+			checkManifest("reader-Ω")
+			modeMu.Lock()
+			captured := slices.Clone(modes)
+			modeMu.Unlock()
+			if len(captured) != 2 || captured[0] != "" || captured[1] != "text" {
+				t.Fatal("write settings did not reach the exact provider request", captured)
+			}
+		})
+	}
+	after, err := artifact.ExecutableIdentity(t.Context(), cli)
+	if err != nil || after != before {
+		t.Fatal("compatible builds changed the frozen CLI", err)
 	}
 }

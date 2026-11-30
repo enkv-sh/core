@@ -19,7 +19,7 @@ func NewCrypto(configs []KeyAccessConfig) (contract.Crypto, error) {
 		}
 		routes[i] = route
 	}
-	runtime, err := enkvcrypto.New(contract.AWS, routes)
+	runtime, err := enkvcrypto.New(Contracts(), routes)
 	if err != nil {
 		return nil, ErrConstruction
 	}

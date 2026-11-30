@@ -226,6 +226,9 @@ func EncodeAdministrativeIndexPages(v AdministrativeIndex) ([]AdministrativeInde
 }
 
 func DecodeAdministrativeIndexPages(pages []AdministrativeIndexPage) (AdministrativeIndex, error) {
+	return (AdministrativeEncoding{}).DecodeAdministrativeIndexPages(pages)
+}
+func (e AdministrativeEncoding) DecodeAdministrativeIndexPages(pages []AdministrativeIndexPage) (AdministrativeIndex, error) {
 	if len(pages) == 0 || len(pages) > contract.MaxChildPages {
 		return AdministrativeIndex{}, ErrFormat
 	}
@@ -259,7 +262,7 @@ func DecodeAdministrativeIndexPages(pages []AdministrativeIndexPage) (Administra
 	if string(r.take(7)) != string(start(byte(contract.AdministrativeIndexKind)).b) {
 		return AdministrativeIndex{}, ErrFormat
 	}
-	index, err := decodeAdministrativeIndex(r, length)
+	index, err := e.decodeIndex(r, length)
 	if err != nil || index.Domain != first.Domain || index.Object != first.LogicalObject {
 		return AdministrativeIndex{}, ErrFormat
 	}
@@ -271,6 +274,9 @@ func DecodeAdministrativeIndexPages(pages []AdministrativeIndexPage) (Administra
 // field which crosses a shard boundary is copied; no encoded index is joined.
 // Tentative metadata is returned only after complete wire and semantic checks.
 func DecodeAdministrativeIndexSource(refs []Ref, read func(Ref) ([]byte, error)) (AdministrativeIndex, error) {
+	return (AdministrativeEncoding{}).DecodeAdministrativeIndexSource(refs, read)
+}
+func (e AdministrativeEncoding) DecodeAdministrativeIndexSource(refs []Ref, read func(Ref) ([]byte, error)) (AdministrativeIndex, error) {
 	if len(refs) == 0 || len(refs) > contract.MaxChildPages || read == nil {
 		return AdministrativeIndex{}, ErrFormat
 	}
@@ -316,7 +322,7 @@ func DecodeAdministrativeIndexSource(refs []Ref, read func(Ref) ([]byte, error))
 	if string(r.take(7)) != string(start(byte(contract.AdministrativeIndexKind)).b) {
 		return AdministrativeIndex{}, ErrFormat
 	}
-	index, err := decodeAdministrativeIndex(r, r.total)
+	index, err := e.decodeIndex(r, r.total)
 	if r.err != nil {
 		return AdministrativeIndex{}, r.err
 	}

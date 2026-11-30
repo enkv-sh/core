@@ -13,6 +13,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"enkv.sh/compositions/configuration"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"fmt"
 	"math/big"
 	"net"
@@ -229,6 +232,10 @@ func readerFixtureInput(basis contract.GenesisDescriptorCore, family contract.Fa
 	if family == contract.AWS {
 		region, owner = "us-east-1", "123456789012"
 	}
+	location, valid := configuration.CanonicalStoreLocation(family, region, "fixture-bucket", "fixture", owner)
+	if !valid {
+		panic("invalid Reader fixture location")
+	}
 	signing := basis.NormalSigning
 	desired := contract.PublicConfiguration{
 		Entries: readerPresent([]contract.PublicEntry{
@@ -238,7 +245,7 @@ func readerFixtureInput(basis contract.GenesisDescriptorCore, family contract.Fa
 			{Name: "secret", Class: readerPresent(uint8(contract.Secret)), Source: readerPresent(uint8(contract.Supplied)), Memberships: readerPresent(members)},
 		}),
 		Recipients: readerPresent([]contract.PublicRecipient{}), OutputBindings: readerPresent([]contract.PublicOutputBinding{}), Routing: readerPresent([]contract.PublicRoutingRule{}),
-		Store:     contract.PublicStoreSettings{DomainID: readerPresent(basis.DomainID), Provider: readerPresent(family), ConstructionProfile: readerPresent(uint16(contract.StoreConstructionProfile)), Region: readerPresent(region), Bucket: readerPresent("fixture-bucket"), Prefix: readerPresent("fixture"), ExpectedOwner: readerPresent(owner)},
+		Store:     contract.PublicStoreSettings{DomainID: readerPresent(basis.DomainID), Provider: readerPresent(family), ConstructionProfile: readerPresent(uint16(contract.StoreConstructionProfile)), Region: readerPresent(region), Bucket: readerPresent("fixture-bucket"), Prefix: readerPresent("fixture"), ExpectedOwner: readerPresent(owner), Location: readerPresent([]byte(location.Location)), Owner: readerPresent([]byte(location.Owner))},
 		Authority: contract.PublicAuthoritySettings{RecipientID: readerPresent(basis.AuthorityRecipientID), Signing: contract.PublicSigningSettings{Provider: readerPresent(signing.Provider), Selector: readerPresent(signing.KeySelector), PublicKey: readerPresent(signing.SPKI), Fingerprint: readerPresent(signing.Fingerprint), Role: readerPresent(signing.Role), Profile: readerPresent(signing.SigningProfile)}},
 		Recovery:  contract.PublicRecoverySettings{Enabled: readerPresent(false)},
 	}
@@ -338,7 +345,7 @@ func readerExpectedManifest(t *testing.T, head format.Head, root format.Root, ta
 		return formatted.String()
 	}
 	id := func(v contract.ID) string { return hex.EncodeToString(v[:]) }
-	envelope := fmt.Sprintf(`{"schema":"ENKV/CONSUMPTION-MANIFEST/v3","format_contract_id":"ENKV/CONSUMPTION-MANIFEST/v3","config_contract_id":"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1","observation":{"domain_id":"%s","head_revision_id":"%s","snapshot_id":"%s"},"target_recipient_id":"%s","selection":{"target_mode":"exact-recipient","entry_mode":"exact-names"},"service_filter":null,"entries":[`, id(root.Domain), id(head.Core.Revision), id(root.Snapshot), id(target))
+	envelope := fmt.Sprintf(`{"schema":"ENKV/CONSUMPTION-MANIFEST/v5","format_contract_id":"ENKV/CONSUMPTION-MANIFEST/v5","config_contract_id":"ENKV/CONSUMPTION-MANIFEST-CONFIG/v1","observation":{"domain_id":"%s","head_revision_id":"%s","snapshot_id":"%s"},"target_recipient_id":"%s","selection":{"target_mode":"exact-recipient","entry_mode":"exact-names"},"service_filter":null,"entries":[`, id(root.Domain), id(head.Core.Revision), id(root.Snapshot), id(target))
 	if empty {
 		return formatExpected(envelope + `],"excluded_entries":[],"evidence_limit":"authorized-input-and-exact-bytes"}`)
 	}
@@ -353,7 +360,7 @@ func readerExpectedManifest(t *testing.T, head format.Head, root format.Root, ta
 			if index != 0 {
 				envelope += ","
 			}
-			envelope += fmt.Sprintf(`{"destination_id":"%s","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"%s","consumer_locator":"%s","target_contract_id":"fixture/target/v1","canonical_target":"%s","target_data_base64":"%s","payload_encoding":"%s","consumer_policy":%s}`, profile.destination, id(bindings[profile.destination]), id(entries[name]), profile.provider, profile.locator, profile.slot, base64.StdEncoding.EncodeToString([]byte("target:"+profile.slot)), encoding, readerFixturePolicyJSON(root.Domain, profile.policy))
+			envelope += fmt.Sprintf(`{"destination_id":"%s","binding_incarnation_id":"%s","entry_incarnation_id":"%s","service_contract_id":"%s","consumer_locator":"%s","target_contract_id":"fixture/target/v1","canonical_target":"%s","target_data_base64":"%s","payload_encoding":"%s","consumer_parameters":{},"consumer_policy":%s}`, profile.destination, id(bindings[profile.destination]), id(entries[name]), profile.provider, profile.locator, profile.slot, base64.StdEncoding.EncodeToString([]byte("target:"+profile.slot)), encoding, readerFixturePolicyJSON(root.Domain, profile.policy))
 		}
 		envelope += `]}}`
 	}
@@ -461,7 +468,7 @@ func TestInstalledReaderCompositionsCompareAndIssueFiveDestinationManifest(t *te
 				t.Fatal("fixture differs from independent setup basis")
 			}
 			desired := readerFixtureInput(basis, a.Family)
-			descriptor := contract.Descriptor{Family: a.Family, Identity: basis.StoreID, Coordinate: basis.CoordinateID, NonBody: basis.NonBodyID, Prefix: "fixture", HeadKey: "fixture/HEAD"}
+			descriptor := contract.Descriptor{Checks: qualifiedcell.Checks(a.Family), Contracts: providercell.Contracts(a.Family), Family: a.Family, Identity: basis.StoreID, Coordinate: basis.CoordinateID, NonBody: basis.NonBodyID, Prefix: "fixture", HeadKey: "fixture/HEAD"}
 			publicBasis := core.PublicBasis{Descriptor: bytes.Clone(public.Descriptor)}
 			h := &readerHTTPFixture{archive: a, reads: make(map[string]int)}
 			transport, stop := readerHTTPTransport(t, h, []string{"s3.us-east-1.amazonaws.com", "storage.australia-southeast1.rep.googleapis.com"})

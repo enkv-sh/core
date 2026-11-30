@@ -3,6 +3,7 @@ package compositiongcp
 import (
 	"bytes"
 	"context"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 	"time"
 
@@ -88,7 +89,7 @@ func planningBindingMatches(c provider.KeyAccessConfig, b contract.KMSBinding) b
 	if _, err := contract.KMSBindingLength(b); err != nil {
 		return false
 	}
-	key, ok := contract.ParseGCPKeySelector(b.KeySelector, false)
+	key, ok := gcpkeyselector.Parse(b.KeySelector, false)
 	return ok && key.Project == c.Project && key.Region == c.Region && c.Endpoint == "https://"+key.Region+"-cloudkms.googleapis.com/"
 }
 
@@ -111,7 +112,7 @@ func newPlanningCustody(ctx context.Context, installed provider.KeyAccessConfig,
 	if err != nil {
 		return nil, contract.PlanningAdmissionError{Code: contract.CryptoCustodyUnavailable}
 	}
-	custody, err := privatecrypto.NewPlanningCustody(ctx, &bindingDecryptor{route: route, binding: actual}, admission)
+	custody, err := privatecrypto.NewPlanningCustody(ctx, &bindingDecryptor{route: route, binding: actual}, provider.Contracts(), admission)
 	if err != nil {
 		code := contract.CryptoCustodyUnavailable
 		if errors.Is(err, privatecrypto.ErrAdmission) {

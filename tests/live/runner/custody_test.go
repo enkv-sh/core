@@ -52,7 +52,7 @@ func liveCustodyBindings(c liveSettings, domain contract.ID) ([]contract.Binding
 		}
 		rows = append(rows, contract.BindingTableRow{SubjectKind: input.kind, SubjectID: fixtureID(domain, input.label), Binding: binding})
 	}
-	if c.RecoveryMode == "enabled" && !contract.IndependentKMSBindings(rows[0].Binding, rows[2].Binding) {
+	if c.RecoveryMode == "enabled" && !contract.ReleasedKMSBindingsIndependent(rows[0].Binding, rows[2].Binding) {
 		return nil, contract.ErrRecord
 	}
 	slices.SortFunc(rows, func(a, b contract.BindingTableRow) int {

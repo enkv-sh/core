@@ -3,6 +3,8 @@ package core
 import (
 	"bytes"
 	"context"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"reflect"
 	"sync"
 	"testing"
@@ -38,7 +40,7 @@ func materializationAdmissionFixture(t *testing.T) (context.Context, publicSelec
 		selected.image.pages[0].Slots[slot] = &contract.ValueEntry{Name: name, Incarnation: contract.ID{byte(31 + slot)}, ValueState: contract.ID{byte(41 + slot)}, OriginSnapshot: contract.ID{51}, OriginTransition: contract.ID{52}, ValueSource: contract.Supplied, ConfidentialityClass: contract.Plain, Recipients: []contract.ID{recipient}, ValueBytes: []byte(name + " plain"), InputEncoding: contract.InputEncodingRaw, OutputEncoding: contract.OutputEncodingRaw, ContentLength: uint32(len([]byte(name + " plain"))), RetainedLength: uint32(len([]byte(name + " plain")))}
 	}
 	installation := MaterializationInstallation{SourcePins: installedAdministrativeTestPins(), CredentialRoute: contract.ID{61}, Target: contract.MaterializationTarget{Path: "/private/materialized.env", SurfaceID: contract.ID{62}, Format: contract.MaterializationDotenvFormat, NativeProfile: contract.MaterializationNativeFileProfile}}
-	installation.Reader.ExpectedStore = contract.Descriptor{Family: contract.GCP, Identity: contract.ID{63}, Coordinate: contract.ID{64}, NonBody: contract.ID{65}, Prefix: "fixture", HeadKey: "fixture/HEAD"}
+	installation.Reader.ExpectedStore = contract.Descriptor{Checks: qualifiedcell.Checks(contract.GCP), Contracts: providercell.Contracts(contract.GCP), Family: contract.GCP, Identity: contract.ID{63}, Coordinate: contract.ID{64}, NonBody: contract.ID{65}, Prefix: "fixture", HeadKey: "fixture/HEAD"}
 	selected.basis.reader.descriptor = installation.Reader.ExpectedStore
 	request, err := contract.OwnMaterializationRequest(contract.MaterializationRequest{RequestNonce: contract.ID{71}, Names: []string{"Z", "A"}})
 	if err != nil {
@@ -378,7 +380,7 @@ func TestMaterializationAdmissionAuthorizesEveryMixedEntryBeforeHandoff(t *testi
 			authority, other := image.authorityID, contract.ID{12}
 			plain := *image.image.pages[0].Slots[1]
 			state := &StateSession{admission: openAdmission{domain: image.image.root.Domain, recipient: authority}, root: image.image.root, recipients: image.image.recipients}
-			state.root.CurrentAccess.Core.CryptoSupportID = contract.CryptoSupportID()
+			state.root.CurrentAccess.Core.CryptoSupportID = providercell.Contracts(contract.GCP).CryptoSupportID()
 			state.root.CurrentAccess.Core.CompatibilityID = contract.CompatibilityID()
 			state.root.CurrentAccess.Core.Provider = contract.GCP
 			observationCurrentSecret(t, state, []contract.ID{authority, other}, contract.ID{101})

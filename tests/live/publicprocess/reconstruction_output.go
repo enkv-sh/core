@@ -18,9 +18,16 @@ import (
 // The caller supplies an isolated exact copy as the output predecessor. The
 // installed reconstruction and separately retained basis supply all new facts.
 func emitReconstructedPair(ctx context.Context, source *configuration.Pair, model *configuration.Model, projection *core.ReconstructionProjection, output string) (err error) {
+	stage := preparationReconstructionOutput
+	defer func() {
+		if err != nil {
+			err = publicPreparationFailure{stage: stage, cause: err}
+		}
+	}()
 	if source == nil || model == nil || source.Editable == nil || source.Generated == nil || !filepath.IsAbs(output) || filepath.Clean(output) != output || filepath.Dir(output) == filepath.Dir(source.Editable.OriginalPath()) {
 		return errRetainedPreparation
 	}
+	stage = preparationReconstructionBasis
 	basis, _, _, err := publicSourceBasis(model)
 	if err != nil {
 		return err
@@ -29,18 +36,22 @@ func emitReconstructedPair(ctx context.Context, source *configuration.Pair, mode
 	if _, err := rand.Read(fileID[:]); err != nil || fileID.IsZero() {
 		return errors.Join(errRetainedPreparation, err)
 	}
+	stage = preparationReconstructionModel
 	current, err := compositionfull.ReconstructionConfiguration(ctx, projection, basis, compositionfull.ReconstructionConfigurationOptions{Name: model.DomainName, FileID: fileID})
 	if err != nil {
 		return err
 	}
+	stage = preparationReconstructionCapture
 	session, err := configuration.BeginEdit(ctx, output, source.Format)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, session.Close()) }()
+	stage = preparationReconstructionPair
 	if !capturedPublicPair(source).matches(session.Pair()) {
 		return errRetainedPreparation
 	}
+	stage = preparationReconstructionIndependence
 	for _, before := range []*configuration.Image{source.Editable, source.Generated} {
 		info, err := os.Stat(before.OriginalPath())
 		if err != nil {
@@ -58,6 +69,7 @@ func emitReconstructedPair(ctx context.Context, source *configuration.Pair, mode
 			}
 		}
 	}
+	stage = preparationReconstructionStage
 	candidate, _, err := session.Stage(ctx, func(out io.Writer) error {
 		return configuration.EmitGenerated(out, current)
 	}, func(out io.Writer, reference string) error {
@@ -69,8 +81,10 @@ func emitReconstructedPair(ctx context.Context, source *configuration.Pair, mode
 	if err != nil {
 		return err
 	}
+	stage = preparationReconstructionCommit
 	if _, err = session.Commit(ctx, candidate); err != nil {
 		return closeEditObservation(err)
 	}
+	stage = preparationReconstructionUnchanged
 	return source.CheckUnchanged(ctx)
 }

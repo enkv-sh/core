@@ -85,7 +85,7 @@ func (plan *publicationPlan) preparePublicationClose(ctx context.Context, s *Sta
 			if coordinate.OwnerState != contract.PublicationOwnerQualified || publicationStampAfter(order, marker.PublicationIncarnationID, marker.AdmissionOrdinal, prior.PublicationIncarnationID, prior.AdmissionOrdinal) {
 				// A late birth retains the current active/retired binding and its frozen
 				// deletion inputs. A changed target cannot replace an older obligation.
-				if marker.Projection.BindingIncarnationID != coordinate.LastBindingIncarnationID || marker.Projection.EntryIncarnationID != coordinate.LastEntryIncarnationID || marker.Projection.TargetRowDigest != coordinate.DeletionTargetRowDigest || marker.BirthServiceContractID != coordinate.ServiceContractID || marker.BirthTargetContractID != coordinate.DeletionTargetContractID {
+				if marker.Projection.BindingIncarnationID != coordinate.LastBindingIncarnationID || marker.Projection.EntryIncarnationID != coordinate.LastEntryIncarnationID || !contract.PublicationRetainedCreationMatches(coordinate, marker) {
 					return nil, refused(InvalidRelation)
 				}
 				if coordinate.LocatorRequiresCreation {
@@ -118,7 +118,7 @@ func (plan *publicationPlan) preparePublicationClose(ctx context.Context, s *Sta
 			coordinate.LastDeleteAckAttemptID, coordinate.LastDeleteAckIncarnationID, coordinate.LastDeleteAckOrdinal = marker.AttemptID, marker.PublicationIncarnationID, marker.AdmissionOrdinal
 		}
 	}
-	if marker.State == contract.PublicationQualifiedNoEffectState && coordinate.OwnerState == contract.PublicationOwnerUncertainCreate && (marker.Projection.Action == contract.PublicationCreateEmpty || marker.Projection.Action == contract.PublicationCreateWithValue) && marker.Projection.BindingIncarnationID == coordinate.LastBindingIncarnationID && marker.Projection.EntryIncarnationID == coordinate.LastEntryIncarnationID && marker.Projection.TargetRowDigest == coordinate.DeletionTargetRowDigest {
+	if marker.State == contract.PublicationQualifiedNoEffectState && coordinate.OwnerState == contract.PublicationOwnerUncertainCreate && (marker.Projection.Action == contract.PublicationCreateEmpty || marker.Projection.Action == contract.PublicationCreateWithValue) && marker.Projection.BindingIncarnationID == coordinate.LastBindingIncarnationID && marker.Projection.EntryIncarnationID == coordinate.LastEntryIncarnationID && contract.PublicationRetainedCreationMatches(coordinate, marker) {
 		uncertain, possible, late := false, false, false
 		for _, other := range selected.markers {
 			if other.CoordinateID != coordinate.CoordinateID {
@@ -126,7 +126,7 @@ func (plan *publicationPlan) preparePublicationClose(ctx context.Context, s *Sta
 			}
 			create := other.Projection.Action == contract.PublicationCreateEmpty || other.Projection.Action == contract.PublicationCreateWithValue
 			open := other.State == contract.PublicationMayHaveEntered || other.State == contract.PublicationUnknown
-			uncertain = uncertain || create && open && other.Projection.BindingIncarnationID == coordinate.LastBindingIncarnationID && other.Projection.EntryIncarnationID == coordinate.LastEntryIncarnationID && other.Projection.TargetRowDigest == coordinate.DeletionTargetRowDigest
+			uncertain = uncertain || create && open && other.Projection.BindingIncarnationID == coordinate.LastBindingIncarnationID && other.Projection.EntryIncarnationID == coordinate.LastEntryIncarnationID && contract.PublicationRetainedCreationMatches(coordinate, other)
 			possible = possible || create && (open || other.State == contract.PublicationAcknowledged)
 			late = late || other.LateEffectRisk != 0
 		}

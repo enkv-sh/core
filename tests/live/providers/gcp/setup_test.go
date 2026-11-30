@@ -330,7 +330,7 @@ func (s *gcpSetup) put(ctx context.Context, key string, body []byte) (result con
 	var raw struct {
 		Generation string `json:"generation"`
 	}
-	if json.Unmarshal(op.body, &raw) != nil || !((contract.Token{Family: contract.GCP, Value: raw.Generation}).Valid()) || raw.Generation != strconv.FormatInt(object.Generation, 10) || object.Name != key || object.Bucket != s.bucket || object.Size != uint64(len(frozen)) || object.Crc32c != checksum || object.EventBasedHold || object.TemporaryHold || object.Retention != nil || object.RetentionExpirationTime != "" {
+	if json.Unmarshal(op.body, &raw) != nil || !gcp.Checks().AcceptsToken(contract.GCP, contract.Token{Family: contract.GCP, Value: raw.Generation}) || raw.Generation != strconv.FormatInt(object.Generation, 10) || object.Name != key || object.Bucket != s.bucket || object.Size != uint64(len(frozen)) || object.Crc32c != checksum || object.EventBasedHold || object.TemporaryHold || object.Retention != nil || object.RetentionExpirationTime != "" {
 		return contract.WriteResult{Status: contract.WriteUnknown, Reason: contract.ReasonMalformed}
 	}
 	return contract.WriteResult{Status: contract.WriteAcknowledged}
@@ -361,7 +361,7 @@ func gcpSetupWriteFailure(op *gcpSetupOperation, err error) contract.WriteResult
 func (s *gcpSetup) delete(ctx context.Context, key string, token contract.Token) (resultErr error) {
 	call := telemetry.Start(ctx, telemetry.ProviderGCP, telemetry.OpSetupDelete)
 	defer func() { finishSetupCall(call, resultErr) }()
-	if !s.validKey(key) || token.Family != contract.GCP || !token.Valid() {
+	if !s.validKey(key) || !gcp.Checks().AcceptsToken(contract.GCP, token) {
 		return gcpDeleteFailure("admission", "invalid_request", "no_send", nil, nil)
 	}
 	if key == s.head {

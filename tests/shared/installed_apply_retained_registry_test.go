@@ -13,7 +13,7 @@ import (
 
 func installedApplyGeneratedValidator(t testing.TB, selected *StateSession) *PublicConfigurationValidator {
 	t.Helper()
-	return NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	return NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 }
 
 func installedApplyCurrentInput(selected *StateSession) []ApplyEntryInput {

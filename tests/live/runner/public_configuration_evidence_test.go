@@ -884,7 +884,11 @@ func TestPublicConfigurationEvidenceHandoffRequiresWholeOriginalSet(t *testing.T
 
 // full_only: false
 func TestPublicOriginalTokenEvidenceIncludesAuthorizedRecoveryAttempts(t *testing.T) {
-	for _, name := range []string{"gcp-present", "gcp-granted-missing", "aws-granted-present", "aws-granted-missing", "legacy-source-missing"} {
+	names := []string{"gcp-present", "gcp-granted-missing", "legacy-source-missing"}
+	if liveFamily == contract.AWS {
+		names = []string{"aws-granted-present", "aws-granted-missing", "legacy-source-missing"}
+	}
+	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			inventory, store := testInventory(t)
 			dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -896,7 +900,7 @@ func TestPublicOriginalTokenEvidenceIncludesAuthorizedRecoveryAttempts(t *testin
 			inventory.image.Binding = strings.Repeat("a", 64)
 			inventory.image.Domain = contract.Hash([]byte("original source recovery domain"))
 			if strings.HasPrefix(name, "aws-") {
-				store.desc.Family = contract.AWS
+				store.configure(t, contract.AWS, store.configuration.DomainID)
 			}
 			if name == "legacy-source-missing" {
 				if records.WriteJSON(inventory.path, inventory.image, 0600) != nil {
@@ -945,7 +949,7 @@ func TestPublicOriginalTokenEvidenceIncludesAuthorizedRecoveryAttempts(t *testin
 				}
 				return testDelete(store)(ctx, got, token)
 			}
-			if strings.HasPrefix(name, "aws-") {
+			if liveFamily == contract.AWS {
 				err = recovered.recoverGrantedCleanup(t.Context(), store, remove, awsInventoryGrant(t, recovered))
 			} else if name == "gcp-granted-missing" {
 				err = recovered.recoverGrantedCleanup(t.Context(), store, remove, controlledCleanupGrant(2))

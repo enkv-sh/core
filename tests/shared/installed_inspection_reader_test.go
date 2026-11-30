@@ -18,7 +18,7 @@ import (
 
 func installedInspectionInput(t testing.TB, f installedApplyTestFixture, source *installedGeneratedReadSource) InspectionReadInstallation {
 	t.Helper()
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	return InspectionReadInstallation{Candidate: source, Construct: func(context.Context, contract.StoreConfiguration) (PublicSelectedReader, Result) {
 		return source, Result{}
 	},

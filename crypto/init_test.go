@@ -19,11 +19,22 @@ type testKeyAccess struct {
 	key                       *rsa.PrivateKey
 	binding                   contract.KMSBinding
 	publicCalls, privateCalls int
+	qualificationCount        *uint32
+	qualificationLimit        uint32
+	invalidQualificationFacts bool
+	unknownQualification      bool
 	returned                  []byte
 	started                   chan struct{}
 	release                   <-chan struct{}
 }
 
+func (a *testKeyAccess) QualificationProfile() contract.KeyQualificationProfile {
+	profile := testQualificationProfile(contract.GCP)
+	if a.qualificationLimit != 0 {
+		profile.PublicReadLimit = a.qualificationLimit
+	}
+	return profile
+}
 func (a *testKeyAccess) Family() contract.Family { return contract.GCP }
 func (a *testKeyAccess) CredentialRoute() contract.ID {
 	return contract.Hash([]byte("test private route"))
@@ -35,7 +46,18 @@ func (a *testKeyAccess) Qualify(_ context.Context, b contract.KMSBinding) KeyRes
 	if b.BindingID != a.binding.BindingID || !bytes.Equal(b.SPKI, a.binding.SPKI) {
 		return KeyResult{Status: KeyInvalid}
 	}
-	return KeyResult{Status: KeyOK, Uses: KeyUses{Completed: 3}}
+	if a.unknownQualification {
+		return KeyResult{Status: KeyUnknown, Uses: KeyUses{Unknown: 1}}
+	}
+	count := uint32(3)
+	if a.qualificationCount != nil {
+		count = *a.qualificationCount
+	}
+	facts := testQualificationFacts(b)
+	if a.invalidQualificationFacts {
+		facts.Generation = contract.ID{}
+	}
+	return KeyResult{Status: KeyOK, Uses: KeyUses{Completed: count}, Facts: facts}
 }
 func (a *testKeyAccess) Decrypt(ctx context.Context, b contract.KMSBinding, ciphertext []byte, length uint16) PrivateResult {
 	a.mu.Lock()
@@ -83,7 +105,7 @@ func initializationCustodyFixture(t *testing.T) (*Runtime, *testKeyAccess, contr
 		t.Fatal(err)
 	}
 	access := &testKeyAccess{key: key, binding: binding}
-	runtime, err := New(contract.GCP, []KeyAccess{access})
+	runtime, err := New(testProviderContracts(contract.GCP), []KeyAccess{access})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +134,7 @@ func TestInitQualificationRequiresPrivateAdmissionAndRunsOnce(t *testing.T) {
 		t.Fatal("unadmitted request used private route")
 	}
 	routes := map[contract.ID]contract.ID{binding.BindingID: access.CredentialRoute()}
-	if err := runtime.admitInit(q, contract.CryptoSupportID(), routes, routes, deadline); err != nil {
+	if err := runtime.admitInit(q, testProviderContracts(contract.GCP).CryptoSupportID(), routes, routes, deadline); err != nil {
 		t.Fatal(err)
 	}
 	reply := runtime.Exchange(metricContext, request)
@@ -155,7 +177,7 @@ func TestInitQualificationRequiresPrivateAdmissionAndRunsOnce(t *testing.T) {
 		q.Context.AdmissionID = id("expiring admission")
 		deadline = time.Now().Add(50 * time.Millisecond)
 		q.Context.Expiry = uint64(deadline.UnixNano())
-		if err := runtime.admitInit(q, contract.CryptoSupportID(), routes, routes, deadline); err != nil {
+		if err := runtime.admitInit(q, testProviderContracts(contract.GCP).CryptoSupportID(), routes, routes, deadline); err != nil {
 			t.Fatal(err)
 		}
 		select {
@@ -177,7 +199,7 @@ func TestInitQualificationRequiresPrivateAdmissionAndRunsOnce(t *testing.T) {
 		q.Context.AdmissionID = id("cancelled admission")
 		deadline = time.Now().Add(time.Minute)
 		q.Context.Expiry = uint64(deadline.UnixNano())
-		if err := runtime.admitInit(q, contract.CryptoSupportID(), routes, routes, deadline); err != nil {
+		if err := runtime.admitInit(q, testProviderContracts(contract.GCP).CryptoSupportID(), routes, routes, deadline); err != nil {
 			t.Fatal(err)
 		}
 		request.Body, err = contract.EncodeCryptoQualifyInitKeysRequest(q)
@@ -199,7 +221,7 @@ func TestInitQualificationRequiresPrivateAdmissionAndRunsOnce(t *testing.T) {
 	t.Run("overlapping-requests-accept-only-once", func(t *testing.T) {
 		runtime.retireInit()
 		q.Context.AdmissionID = id("concurrent admission")
-		if err := runtime.admitInit(q, contract.CryptoSupportID(), routes, routes, deadline); err != nil {
+		if err := runtime.admitInit(q, testProviderContracts(contract.GCP).CryptoSupportID(), routes, routes, deadline); err != nil {
 			t.Fatal(err)
 		}
 		request.Body, err = contract.EncodeCryptoQualifyInitKeysRequest(q)
@@ -227,7 +249,7 @@ func TestInitQualificationRequiresPrivateAdmissionAndRunsOnce(t *testing.T) {
 	t.Run("cancellation-joins-late-private-response", func(t *testing.T) {
 		runtime.retireInit()
 		q.Context.AdmissionID = id("late response admission")
-		if err := runtime.admitInit(q, contract.CryptoSupportID(), routes, routes, deadline); err != nil {
+		if err := runtime.admitInit(q, testProviderContracts(contract.GCP).CryptoSupportID(), routes, routes, deadline); err != nil {
 			t.Fatal(err)
 		}
 		request.Body, err = contract.EncodeCryptoQualifyInitKeysRequest(q)
@@ -263,4 +285,47 @@ func TestInitQualificationRequiresPrivateAdmissionAndRunsOnce(t *testing.T) {
 		access.started = nil
 		access.release = nil
 	})
+}
+
+// full_only: false
+func TestInitQualificationUsesCompleteFactsWithinAdmittedCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		count            uint32
+		missing, unknown bool
+		success          bool
+	}{
+		{name: "one-complete-read", count: 1, success: true},
+		{name: "two-complete-reads", count: 2, success: true},
+		{name: "zero-noncached-reads", count: 0},
+		{name: "excess-reads", count: 3},
+		{name: "missing-generation", count: 1, missing: true},
+		{name: "unknown-public-read", count: 1, unknown: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runtime, route, q, request, deadline := initializationCustodyFixture(t)
+			route.qualificationCount = &tc.count
+			route.qualificationLimit = 2
+			route.invalidQualificationFacts = tc.missing
+			route.unknownQualification = tc.unknown
+			routes := map[contract.ID]contract.ID{route.binding.BindingID: route.CredentialRoute()}
+			if err := runtime.admitInit(q, testProviderContracts(contract.GCP).CryptoSupportID(), routes, routes, deadline); err != nil {
+				t.Fatal(err)
+			}
+			reply := runtime.Exchange(context.Background(), request)
+			if (reply.ResultCode == contract.CryptoSuccess) != tc.success {
+				t.Fatal("qualification outcome", reply.ResultCode)
+			}
+			if tc.success {
+				if len(reply.KeyUseRows) != 2 || reply.KeyUseRows[0].Count != tc.count || route.privateCalls != 1 {
+					t.Fatal("actual public count or separate private probe lost")
+				}
+			} else if route.privateCalls != 0 {
+				t.Fatal("incomplete public qualification reached a private probe")
+			}
+			if tc.unknown && (len(reply.KeyUseRows) != 1 || reply.KeyUseRows[0].Outcome != contract.KeyUseUnknown || reply.KeyUseRows[0].Count != 1) {
+				t.Fatal("unknown public attempt was lost")
+			}
+		})
+	}
 }

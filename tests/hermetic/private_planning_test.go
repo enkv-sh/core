@@ -19,7 +19,7 @@ func installedPlanningFixture(t *testing.T, env fixtureEnvironment, selected *St
 	t.Helper()
 	candidate := candidateProbeForSelected(t, env, selected)
 	source := &constructedReadProbe{store: env.Store, descriptor: env.Store.Descriptor(), configuration: env.Store.(contract.StoreConfigurationSource).StoreConfiguration()}
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	digest, err := PlanningInputDigest(public, inputs)
 	if err != nil {
 		t.Fatal(err)
@@ -384,7 +384,7 @@ func TestPlanningEmptyScopeDoesNotAcquirePrivateRoute(t *testing.T) {
 func TestPlanningDisplaySelectorsRefuseBeforePrivateAcquisition(t *testing.T) {
 	ctx, cancel, env, selected, public := comparisonGeneratedFixture(t)
 	defer cancel()
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	plain := ""
 	found := false
 	for _, entry := range public.Entries.Value {

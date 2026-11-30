@@ -27,6 +27,13 @@ type successionBatchWitness struct {
 	final, frozen, claim bool
 }
 
+func (w *successionBatchWitness) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := w.Crypto.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
+}
+
 func (w *successionBatchWitness) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
 	w.t.Helper()
 	if w.store.creates != w.creates || w.store.cas != w.cas {
@@ -115,7 +122,10 @@ func TestSuccessionBoundsMaximumMaterialsUseMultipleBatches(t *testing.T) {
 	public, private := keys.Calls()
 	candidate, result := before.PrepareSuccession(ctx, permit, SuccessionSigners{Authorizer: env.Trust})
 	if candidate == nil || !witness.claim || witness.materials != 512 || witness.batches < 2 {
-		t.Fatal("maximum succession did not prepare and claim complete coverage", result)
+		t.Fatal("maximum succession did not prepare and claim complete coverage", result,
+			"permit_used", permit.used, "deadline_valid", validPrivateDeadline(permit.deadline),
+			"admission_valid", before.admission.valid(before.store), "batches", witness.batches,
+			"materials", witness.materials, "final", witness.final, "frozen", witness.frozen, "claimed", witness.claim)
 	}
 	t.Logf("materials=%d ordinary_wraps=%d batches=%d maximum_input_region=%d input_region_limit=%d", witness.materials, before.root.SecretOrdinaryWrapCount, witness.batches, witness.maxInput, contract.AccessBatchLimit)
 	if p, k := keys.Calls(); p-public != 1 || k-private != 513 {

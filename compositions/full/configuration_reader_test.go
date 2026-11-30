@@ -3,6 +3,7 @@ package compositionfull
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -209,7 +210,7 @@ func validateReaderFixtureSource(ctx context.Context, trusted, source *configura
 	if err := configurationNormalizationSourceCheck(trusted, source)(ctx); err != nil {
 		return core.PublicConfigurationValidation{}, nil, nil, err
 	}
-	validator := core.NewPublicConfigurationValidator(func(ctx context.Context, id string, destination contract.OutputDestination, name string, encoding uint8) (contract.OutputTarget, error) {
+	validator := core.NewPublicConfigurationValidator(publicProviderSelection, func(ctx context.Context, id string, destination contract.OutputDestination, name string, encoding uint8) (contract.OutputTarget, error) {
 		for _, binding := range model.Outputs {
 			if binding.DestinationID == id && binding.Plugin == "fixture-"+id {
 				return readerFixtureInterpretOutput(ctx, id, destination, name, encoding)
@@ -413,7 +414,15 @@ func TestCandidatePairCannotReplaceTrustedConstruction(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			result := compareReaderFixture(ctx, contract.Hash([]byte("candidate cannot replace baseline")), baseline.pair, candidate.pair, open)
-			expected := []contract.ComparisonChange{{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldBucket}, Action: contract.ComparisonChanged, Before: proposedSide(contract.ComparisonText(baseline.archive.Location.Bucket)), After: proposedSide(contract.ComparisonText("different-bucket"))}}
+			location := func(bucket string) contract.ComparisonBytes {
+				var image []byte
+				for _, value := range []string{baseline.archive.Location.Region, bucket, baseline.archive.Location.PrefixBeforeHEAD} {
+					image = binary.BigEndian.AppendUint32(image, uint32(len(value)))
+					image = append(image, value...)
+				}
+				return contract.ComparisonBytes(image)
+			}
+			expected := []contract.ComparisonChange{{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldStoreLocation}, Action: contract.ComparisonChanged, Before: proposedSide(location(baseline.archive.Location.Bucket)), After: proposedSide(location("different-bucket"))}}
 			if result.Verdict != contract.ComparisonMismatch || result.StateResult != contract.ReaderSuccess || calls != 1 || len(result.Diagnostics) != 0 || !reflect.DeepEqual(result.Changes, expected) {
 				t.Fatal("candidate altered verification or lost desired difference", result.Verdict, result.StateResult, result.Diagnostics)
 			}

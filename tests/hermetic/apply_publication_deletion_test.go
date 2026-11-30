@@ -11,7 +11,9 @@ import (
 
 // full_only: false
 func TestApplyPublicationLateRetainedDeletionConflictKeepsWholeVector(t *testing.T) {
-	f, env, selection, base, staging := nativePublicationFixture(t, false)
+	env := memoryScenarioEnvironment(t)
+	slots := publicationScenarioOrderedSlots(env.Domain, []string{"plain-target-a", "plain-target-b"})
+	f, env, selection, base, staging := nativePublicationFixtureEnvironment(t, env, false, slots[1])
 	recorder := newPublicationDiagnosticCapture()
 	ctx, cancel := context.WithTimeout(telemetry.WithCapability(t.Context(), telemetry.NewCapability(nil, recorder.recorder)), 2*time.Minute)
 	defer cancel()
@@ -20,9 +22,9 @@ func TestApplyPublicationLateRetainedDeletionConflictKeepsWholeVector(t *testing
 	assertNativePublicationJoined(t, recorder, staging, 1)
 	retired, birth := created.Output.Entries[0].CoordinateID, created.Output.Entries[0].Actions[0].AttemptID
 	publicationEngineReopen(t, f)
-	// The independent coordinate hash helper fixes the live write before the
-	// retained delete. Completion order cannot change the requested vector order.
-	slot := publicationScenarioOrderedSlot(t, env.Domain, "plain-target-live-", []string{"plain-target"}, false)
+	// Both coordinates were selected before creation, with the live write first.
+	// Completion order cannot change the requested vector order.
+	slot := slots[0]
 	entries := []ApplyEntryInput{{Name: "live", ValueSource: contract.Supplied, ConfidentialityClass: contract.Plain, InputEncoding: contract.InputEncodingRaw, OutputEncoding: contract.OutputEncodingRaw, Recipients: []contract.ID{f.session.admission.recipient}, InputBytes: []byte("private data")}}
 	output := nativePublicationOutput(entries, []uint64{1, 9})
 	hermeticRetargetOutput(&output.bindings[0].targets[0].target, slot, slot)

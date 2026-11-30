@@ -3,7 +3,7 @@ package contract
 // Check every variable field that Own copies before any complete clone. These
 // are structural limits; later admission still checks selector correspondence.
 func normalOutputOwnershipBounds(v *NormalOutputTransition) error {
-	if len(v.Bindings) > MaxOutputBindings || len(v.Routes) > MaxPublicRoutingRules || len(v.Groups) > CryptoMaxValueEntries ||
+	if len(v.Continuity) > MaxOutputTargets || len(v.Bindings) > MaxOutputBindings || len(v.Routes) > MaxPublicRoutingRules || len(v.Groups) > CryptoMaxValueEntries ||
 		len(v.EntriesBefore) > CryptoMaxValueEntries || len(v.Intent) > CryptoMaxValueEntries || len(v.Slots) > CryptoMaxValueEntries {
 		return ErrRecordCapacity
 	}
@@ -48,6 +48,9 @@ func normalOutputOwnershipBounds(v *NormalOutputTransition) error {
 		for _, named := range binding.Targets {
 			target := named.Target
 			if len(named.Name) > CryptoMaxName || len(target.ServiceContractID) > 256 || len(target.CanonicalTarget) > 1024 || len(target.ConsumerLocator) > 1024 || len(target.TargetContractID) > 256 || len(target.TargetData) > 4096 {
+				return ErrRecordCapacity
+			}
+			if _, valid := OutputTargetVariableBytes(target); !valid {
 				return ErrRecordCapacity
 			}
 			if err := writeOutputTargetFieldsTo(target, &declaration); err != nil {

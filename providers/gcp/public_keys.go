@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/pem"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"strconv"
 
 	"enkv.sh/core/contract"
@@ -20,7 +21,7 @@ type publicEncryptionLookup struct {
 }
 
 func newPublicEncryptionLookup(ctx context.Context, c KeyAccessConfig) (*publicEncryptionLookup, error) {
-	if !sdkEnvironmentAdmitted() || c.Client == nil || c.Client.http == nil || c.Client.credentials == nil || c.CredentialRoute.IsZero() || !contract.GCPEncryptionProjectValid(c.Project) || !regionPattern.MatchString(c.Region) || c.Endpoint != KMSEndpoint(c.Region) {
+	if !sdkEnvironmentAdmitted() || c.Client == nil || c.Client.http == nil || c.Client.credentials == nil || c.CredentialRoute.IsZero() || !gcpkeyselector.ProjectValid(c.Project) || !regionPattern.MatchString(c.Region) || c.Endpoint != KMSEndpoint(c.Region) {
 		return nil, ErrConstruction
 	}
 	service, err := cloudkms.NewService(ctx, sdkOptions(c.Client, c.Endpoint)...)
@@ -37,7 +38,7 @@ func (k *publicEncryptionLookup) validBinding(b contract.KMSBinding) bool {
 	if _, err := contract.KMSBindingLength(b); err != nil {
 		return false
 	}
-	selector, ok := contract.ParseGCPKeySelector(b.KeySelector, false)
+	selector, ok := gcpkeyselector.Parse(b.KeySelector, false)
 	return ok && selector.Project == k.project && selector.Region == k.region
 }
 
@@ -84,6 +85,14 @@ func (q *PublicEncryptionQualifier) Qualify(ctx context.Context, binding contrac
 		return
 	}
 	_, _, result = q.lookup.resolveEncryptionKey(ctx, q.binding.KeySelector, q.binding.ProtectionClass, q.binding.SPKI)
+	if result.Status == enkvcrypto.KeyOK {
+		facts, err := qualificationFacts(q.binding)
+		if err != nil {
+			result.Status = enkvcrypto.KeyInvalid
+			return
+		}
+		result.Facts = facts
+	}
 	return
 }
 
@@ -143,7 +152,7 @@ func (k *publicEncryptionLookup) resolveEncryptionKey(ctx context.Context, selec
 		result.Status = enkvcrypto.KeyCancelled
 		return
 	}
-	selector, _ := contract.ParseGCPKeySelector(selectorName, false)
+	selector, _ := gcpkeyselector.Parse(selectorName, false)
 	parent := "projects/" + selector.Project + "/locations/" + selector.Region + "/keyRings/" + selector.KeyRing + "/cryptoKeys/" + selector.Key
 	callCtx, ok := k.client.begin(ctx, k.host, maxJSON)
 	if !ok {
@@ -262,7 +271,7 @@ func ResolveEncryptionKey(ctx context.Context, c KeyAccessConfig, selector strin
 }
 
 func resolvePublicEncryptionKey(ctx context.Context, k *publicEncryptionLookup, selectorName string) ([]byte, uint8, enkvcrypto.KeyResult) {
-	selector, ok := contract.ParseGCPKeySelector(selectorName, false)
+	selector, ok := gcpkeyselector.Parse(selectorName, false)
 	if k == nil || k.client == nil || !ok || k.service == nil || selector.Project != k.project || selector.Region != k.region {
 		return nil, 0, enkvcrypto.KeyResult{Status: enkvcrypto.KeyInvalid}
 	}

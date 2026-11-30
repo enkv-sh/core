@@ -66,10 +66,16 @@ func (c *publicConfigurationCheck) checkRelations(v contract.PublicConfiguration
 		return publicFieldReady(c, subject, contract.FieldEncryptionProvider, e.Provider) && publicFieldReady(c, subject, contract.FieldEncryptionSelector, e.Selector) && publicFieldReady(c, subject, contract.FieldEncryptionPublicKey, e.PublicKey) && publicFieldReady(c, subject, contract.FieldEncryptionFingerprint, e.Fingerprint)
 	}
 	if ready(authorityRecipient, *authorityEncryption) && ready(recovery, *v.Recovery.Encryption) {
-		// This pure relation reads only the actual public provider, selector and
-		// fingerprint. It neither validates nor invents stored binding identities.
-		if !contract.IndependentKMSBindings(contract.KMSBinding{Provider: left.Provider.Value, KeySelector: left.Selector.Value, Fingerprint: left.Fingerprint.Value}, contract.KMSBinding{Provider: right.Provider.Value, KeySelector: right.Selector.Value, Fingerprint: right.Fingerprint.Value}) {
+		var selected contract.ProviderContracts
+		var checks contract.ProviderChecks
+		if c.providers != nil {
+			selected, checks = c.providers(left.Provider.Value)
+		}
+		leftKey := contract.KMSBinding{Provider: left.Provider.Value, KeySelector: left.Selector.Value, SPKI: left.PublicKey.Value, Fingerprint: left.Fingerprint.Value}
+		rightKey := contract.KMSBinding{Provider: right.Provider.Value, KeySelector: right.Selector.Value, SPKI: right.PublicKey.Value, Fingerprint: right.Fingerprint.Value}
+		if !checks.Matches(selected) || selected.Code != left.Provider.Value || !checks.IndependentPublicKeys(leftKey, rightKey, selected.KMS) {
 			c.add(recovery, contract.FieldEncryptionSelector, contract.ReasonInvalidFieldCombination, right.Selector.SourceLocation)
 		}
+
 	}
 }

@@ -753,3 +753,34 @@ func TestCompilerSourcesFollowRaceBuildTags(t *testing.T) {
 		})
 	}
 }
+
+// full_only: false
+func TestProductionCoreRootsKeepReachableQualifiedProviderImportsVisible(t *testing.T) {
+	root := sourceFixtureRoot(t)
+	writeLocalGoFixture(t, root, "core/go.mod", "module enkv.sh/core\n\ngo 1.27.0\n")
+	writeLocalGoFixture(t, root, "core/core.go", "package core\n")
+	writeLocalGoFixture(t, root, "providers/aws/go.mod", "module enkv.sh/providers/aws\n\ngo 1.27.0\n")
+	writeLocalGoFixture(t, root, "providers/aws/aws.go", "package aws\n")
+	writeLocalGoFixture(t, root, "tests/hermetic/hermetic.mod", "module enkv.sh/core\n\ngo 1.27.0\n\nrequire enkv.sh/providers/aws v0.1.3\n")
+	const helper = "enkv.sh/core/testsupport/qualifiedcell"
+	writeLocalGoFixture(t, root, "core/testsupport/qualifiedcell/fixture.go", "package qualifiedcell\n\nimport _ \"enkv.sh/providers/aws\"\n")
+	modules, packages, err := listClosure(runGoEnvironment, t.Context(), root, "core", []string{"-mod=readonly"}, false)
+	if err != nil || checkCustodyImports(packages, false, "") != nil {
+		t.Fatal("unused qualified test provider affected production closure", err)
+	}
+	for _, module := range modules {
+		if module.Path == "enkv.sh/providers/aws" {
+			t.Fatal("test provider entered production dependency graph")
+		}
+	}
+	for _, pkg := range packages {
+		if pkg.ImportPath == helper {
+			t.Fatal("unused qualified provider became a production root")
+		}
+	}
+	writeLocalGoFixture(t, root, "core/forbidden.go", "package core\n\nimport _ \""+helper+"\"\n")
+	_, packages, err = listClosure(runGoEnvironment, t.Context(), root, "core", []string{"-mod=readonly"}, false)
+	if err == nil && checkCustodyImports(packages, false, "") == nil {
+		t.Fatal("reachable production test-provider import was hidden")
+	}
+}

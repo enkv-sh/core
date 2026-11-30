@@ -23,7 +23,7 @@ func TestCompleteReconstructionKeepsNonemptySelectedOutput(t *testing.T) {
 		suppliedSecret(t, env, "selected value", "selected source", custody.StandardValue)))
 	store, selected := signedNonemptyOutputSelection(t, env, f.session)
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, selected), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("nonempty selected public anchor", result)
 	}
@@ -165,7 +165,7 @@ func TestCompleteReconstructionRefusesUnknownSelectedOutputRow(t *testing.T) {
 	selected.head, selected.root, selected.body = head, root, headBody
 	selected.token = store.objects[store.desc.HeadKey].Token
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, selected), env.Domain,
-		&candidateQualifierProbe{}, nil)
+		candidateQualifier(env), nil)
 	if result.Outcome != 0 {
 		t.Fatal("signed unknown-row public anchor", result)
 	}
@@ -241,7 +241,7 @@ func TestReconstructionMissingNonemptyOutputCannotComplete(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	private := 0
-	engine, err := NewInstalledReconstruction(ReconstructionInstallation{Candidate: candidateProbeForSelected(t, env, selected), Normal: &candidateQualifierProbe{},
+	engine, err := NewInstalledReconstruction(ReconstructionInstallation{Candidate: candidateProbeForSelected(t, env, selected), Normal: candidateQualifier(env),
 		Construct: func(_ context.Context, configuration contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return &constructedReadProbe{store: store, descriptor: store.Descriptor(), configuration: configuration, missingKey: mustKey(t, store.desc.Prefix, missing)}, Result{}
 		},

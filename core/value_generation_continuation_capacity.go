@@ -164,9 +164,14 @@ func selectedContinuationGroups(ctx context.Context, image *selectedImage, gener
 		}
 	}
 	mandatory := administrativeMandatorySupportForEntries(entries, selectedGeneratedLocations(generated))
-	if _, err := mandatory.selectedPublication(image.root.Domain, rows, image.adminIndex.PublicationOrder); err != nil {
+	publication, err := publicationRowsRelation(image.root.Domain, rows, image.adminIndex.PublicationOrder)
+	if err != nil {
 		return nil, err
 	}
+	if err := bindPublicationContinuityImage(image, &publication); err != nil {
+		return nil, err
+	}
+	mandatory.bindPublicationRelation(publication)
 	groups, err = partitionAdministrativeSupportGroupsWithFacts(groups, mandatory, fragments)
 	if err != nil {
 		return nil, err

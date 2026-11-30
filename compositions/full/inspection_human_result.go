@@ -151,6 +151,7 @@ func inspectionOutputHuman(q *queryObject, v *core.DomainInspection) {
 			w.text("; entry incarnation " + readerID(target.EntryIncarnationID) + "\n")
 			w.text(fmt.Sprintf("  Consumer locator %q; target contract %q; locator requires creation %t\n", target.ConsumerLocator, target.TargetContractID, target.LocatorRequiresCreation))
 			w.text(fmt.Sprintf("  Service contract %q; payload encoding %s; policy contract %q\n", target.ServiceContractID, map[uint8]string{contract.OutputEncodingRaw: "raw", contract.OutputEncodingBase64: "base64"}[target.PayloadEncoding], target.Policy.ContractID))
+			w.text(fmt.Sprintf("  Write settings %s; consumer parameters %s; write semantics %q\n", publicParameterJSON(target.WriteSettings), publicParameterJSON(target.ConsumerParameters), target.WriteSemanticsID))
 			w.text(fmt.Sprintf("  Create value bounds: %d..%d; write value bounds: %d..%d\n", target.CreateValueBounds.Minimum, target.CreateValueBounds.Maximum, target.WriteValueBounds.Minimum, target.WriteValueBounds.Maximum))
 			inspectionCapabilitiesHuman(w, target.Capabilities)
 		}
@@ -207,6 +208,7 @@ func inspectionOutputHuman(q *queryObject, v *core.DomainInspection) {
 		if p.DeletionDestinationID != "" {
 			w.text(fmt.Sprintf("  Retained deletion destination %q; consumer locator %q; target contract %q\n", p.DeletionDestinationID, p.DeletionConsumerLocator, p.DeletionTargetContractID))
 			w.text(fmt.Sprintf("  Retained configuration contract %q; credential route contract %q; payload encoding %s; locator requires creation %t\n", p.DeletionConfigContractID, p.DeletionCredentialRouteContractID, map[uint8]string{contract.OutputEncodingRaw: "raw", contract.OutputEncodingBase64: "base64"}[p.DeletionPayloadEncoding], p.LocatorRequiresCreation))
+			w.text(fmt.Sprintf("  Retained deletion digest %s; active continuity digest %s\n", readerID(p.DeletionTargetDigest), readerID(p.ActiveContinuityDigest)))
 		}
 	}
 	for _, p := range output.Markers {

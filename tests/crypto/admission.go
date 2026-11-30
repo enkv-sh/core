@@ -219,7 +219,7 @@ func TestNewConsumerRuntime(installed *Runtime, routeID contract.ID) (*Runtime, 
 	if installed.closed || route == nil || route.Family() != installed.family || route.CredentialRoute() != routeID {
 		return nil, ErrAdmission
 	}
-	return New(installed.family, []KeyAccess{route})
+	return New(installed.contracts, []KeyAccess{route})
 }
 
 // TestPrivateRouteWitness is reachable only through the out-of-Core test

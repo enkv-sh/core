@@ -1190,3 +1190,15 @@ func admitFixtureCleanupClaim(inv records.Invocation, input liveRunInput, invent
 	}
 	return nil
 }
+
+func (s liveReadOnlyTrust) UsageProfile() contract.TrustUsageProfile {
+	if trust, ok := s.Trust.(contract.ScopedTrust); ok {
+		return trust.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (s liveReadOnlyTrust) SignScoped(ctx context.Context, request contract.SignRequest, _ contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	out := s.Sign(ctx, request)
+	out.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning}}}
+	return out
+}

@@ -166,7 +166,7 @@ func (s *StateSession) storeReadOnce(ctx context.Context, key string, limit uint
 	call := telemetry.Start(ctx, telemetry.ProviderCore, telemetry.OpCoreStoreRead)
 	ctx = telemetry.CallContext(ctx, call)
 	call.Checkpoint(telemetry.DiagnosticStateLoading, telemetry.DiagnosticReasonNone)
-	result := s.store.Read(ctx, key, limit)
+	result := s.admission.store.CheckRead(s.store.Read(ctx, key, limit))
 	if call != nil {
 		call.OutputBytes(int64(len(result.Body)))
 		label := telemetry.ResultUnknown
@@ -212,6 +212,11 @@ func (s *StateSession) storeCompareAndSwap(ctx context.Context, key string, toke
 	call := telemetry.Start(ctx, telemetry.ProviderCore, telemetry.OpCoreStoreCompareAndSwap)
 	ctx = telemetry.CallContext(ctx, call)
 	call.Checkpoint(telemetry.DiagnosticCommitObservation, telemetry.DiagnosticReasonNone)
+	if !s.admission.store.AcceptsToken(token) {
+		result := contract.WriteResult{Status: contract.WriteRefused, Reason: contract.ReasonConstruction, NotSent: true}
+		finishWrite(call, 0, result)
+		return result
+	}
 	result := s.store.CompareAndSwap(ctx, key, token, body)
 	finishWrite(call, len(body), result)
 	return result
@@ -238,11 +243,22 @@ func finishWrite(call *telemetry.Call, bytes int, result contract.WriteResult) {
 	call.Finish(label)
 }
 
-func (s *StateSession) trustSign(ctx context.Context, trust contract.Trust, request contract.SignRequest) contract.SignResult {
+func (s *StateSession) trustSign(ctx context.Context, trust contract.Trust, request contract.SignRequest, binding contract.PublicSigningBinding) contract.SignResult {
 	call := telemetry.Start(ctx, telemetry.ProviderCore, telemetry.OpCoreTrustSign)
 	ctx = telemetry.CallContext(ctx, call)
 	call.Checkpoint(telemetry.DiagnosticProviderCall, telemetry.DiagnosticReasonNone)
-	result := trust.Sign(ctx, request)
+	result := contract.SignResult{Reason: contract.ReasonProof}
+	if scoped, ok := trust.(contract.ScopedTrust); ok {
+		profile := scoped.UsageProfile()
+		scope, err := trustScope(binding, s.admission.store.Contracts.Trust, &request)
+		if err == nil && profile.ContractID == scope.ContractID && profile.SigningLimit == 1 {
+			result = scoped.SignScoped(ctx, request, binding, scope)
+			if result.Usage == nil || contract.ValidateTrustUsage(scope, profile, *result.Usage, result.Reason == contract.ReasonNone && len(result.Signature) > 0) != nil {
+				result.Signature = nil
+				result.Reason = contract.ReasonProof
+			}
+		}
+	}
 	if call != nil {
 		call.InputBytes(int64(len(request.Digest())))
 		call.OutputBytes(int64(len(result.Signature)))

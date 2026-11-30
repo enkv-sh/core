@@ -869,7 +869,7 @@ func TestAdmissionNoSendCleanupGrantBindsOldEvidenceAndNewSource(t *testing.T) {
 // full_only: false
 func TestAdmissionNoSendCleanupGrantRefusesChangedEvidence(t *testing.T) {
 	for _, provider := range []string{"gcp", "aws"} {
-		for _, damage := range []string{"unjoined-writer", "unjoined-cleanup", "unknown-effects", "unknown-write", "wrong-cause", "second-ordinal", "changed-target", "changed-body", "changed-token", "receipt", "limits"} {
+		for _, damage := range []string{"unjoined-writer", "unjoined-cleanup", "unknown-effects", "unknown-write", "wrong-cause", "second-ordinal", "changed-target", "changed-body", "empty-token", "oversized-token", "wrong-provider-token", "receipt", "limits"} {
 			t.Run(provider+"/"+damage, func(t *testing.T) {
 				root, original, _, request, path := admissionNoSendRecoveryFixture(t, provider)
 				var image grantInventory
@@ -897,8 +897,15 @@ func TestAdmissionNoSendCleanupGrantRefusesChangedEvidence(t *testing.T) {
 					image.CleanupAttempts[0].Failure = original.Scenarios[0].Cleanup.HarnessFailure
 				case "changed-body":
 					image.Intents[0].Digest = strings.Repeat("e", 64)
-				case "changed-token":
-					image.CleanupAttempts[0].Token.Value = "invalid token"
+				case "empty-token":
+					image.CleanupAttempts[0].Token.Value = ""
+				case "oversized-token":
+					image.CleanupAttempts[0].Token.Value = strings.Repeat("x", 257)
+				case "wrong-provider-token":
+					image.CleanupAttempts[0].Token.Family = contract.GCP
+					if provider == "gcp" {
+						image.CleanupAttempts[0].Token.Family = contract.AWS
+					}
 				case "limits":
 					if os.WriteFile(request.Limits, []byte(`{"cleanup_requests":0}`), 0600) != nil {
 						t.Fatal("limit control unavailable")

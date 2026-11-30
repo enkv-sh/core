@@ -18,7 +18,7 @@ func TestSuccessorPublicationTelemetryFinishesOnlyNormalReturns(t *testing.T) {
 	for _, condition := range []string{"success", "refusal", "write panic", "readback panic"} {
 		t.Run(condition, func(t *testing.T) {
 			pair, _, request, material := successorFileFixture(t, JSON)
-			path := filepath.Join(t.TempDir(), "successor")
+			path := canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "successor"))
 			output, err := PrepareSuccessorOutput(t.Context(), pair, path, request)
 			if err != nil {
 				t.Fatal(err)

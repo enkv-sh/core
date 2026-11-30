@@ -9,6 +9,7 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/core/testsupport/providercell"
 )
 
 type generatedInboxReleaseReadStore struct {
@@ -39,6 +40,17 @@ type generatedInboxReleaseReadTrust struct {
 
 func (t *generatedInboxReleaseReadTrust) Identity() contract.ID   { return t.identity }
 func (t *generatedInboxReleaseReadTrust) Family() contract.Family { return t.family }
+func (t *generatedInboxReleaseReadTrust) UsageProfile() contract.TrustUsageProfile {
+	return contract.TrustUsageProfile{ContractID: providercell.Contracts(t.family).Trust, PublicReadLimit: 2, SigningLimit: 1}
+}
+func (t *generatedInboxReleaseReadTrust) SignScoped(ctx context.Context, request contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	if scope.Operation != contract.TrustSigning || scope.RequestDigest != request.Digest() || scope.SigningPurpose != request.Purpose() || !contract.TrustScopeMatchesBinding(scope, t.UsageProfile().ContractID, binding) {
+		return contract.SignResult{Reason: contract.ReasonProof}
+	}
+	result := t.Sign(ctx, request)
+	result.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning, Counts: contract.UseCounts{Denied: 1}}}}
+	return result
+}
 func (t *generatedInboxReleaseReadTrust) Sign(context.Context, contract.SignRequest) contract.SignResult {
 	t.signs++
 	return contract.SignResult{Reason: contract.ReasonAccess}
@@ -87,11 +99,11 @@ func TestGeneratedInboxReleaseSelectedReadResults(t *testing.T) {
 							return contract.ReadResult{Status: contract.ReadUnavailable, Reason: contract.ReasonAccess}, true
 						case "canceled":
 							cancelRead()
-							return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(backing.objects[key])}, true
+							return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(backing.objects[key]), Token: generatedFixtureReadToken(backing.descriptor.Family)}, true
 						case "changed":
 							body := bytes.Clone(backing.objects[key])
 							body[len(body)-1] ^= 1
-							return contract.ReadResult{Status: contract.ReadOK, Body: body}, true
+							return contract.ReadResult{Status: contract.ReadOK, Body: body, Token: generatedFixtureReadToken(backing.descriptor.Family)}, true
 						}
 					}
 					if key == inboxKey {

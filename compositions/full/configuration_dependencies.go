@@ -448,10 +448,10 @@ func configurationMinimumAdministrativeReady(model *configuration.Model) bool {
 		return false
 	}
 	control, err := basis.ControlCore(model.DomainID, descriptor)
-	if err != nil || !contract.PublicKeySelectorValid(model.Provider, control.NormalSigning.KeySelector, true) {
+	if err != nil || !PublicKeySelectorValid(model.Provider, control.NormalSigning.KeySelector, true) {
 		return false
 	}
-	if control.Recovery != nil && !contract.PublicKeySelectorValid(model.Provider, control.Recovery.Signing.KeySelector, true) {
+	if control.Recovery != nil && !PublicKeySelectorValid(model.Provider, control.Recovery.Signing.KeySelector, true) {
 		return false
 	}
 	manifest := CompatibilityManifest()

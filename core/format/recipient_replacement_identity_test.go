@@ -78,7 +78,7 @@ func recipientReplacementIdentityFixture(t testing.TB) RecipientReplacementIdent
 func TestRecipientReplacementIdentityMatchesIndependentLiteral(t *testing.T) {
 	p := recipientReplacementIdentityFixture(t)
 	got, err := DeriveRecipientReplacementIdentity(p)
-	if err != nil || got != successionLiteralID(t, "0a2569e25ed8960e2ca8dc413c164c3ad70b4d42b565bfb6ea2df52ea857732b") {
+	if err != nil || got != successionLiteralID(t, "248a7aee8ce014c72cb7631fa91af1424611dc9d234b723747967718c164f3dc") {
 		t.Fatal("independent Recipient replacement graph differs", err)
 	}
 	delta, err := contract.MutationReceiptDeltaPlanDigest(p.Receipt)

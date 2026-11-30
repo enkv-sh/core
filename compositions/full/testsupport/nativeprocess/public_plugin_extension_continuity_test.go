@@ -245,6 +245,11 @@ func nativeExtensionRewrite(t *testing.T, path, original, replacement string) {
 
 func nativeExtensionBuildAuthor(t *testing.T, directory string) (artifact.LocalPlugin, artifact.Metadata) {
 	t.Helper()
+	resolved, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		t.Fatal("independent author directory unavailable", err)
+	}
+	directory = resolved
 	descriptor, _, err := artifact.ReadDescriptor(t.Context(), filepath.Join(directory, "plugin.json"))
 	if err != nil {
 		t.Fatal(err)

@@ -12,7 +12,7 @@ func publicationMarkerProvesUncertainCreate(marker contract.PublicationMarker, c
 		(marker.State == contract.PublicationMayHaveEntered || marker.State == contract.PublicationUnknown) &&
 		marker.Projection.BindingIncarnationID == coordinate.LastBindingIncarnationID &&
 		marker.Projection.EntryIncarnationID == coordinate.LastEntryIncarnationID &&
-		marker.Projection.TargetRowDigest == coordinate.DeletionTargetRowDigest
+		contract.PublicationRetainedCreationMatches(coordinate, marker)
 }
 
 // Full writers derive these mandatory facts from the exact selected actions.

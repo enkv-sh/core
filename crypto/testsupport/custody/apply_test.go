@@ -27,7 +27,7 @@ func facadeApplyRequest(t *testing.T, f *Fixture) (contract.CryptoCompareRequest
 	signer := trustfixture.New(t, f.family, id("apply signer"))
 	spki := signer.PublicKey()
 	signing := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: 1, Provider: f.family, SigningProfile: 1, BindingID: id("signing binding"), KeySelector: signer.KeySelector(), SPKI: spki, Fingerprint: contract.Hash(spki), Binding: contract.BindingSubject{Domain: id("domain"), Store: id("store"), Coordinate: id("coordinate"), Trust: id("trust"), PublicKey: contract.Hash(spki), Interpretation: id("interpretation"), ControlIncarnationID: id("signing incarnation"), Epoch: 1}}
-	control := contract.ControlCore{CurrentControl: contract.CurrentControl{CurrentControlFields: contract.CurrentControlFields{Schema: contract.CanonicalSchema, Profile: 2, DomainID: id("domain"), Provider: f.family, StoreID: signing.Binding.Store, CoordinateID: signing.Binding.Coordinate, NonBodyID: id("nonbody"), TrustInterpretationID: signing.Binding.Interpretation, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), AuthorityRecipientID: f.authority, AccessIncarnationID: contract.DeriveAccessIncarnationID(id("domain"), signing.Binding.ControlIncarnationID), AccessGeneration: 1}, NormalSigning: signing}}
+	control := contract.ControlCore{CurrentControl: contract.CurrentControl{CurrentControlFields: contract.CurrentControlFields{Schema: contract.CanonicalSchema, Profile: 2, DomainID: id("domain"), Provider: f.family, StoreID: signing.Binding.Store, CoordinateID: signing.Binding.Coordinate, NonBodyID: id("nonbody"), TrustInterpretationID: signing.Binding.Interpretation, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: ProviderContracts(f.family).CryptoSupportID(), AuthorityRecipientID: f.authority, AccessIncarnationID: contract.DeriveAccessIncarnationID(id("domain"), signing.Binding.ControlIncarnationID), AccessGeneration: 1}, NormalSigning: signing}}
 	var recipients []contract.ID
 	for _, row := range f.Bindings() {
 		if row.SubjectKind == 1 {
@@ -50,7 +50,7 @@ func facadeApplyRequest(t *testing.T, f *Fixture) (contract.CryptoCompareRequest
 	}
 	copy(q.Context.PredecessorRootRef[:], root)
 	for _, name := range []string{"first", "unused"} {
-		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: 4, Profile: 2, CompatibilityID: contract.CompatibilityID(), DomainID: control.DomainID, FileIdentity: id("source file"), FilePredecessorDigest: id("source predecessor"), SourceID: id(name + " source"), CryptoSupportID: contract.CryptoSupportID(), DataKeyID: id(name + " data key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: name}
+		core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: 4, Profile: 2, CompatibilityID: contract.CompatibilityID(), DomainID: control.DomainID, FileIdentity: id("source file"), FilePredecessorDigest: id("source predecessor"), SourceID: id(name + " source"), CryptoSupportID: ProviderContracts(f.family).CryptoSupportID(), DataKeyID: id(name + " data key"), DataKeyEpoch: 1, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: name}
 		body, code := f.SealInput(context.Background(), core, recipients, StandardValue)
 		if code != contract.CryptoSuccess {
 			t.Fatalf("source sealing: %v", code)

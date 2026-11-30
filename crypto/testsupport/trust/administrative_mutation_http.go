@@ -40,19 +40,13 @@ func NewAdministrativeMutationHTTP(t testing.TB, location contract.StoreLocation
 		t.Fatal("administrative fixture signer mismatch")
 	}
 	h := &AdministrativeMutationHTTP{AdministrativeReadHTTP: &AdministrativeReadHTTP{location: location, objects: objects, principals: make(map[string]bool)}, signing: signing, signer: signer, sequence: 1 << 40}
-	var host string
+	region, ok := administrativeSignerRegion(location.Provider, signing.KeySelector)
+	if !ok {
+		t.Fatal("fixture signer resource")
+	}
+	host := "kms." + region + ".amazonaws.com"
 	if location.Provider == contract.GCP {
-		selector, ok := contract.ParseGCPKeySelector(signing.KeySelector, true)
-		if !ok {
-			t.Fatal("fixture signer resource")
-		}
-		host = selector.Region + "-cloudkms.googleapis.com"
-	} else {
-		selector, ok := contract.ParseAWSKeySelector(signing.KeySelector, true)
-		if !ok {
-			t.Fatal("fixture signer resource")
-		}
-		host = "kms." + selector.Region + ".amazonaws.com"
+		host = region + "-cloudkms.googleapis.com"
 	}
 	transport := PublicHTTPSTransport(t, []string{"s3." + location.Region + ".amazonaws.com", "storage." + location.Region + ".rep.googleapis.com", host}, http.HandlerFunc(h.serveAdministrative))
 	return h, transport
@@ -236,8 +230,8 @@ func (h *AdministrativeMutationHTTP) sign(w http.ResponseWriter, r *http.Request
 	}
 	digestText := ""
 	if h.location.Provider == contract.AWS {
-		selector, ok := contract.ParseAWSKeySelector(h.signing.KeySelector, true)
-		if !ok || r.Host != "kms."+selector.Region+".amazonaws.com" || r.Header.Get("X-Amz-Target") != "TrentService.Sign" {
+		region, ok := administrativeSignerRegion(contract.AWS, h.signing.KeySelector)
+		if !ok || r.Host != "kms."+region+".amazonaws.com" || r.Header.Get("X-Amz-Target") != "TrentService.Sign" {
 			h.refuse(w)
 			return
 		}
@@ -253,8 +247,8 @@ func (h *AdministrativeMutationHTTP) sign(w http.ResponseWriter, r *http.Request
 		}
 		digestText = input.Message
 	} else {
-		selector, ok := contract.ParseGCPKeySelector(h.signing.KeySelector, true)
-		if !ok || r.Host != selector.Region+"-cloudkms.googleapis.com" || r.URL.Path != "/v1/"+h.signing.KeySelector+":asymmetricSign" {
+		region, ok := administrativeSignerRegion(contract.GCP, h.signing.KeySelector)
+		if !ok || r.Host != region+"-cloudkms.googleapis.com" || r.URL.Path != "/v1/"+h.signing.KeySelector+":asymmetricSign" {
 			h.refuse(w)
 			return
 		}
@@ -307,4 +301,18 @@ func administrativeCRC(body []byte) string {
 	var out [4]byte
 	binary.BigEndian.PutUint32(out[:], crc32.Checksum(body, crc32.MakeTable(crc32.Castagnoli)))
 	return base64.StdEncoding.EncodeToString(out[:])
+}
+
+func administrativeSignerRegion(family contract.Family, selector string) (string, bool) {
+	var parse func(string) (string, bool)
+	switch family {
+	case contract.AWS:
+		parse = administrativeAWSRegion
+	case contract.GCP:
+		parse = administrativeGCPRegion
+	}
+	if parse == nil {
+		return "", false
+	}
+	return parse(selector)
 }

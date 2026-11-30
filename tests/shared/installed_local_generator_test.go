@@ -53,6 +53,13 @@ type localAuthorObservedCrypto struct {
 	stage string
 }
 
+func (c localAuthorObservedCrypto) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := c.Crypto.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
+}
+
 func (c localAuthorObservedCrypto) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
 	out := c.Crypto.Exchange(ctx, q)
 	if out.ResultCode != contract.CryptoSuccess {
@@ -75,7 +82,7 @@ func installedLocalEngineWithRecipients(t testing.TB, ctx context.Context, f ins
 		implementations = append(implementations, process.Implementation)
 		remote = installedGeneratedRetirementCallbacks(t, f, process)
 	}
-	validator := NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 	configuration := installedApplyTestConfiguration(t, ctx, selected, input, desired, validator)
 	for at := range configuration.Entries.Value {
 		public := &configuration.Entries.Value[at]

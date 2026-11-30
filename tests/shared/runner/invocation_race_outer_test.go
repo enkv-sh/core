@@ -39,11 +39,11 @@ func TestLauncherTransportsAcceptedRacePolicy(t *testing.T) {
 	})
 	initial, setupResources, _, _ := copiedSupervisorSetupFixture(t)
 	for _, name := range supervisorFixturePaths {
-		body, err := os.ReadFile(filepath.Join(initial, name))
+		body, err := os.ReadFile(supervisorFixtureInputPath(t, initial, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		path := filepath.Join(root, name)
+		path := supervisorFixtureInputPath(t, root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}

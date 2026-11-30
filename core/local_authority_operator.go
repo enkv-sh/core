@@ -126,13 +126,14 @@ func (a *AuthoritySession) inspect(ctx context.Context) (AuthorityInspection, Re
 		WarningBits: s.root.WarningBits, ChildCount: uint16(s.root.ChildCount), ChildBytes: s.root.ChildEncodedBytes,
 		Groups: make([]AuthorityGroup, 0, len(s.adminIndex.Groups)), Abandonments: abandonments}
 	originals := s.administrativeOriginalOperations()
+	origins := s.publicationProofOrigins()
 	for _, group := range s.adminIndex.Groups {
 		row := AuthorityGroup{GroupID: group.GroupID, OwnerID: group.OwnerID,
 			TargetID: group.TargetID, OwnerKind: group.OwnerKind, DutyKind: group.DutyKind,
 			SelectedEvidenceSummary: group.SelectedEvidenceSummary, ChargedPages: group.ChargedPages,
 			ChargedBytes: group.ChargedBytes, BlocksChangedMutation: group.OwnerID == s.root.Generated.ActiveOwner || group.GroupID == s.root.ActiveGC,
 			RequiredParentGroupID: administrativeRequiredParentTarget(s.root, s.adminIndex, group),
-			Selectable:            administrativeTargetSelectable(s.root, s.adminIndex, group, coordinates)}
+			Selectable:            administrativeTargetSelectable(s.root, s.adminIndex, group, coordinates, origins)}
 		if original, proved := originals[group.GroupID]; proved {
 			row.OriginalOperation = &original
 		}
@@ -187,7 +188,7 @@ func appendPreviewDescriptor(body []byte, d contract.GeneratorDescriptor) []byte
 // physical roots derived from them. It binds the independent Store and public
 // basis facts and exact semantic disposition. End revalidates those facts.
 func endWorkPreviewIdentity(q contract.EndWorkSubject, store contract.Descriptor, basisDigest contract.ID) (contract.ID, bool) {
-	if !store.Valid() || basisDigest.IsZero() || !q.PredecessorToken.Valid() || len(q.PredecessorToken.Value) > 256 ||
+	if !store.Valid() || basisDigest.IsZero() || !store.AcceptsToken(q.PredecessorToken) ||
 		!q.DependentGroups.Valid() || !q.RemovedSupport.Valid() {
 		return contract.ID{}, false
 	}

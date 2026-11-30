@@ -16,6 +16,14 @@
       ]
     },
     {
+      "id": "stock-source-basis-aws",
+      "kind": "assembly-checks",
+      "responsibility": "aws",
+      "tests": [
+        "TestStockSourceBasisAuthenticatesGenesisAndObservation"
+      ]
+    },
+    {
       "id": "stock-reconstructed-membership",
       "kind": "assembly-checks",
       "responsibility": "gcp",

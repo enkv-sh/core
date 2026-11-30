@@ -37,16 +37,10 @@ func (s *StateSession) publicationInvocationCapacity(ctx context.Context, target
 		if len(target.actions) == 0 || target.refusal != 0 || !target.retained.DeletionTargetRowDigest.IsZero() {
 			continue
 		}
-		future := target.retained
-		future.DeletionTargetRowDigest = target.targetDigest
-		future.DeletionDestinationID = target.destination
-		future.DeletionConsumerLocator = target.target.ConsumerLocator
-		future.DeletionTargetContractID = target.target.TargetContractID
-		future.DeletionConfigContractID = target.configContractID
-		future.DeletionTargetData = target.target.TargetData
-		future.DeletionCredentialRouteContractID = target.facts.CredentialRouteContractID
-		future.LocatorRequiresCreation = target.target.LocatorRequiresCreation
-		future.DeletionPayloadEncoding = target.target.PayloadEncoding
+		future, e := publicationCreationCoordinate(target.retained, target)
+		if e != nil {
+			return e
+		}
 		body, e := contract.EncodePublicationCoordinate(future)
 		if e != nil {
 			return e

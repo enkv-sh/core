@@ -83,8 +83,7 @@ For an ordinary bug report, include:
 
 - The command name and flags, with private names and resource identifiers
   redacted where needed.
-- The CLI archive/release name, operating system and architecture. The CLI has
-  no `--version` command; use the archive and release records.
+- The output of `enkv version`, the archive name, operating system and architecture.
 - The safe result, exit status, failed stage and relevant operation IDs.
 - Whether the configuration pair changed, a file was delivered or a remote
   selection was confirmed.

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"enkv.sh/core/contract"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	privatecrypto "enkv.sh/crypto"
 )
 
@@ -51,7 +52,7 @@ func TestInitRoutesReopenWithoutPrivateProcessFacts(t *testing.T) {
 				q.Probes = append(q.Probes, contract.InitProbePlanRow{ProbeID: id("probe" + string(subject[:])), SubjectKind: row.SubjectKind, SubjectID: subject, BindingID: row.Binding.BindingID, PublicBindingDigest: digest})
 			}
 		}
-		if err := f.AdmitInit(q, contract.CryptoSupportID(), deadline); err != nil {
+		if err := f.AdmitInit(q, ProviderContracts(f.family).CryptoSupportID(), deadline); err != nil {
 			t.Fatal(err)
 		}
 		body, err := contract.EncodeCryptoQualifyInitKeysRequest(q)
@@ -82,7 +83,7 @@ func TestMaximumGCPSelectorsRemainValidAndIndependent(t *testing.T) {
 		if len(row.Binding.KeySelector) != contract.MaxKeySelector {
 			t.Fatal("selector did not reach contract capacity")
 		}
-		if !contract.PublicKeySelectorValid(row.Binding.Provider, row.Binding.KeySelector, false) {
+		if !qualifiedcell.Checks(row.Binding.Provider).AcceptsKeySelector(row.Binding.KeySelector, false) {
 			t.Fatal("maximum selector does not preserve public grammar")
 		}
 		if row.SubjectID == f.authority {
@@ -92,7 +93,7 @@ func TestMaximumGCPSelectorsRemainValidAndIndependent(t *testing.T) {
 			recovery = row.Binding
 		}
 	}
-	if !contract.IndependentKMSBindings(authority, recovery) {
+	if !contract.ReleasedKMSBindingsIndependent(authority, recovery) {
 		t.Fatal("maximum GCP selectors do not prove separate parents")
 	}
 }

@@ -179,7 +179,7 @@ func TestReconstructionPairDelivery(t *testing.T) {
 	})
 	for _, encoding := range []Format{JSON, YAML} {
 		t.Run(map[Format]string{JSON: "json", YAML: "yaml"}[encoding], func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "chosen-configuration")
+			path := canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "chosen-configuration"))
 			generated := filepath.Join(filepath.Dir(path), ".enkv/recovered.generated.json")
 			output, err := BeginReconstruction(t.Context(), path, encoding, "recovered")
 			if err != nil {
@@ -258,7 +258,7 @@ func TestReconstructionTemporaryRootSeparators(t *testing.T) {
 	for _, suffix := range []string{"", "/", "///"} {
 		t.Run("suffix-"+strconv.Itoa(len(suffix)), func(t *testing.T) {
 			model := reconstructionModel(t, "recovered")
-			root, destination := t.TempDir(), filepath.Join(t.TempDir(), "configuration")
+			root, destination := t.TempDir(), canonicalFixtureDestination(t, filepath.Join(t.TempDir(), "configuration"))
 			t.Setenv("TMPDIR", root+suffix)
 			output, err := BeginReconstruction(t.Context(), destination, JSON, "recovered")
 			if err != nil {

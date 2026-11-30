@@ -59,16 +59,14 @@ func EmitEditable(out io.Writer, m *Model, format Format) error {
 				w.err = ErrCapture
 			}
 			w.text("provider", provider)
-			count := 3
-			if m.Provider == contract.AWS {
-				count++
+			fields, valid := storeFields(m.Provider, m.Store)
+			if !valid {
+				w.err = ErrCapture
+				return
 			}
-			w.object("store", count, func() {
-				w.text("region", m.Store.Region)
-				w.text("bucket", m.Store.Bucket)
-				w.text("prefix", m.Store.PrefixBeforeHEAD)
-				if m.Provider == contract.AWS {
-					w.text("expected_owner", m.Store.ExpectedOwner)
+			w.object("store", len(fields), func() {
+				for _, field := range fields {
+					w.text(field[0], field[1])
 				}
 			})
 			w.object("authority", 3, func() {

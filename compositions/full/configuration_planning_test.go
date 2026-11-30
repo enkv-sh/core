@@ -3,6 +3,8 @@ package compositionfull
 import (
 	"context"
 	"crypto/sha256"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 	"fmt"
 	"os"
@@ -83,7 +85,7 @@ func TestConfigurationPlanningPreservesSourcesAndTrustedConstruction(t *testing.
 						if c.Reader.AWS.ExpectedDomain != trusted.archive.Domain || c.Reader.AWS.Candidate.Bucket != trusted.archive.Location.Bucket || c.AWS == nil || c.GCP != nil || c.AWS.Credentials != nil {
 							t.Fatal("candidate replaced trusted AWS construction")
 						}
-						selector, ok := contract.ParseAWSKeySelector(trusted.archive.AuthorityBinding.KeySelector, false)
+						selector, ok := awskeyselector.Parse(trusted.archive.AuthorityBinding.KeySelector, false)
 						if !ok || c.AWS.Region != selector.Region || c.AWS.Account != selector.Account {
 							t.Fatal("private AWS route came from candidate")
 						}
@@ -91,7 +93,7 @@ func TestConfigurationPlanningPreservesSourcesAndTrustedConstruction(t *testing.
 						if c.Reader.GCP.ExpectedDomain != trusted.archive.Domain || c.Reader.GCP.Candidate.Bucket != trusted.archive.Location.Bucket || c.GCP == nil || c.AWS != nil || c.GCP.Client != nil {
 							t.Fatal("candidate replaced trusted GCP construction")
 						}
-						selector, ok := contract.ParseGCPKeySelector(trusted.archive.AuthorityBinding.KeySelector, false)
+						selector, ok := gcpkeyselector.Parse(trusted.archive.AuthorityBinding.KeySelector, false)
 						if !ok || c.GCP.Region != selector.Region || c.GCP.Project != selector.Project || c.GCP.Endpoint != "https://"+selector.Region+"-cloudkms.googleapis.com/" {
 							t.Fatal("private GCP route came from candidate")
 						}

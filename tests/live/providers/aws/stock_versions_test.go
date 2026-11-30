@@ -77,7 +77,7 @@ func stockS3ListVersions(ctx context.Context, setup *awsSetup, prefix string, ex
 			item := stockS3Version{stockS3VersionID: id, marker: marker, latest: *current}
 			if !marker {
 				item.token = contract.Token{Family: contract.AWS, Value: aws.ToString(etag)}
-				if size == nil || *size <= 0 || *size > int64(publicObjectKeyLimit(runPrefix, id.key)) || !item.token.Valid() {
+				if size == nil || *size <= 0 || *size > int64(publicObjectKeyLimit(runPrefix, id.key)) || !awsprovider.Checks().AcceptsToken(contract.AWS, item.token) {
 					return errInventory
 				}
 				item.length = uint32(*size)
@@ -124,7 +124,7 @@ func stockS3ListVersions(ctx context.Context, setup *awsSetup, prefix string, ex
 
 func stockS3ReadVersion(ctx context.Context, setup *awsSetup, item stockS3Version) (contract.ReadResult, error) {
 	if item.marker || !stockS3ValidVersion(item.version) || !setup.validKey(item.key) || item.length == 0 ||
-		item.length > publicObjectKeyLimit(strings.TrimSuffix(setup.head, "/HEAD"), item.key) || !item.token.Valid() || item.token.Family != contract.AWS {
+		item.length > publicObjectKeyLimit(strings.TrimSuffix(setup.head, "/HEAD"), item.key) || !awsprovider.Checks().AcceptsToken(contract.AWS, item.token) {
 		return contract.ReadResult{}, errInventory
 	}
 	next, cancel, credentials, err := setup.begin(ctx, "s3", telemetry.OpSetupRead)

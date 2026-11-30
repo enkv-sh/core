@@ -112,6 +112,7 @@ type attempt struct {
 	status            int
 	response          []byte
 	list              *s3ListObservation
+	store             *storeMutation
 }
 
 func operationContext(ctx context.Context, limit int64) context.Context {
@@ -135,9 +136,22 @@ func (t boundedTransport) RoundTrip(r *http.Request) (result *http.Response, err
 	if !ok || a.calls.Add(1) != 1 || r.URL.Scheme != "https" || r.URL.Host != t.host || r.URL.User != nil {
 		return nil, errTransport
 	}
+	if a.store != nil && !a.store.verify(r) {
+		if r.Body != nil {
+			return nil, errors.Join(errTransport, r.Body.Close())
+		}
+		return nil, errTransport
+	}
 	r.GetBody = nil
 	observation := startHTTPTelemetry(r)
 	defer func() { observation.finish(err != nil) }()
+	tracker, tracked := r.Context().Value(trustUsageKey{}).(*trustUsageCapture)
+	if tracked {
+		if !tracker.enter(r) {
+			return nil, errTransport
+		}
+		defer func() { tracker.finish(result, err) }()
+	}
 	requestBody := trackRequestCompletion(r)
 	defer func() {
 		if a.private != nil {
@@ -175,7 +189,7 @@ func (t boundedTransport) RoundTrip(r *http.Request) (result *http.Response, err
 	defer resp.Body.Close() //nolint:errcheck // Close failure marks body telemetry incomplete; it does not change the validated reply.
 	if a.requireStrongETag && resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		etag, ok := singletonHeader(resp.Header, "ETag")
-		if !ok || !(contract.Token{Family: contract.AWS, Value: etag}).Valid() {
+		if !ok || !validStoreToken(etag) {
 			return nil, errResponse
 		}
 		a.responseETag = etag

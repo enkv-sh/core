@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	gcpkeyselector "enkv.sh/providers/gcp/keyselector"
 	"errors"
 	"io"
 	"math/big"
@@ -66,7 +67,7 @@ func TestPlanningUsesOnlyCurrentAuthorityDecryptRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	binding := control.AuthorityKMSBinding
-	key, ok := contract.ParseGCPKeySelector(binding.KeySelector, false)
+	key, ok := gcpkeyselector.Parse(binding.KeySelector, false)
 	if !ok {
 		t.Fatal("fixture Authority selector refused")
 	}

@@ -209,9 +209,13 @@ func TestPublicQueryAdmissionInterruptionPrecedesOperationFailure(t *testing.T) 
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			deadline, _ := ctx.Deadline()
-			inv := &readerInvocation{admission: readerAdmission{issued: true, operation: operation, request: contract.ID{1}, domain: contract.ID{2},
-				store:          contract.Descriptor{Family: contract.GCP, Identity: contract.ID{3}, Coordinate: contract.ID{4}, NonBody: contract.ID{5}, Prefix: "query", HeadKey: "query/HEAD"},
-				interpretation: contract.InterpretationID(), trustInterpretation: contract.TrustInterpretationID(), compatibility: contract.CompatibilityID(), cryptoSupport: contract.CryptoSupportID(), deadline: deadline, done: ctx.Done()}}
+			selected, _, _ := observationSelectedPredecessor(t)
+			basis, reason := qualifyReaderPublicBasis(selected.admission.publicBasis(), selected.admission.domain, selected.admission.store)
+			if reason != "" {
+				t.Fatal("authenticated query fixture", reason)
+			}
+			inv := &readerInvocation{admission: readerAdmission{issued: true, operation: operation, request: contract.ID{1}, domain: selected.admission.domain,
+				store: selected.admission.store, basis: basis, interpretation: basis.control.NormalSigning.Binding.Interpretation, trustInterpretation: basis.control.TrustInterpretationID, compatibility: basis.control.CompatibilityID, cryptoSupport: basis.control.CryptoSupportID, deadline: deadline, done: ctx.Done()}}
 			if got := publicQueryFailure(ctx, inv, fallback); got != fallback {
 				t.Fatal("current invocation hid a genuine selected-data failure", got)
 			}

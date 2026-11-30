@@ -3,6 +3,7 @@ package compositionaws
 import (
 	"bytes"
 	"context"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"errors"
 	"time"
 
@@ -92,7 +93,7 @@ func planningBindingMatches(c provider.KeyAccessConfig, b contract.KMSBinding) b
 	if _, err := contract.KMSBindingLength(b); err != nil {
 		return false
 	}
-	key, ok := contract.ParseAWSKeySelector(b.KeySelector, false)
+	key, ok := awskeyselector.Parse(b.KeySelector, false)
 	return ok && key.Region == c.Region && key.Account == c.Account && b.ProtectionClass == contract.HardwareProtection
 }
 
@@ -115,7 +116,7 @@ func newPlanningCustody(ctx context.Context, installed provider.KeyAccessConfig,
 	if err != nil {
 		return nil, contract.PlanningAdmissionError{Code: contract.CryptoCustodyUnavailable}
 	}
-	custody, err := privatecrypto.NewPlanningCustody(ctx, &bindingDecryptor{route: route, binding: actual}, admission)
+	custody, err := privatecrypto.NewPlanningCustody(ctx, &bindingDecryptor{route: route, binding: actual}, provider.Contracts(), admission)
 	if err != nil {
 		code := contract.CryptoCustodyUnavailable
 		if errors.Is(err, privatecrypto.ErrAdmission) {

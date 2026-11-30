@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"testing"
 	"time"
 	"unsafe"
@@ -69,7 +71,7 @@ func TestResultStoreLocationRequiresAuthenticatedDomainAndOwnedBound(t *testing.
 	m.Store.Region, m.Store.Bucket, m.Store.PrefixBeforeHEAD, m.Store.ExpectedOwner = "us-east-1", "fixture-bucket", "fixture", "123456789012"
 	result := core.Result{Outcome: core.ObservedCurrent, Evidence: core.AuthenticatedClosure}
 	location := newResultStoreLocation(m, id, result)
-	if location == nil || !location.valid(id, result) || unsafe.Sizeof(*location) != 104 || unsafe.Sizeof(location) != 8 {
+	if location == nil || !location.valid(id, result) || unsafe.Sizeof(*location) != 168 || unsafe.Sizeof(location) != 8 {
 		t.Fatal("location ownership or typed account changed")
 	}
 	before := location.configuration
@@ -77,7 +79,7 @@ func TestResultStoreLocationRequiresAuthenticatedDomainAndOwnedBound(t *testing.
 	if location.configuration != before {
 		t.Fatal("source mutation changed an owned result location")
 	}
-	m.Store = contract.StoreLocation{Provider: before.Provider, Region: before.Region, Bucket: before.Bucket, PrefixBeforeHEAD: before.PrefixBeforeHEAD, ExpectedOwner: before.ExpectedOwner}
+	m.Store = contract.StoreLocation{Checks: qualifiedcell.Checks(before.Provider), Contracts: providercell.Contracts(before.Provider), OwnerGuardRequired: before.Provider == contract.AWS, Provider: before.Provider, Region: before.Region, Bucket: before.Bucket, PrefixBeforeHEAD: before.PrefixBeforeHEAD, ExpectedOwner: before.ExpectedOwner}
 	encoded, err := json.Marshal(location.fields())
 	if err != nil || len(encoded)+32 > 1024 {
 		t.Fatal("complete location compact reserve exceeded", len(encoded), err)

@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"fmt"
 	"io"
 	"net/http"
@@ -120,7 +122,7 @@ func nativePublicationSelectedParts(t *testing.T, s *workflowServer) []installed
 	if s.family == "gcp" {
 		family, region = contract.GCP, "us-central1"
 	}
-	archive := installedarchive.Archive{Family: family, Domain: head.Core.Domain, HeadDigest: contract.Hash(object.body), Revision: head.Core.Revision, Location: contract.StoreLocation{Provider: family, Region: region, Bucket: "fixture-bucket", PrefixBeforeHEAD: s.prefix}}
+	archive := installedarchive.Archive{Family: family, Domain: head.Core.Domain, HeadDigest: contract.Hash(object.body), Revision: head.Core.Revision, Location: contract.StoreLocation{Checks: qualifiedcell.Checks(family), Contracts: providercell.Contracts(family), OwnerGuardRequired: family == contract.AWS, Provider: family, Region: region, Bucket: "fixture-bucket", PrefixBeforeHEAD: s.prefix}}
 	s.mu.Lock()
 	for key, value := range s.objects {
 		archive.Objects = append(archive.Objects, installedarchive.Object{Key: key, Body: bytes.Clone(value.body)})
@@ -176,6 +178,33 @@ func nativePublicationRemovedHistory(t *testing.T, binaries nativeOutputExecutab
 	nativePublicationEffects(t, binaries, before, 2)
 	birth, old := *first.Payload.Entries[0].Actions[0].Attempt, *first.Payload.Entries[0].Actions[1].Attempt
 	before = nativePublicationCounters(t, binaries)
+	nativePublicationSource(t, path, func(source map[string]any) {
+		destinations := source["outputs"].(map[string]any)["destinations"].(map[string]any)
+		destinations["aws"].(map[string]any)["settings"].(map[string]any)["value_type"] = "binary"
+	})
+	workflowResult(t, run("apply", observer.Policy{}, "apply"), "success")
+	preview := workflowRunEnvironment(t, s, binaries.cli, "reader", observer.Policy{NoKMS: true}, nil, environment, "plan", "--trusted", path, "--trusted-format", "json", "--publish", "--json")
+	var pending struct {
+		Payload struct {
+			Publication struct {
+				Entries []struct {
+					Coordinate string   `json:"coordinate_id"`
+					Basis      string   `json:"basis"`
+					Blockers   []string `json:"blocker_ids"`
+				} `json:"entries"`
+			} `json:"publication"`
+		} `json:"payload"`
+	}
+	if preview.code != 0 || json.Unmarshal(preview.out, &pending) != nil || len(pending.Payload.Publication.Entries) != 1 {
+		t.Fatal("field edit lost selected publication preview")
+	}
+	row := pending.Payload.Publication.Entries[0]
+	if row.Coordinate != coordinate || row.Basis != "blocked" || !slices.Equal(row.Blockers, []string{old}) {
+		t.Fatal("field edit lost the original same-target blocker", row)
+	}
+	workflowGETOnly(t, preview)
+	nativePublicationNoEffects(t, binaries, before)
+	output.expectAWSBinary("aws:"+physical+"-AbCd12", true)
 	second := nativePublicationUnknown(t, run("apply", observer.Policy{}, "publish", "--name", "VALUE", "--republish-after-unknown", old), coordinate, []string{"write-value"})
 	nativePublicationEffects(t, binaries, before, 1)
 	unknown := *second.Payload.Entries[0].Actions[0].Attempt
@@ -347,8 +376,10 @@ func nativePublicationRecoveryWorker(t *testing.T, family string) string {
 	t.Helper()
 	root, directory := nativeRepository(t), t.TempDir()
 	moduleName := "compositions/aws"
+	testModule := "test.mod"
 	if family == "gcp" {
 		moduleName = "providers/gcp"
+		testModule = "telemetry_test.mod"
 	}
 	module := filepath.Join(root, filepath.FromSlash(moduleName))
 	files, err := filepath.Glob(filepath.Join(module, "*.go"))
@@ -362,7 +393,7 @@ func nativePublicationRecoveryWorker(t *testing.T, family string) string {
 		}
 	}
 	selected = append(selected, "reconstruction_process_test.go")
-	modFlags := []string{"-mod=readonly"}
+	modFlags := []string{"-mod=readonly", "-modfile=" + filepath.Join(module, testModule)}
 	var overlaySources map[string]string
 	if family == "gcp" {
 		selected = []string{"."}
@@ -384,7 +415,7 @@ func nativePublicationRecoveryWorker(t *testing.T, family string) string {
 		}
 		overlay := filepath.Join(directory, "gcp-reconstruction-overlay.json")
 		nativeGeneratedWriteJSON(t, overlay, struct{ Replace map[string]string }{overlaySources})
-		modFlags = append(modFlags, "-modfile="+filepath.Join(module, "telemetry_test.mod"), "-overlay="+overlay)
+		modFlags = append(modFlags, "-overlay="+overlay)
 	}
 	slices.Sort(selected)
 	binary := filepath.Join(directory, family+"-reconstruction.test")

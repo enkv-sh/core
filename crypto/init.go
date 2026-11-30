@@ -15,6 +15,7 @@ type initAdmission struct {
 	body                        []byte
 	support                     contract.ID
 	publicRoutes, privateRoutes map[contract.ID]KeyAccess
+	publicProfiles              map[contract.ID]contract.KeyQualificationProfile
 }
 
 func (r *Runtime) admitInit(q contract.CryptoQualifyInitKeysRequest, support contract.ID, public, private map[contract.ID]contract.ID, deadline time.Time) error {
@@ -23,7 +24,7 @@ func (r *Runtime) admitInit(q contract.CryptoQualifyInitKeysRequest, support con
 }
 
 func (r *Runtime) installInit(q contract.CryptoQualifyInitKeysRequest, support contract.ID, public, private map[contract.ID]contract.ID, deadline time.Time) (*initAdmission, error) {
-	if r == nil || support != contract.CryptoSupportID() || q.Context.CompatibilityID != contract.CompatibilityID() || !validDeadline(deadline) || q.Context.Expiry != uint64(deadline.UnixNano()) || len(public) != len(q.Bindings) || len(private) != len(q.Probes) {
+	if r == nil || support != r.contracts.CryptoSupportID() || q.Context.CompatibilityID != contract.CompatibilityID() || !validDeadline(deadline) || q.Context.Expiry != uint64(deadline.UnixNano()) || len(public) != len(q.Bindings) || len(private) != len(q.Probes) {
 		return nil, ErrAdmission
 	}
 	body, err := contract.EncodeCryptoQualifyInitKeysRequest(q)
@@ -33,11 +34,11 @@ func (r *Runtime) installInit(q contract.CryptoQualifyInitKeysRequest, support c
 	if len(q.Probes) == 2 {
 		first := slices.IndexFunc(q.Bindings, func(row contract.BindingTableRow) bool { return row.Binding.BindingID == q.Probes[0].BindingID })
 		second := slices.IndexFunc(q.Bindings, func(row contract.BindingTableRow) bool { return row.Binding.BindingID == q.Probes[1].BindingID })
-		if first < 0 || second < 0 || !contract.IndependentKMSBindings(q.Bindings[first].Binding, q.Bindings[second].Binding) {
+		if first < 0 || second < 0 || !contract.IndependentQualifiedKMSBindings(q.Bindings[first].Binding, q.Bindings[second].Binding, r.contracts.KMS, r.identities) {
 			return nil, ErrAdmission
 		}
 	}
-	a := &initAdmission{body: body, support: support, publicRoutes: make(map[contract.ID]KeyAccess, len(public)), privateRoutes: make(map[contract.ID]KeyAccess, len(private))}
+	a := &initAdmission{body: body, support: support, publicProfiles: make(map[contract.ID]contract.KeyQualificationProfile, len(public)), publicRoutes: make(map[contract.ID]KeyAccess, len(public)), privateRoutes: make(map[contract.ID]KeyAccess, len(private))}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed || r.slot != nil {
@@ -51,6 +52,11 @@ func (r *Runtime) installInit(q contract.CryptoQualifyInitKeysRequest, support c
 		if !ok {
 			return nil, ErrAdmission
 		}
+		profile := route.QualificationProfile()
+		if !profile.Valid() || profile.ContractID != r.contracts.KMS {
+			return nil, ErrAdmission
+		}
+		a.publicProfiles[row.Binding.BindingID] = profile
 		a.publicRoutes[row.Binding.BindingID] = route
 	}
 	for _, probe := range q.Probes {
@@ -146,8 +152,9 @@ func (r *Runtime) qualifyInit(ctx context.Context, q contract.CryptoRequest, exp
 			reply.ResultCode = code
 			return reply
 		}
+		profile := a.publicProfiles[row.Binding.BindingID]
 		result := a.publicRoutes[row.Binding.BindingID].Qualify(privateCtx, row.Binding)
-		expected := contract.PublicKeyQualificationUseCount(row.Binding.Provider)
+		expected := profile.PublicReadLimit
 		if expected == 0 || !appendKeyUses(&reply, row, contract.KeyUsePublicKeyRead, result.Uses, uint64(expected)) {
 			reply.ResultCode = contract.CryptoResponseUnknown
 			return reply
@@ -156,7 +163,7 @@ func (r *Runtime) qualifyInit(ctx context.Context, q contract.CryptoRequest, exp
 			reply.ResultCode = keyResultCode(result.Status)
 			return reply
 		}
-		if result.Uses != (KeyUses{Completed: expected}) {
+		if !qualificationComplete(row.Binding, profile, result) {
 			reply.ResultCode = contract.CryptoResponseUnknown
 			return reply
 		}
@@ -242,9 +249,7 @@ func appendKeyUses(reply *contract.CryptoResponse, row contract.BindingTableRow,
 	for _, use := range usesByOutcome {
 		total += uint64(use.count)
 	}
-	if total > limit {
-		return false
-	}
+	withinLimit := total <= limit
 	digest, err := contract.PublicBindingDigest(row.Binding)
 	if err != nil {
 		return false
@@ -296,7 +301,7 @@ func appendKeyUses(reply *contract.CryptoResponse, row contract.BindingTableRow,
 	if reply.Kind == contract.CryptoQualifyInitKeys {
 		maximum = contract.InitKeyUseRowsMaxCount
 	}
-	return len(reply.KeyUseRows) <= maximum
+	return withinLimit && len(reply.KeyUseRows) <= maximum
 }
 
 func probeInit(ctx context.Context, admitted contract.InitKeyContext, support contract.ID, probe contract.InitProbePlanRow, row contract.BindingTableRow, route KeyAccess) (contract.CryptoResultCode, KeyUses) {

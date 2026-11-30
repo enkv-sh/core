@@ -33,7 +33,7 @@ func generatedSuppliedCollectionFixture(t *testing.T, count int) (*generatedAdmi
 	for i := range count {
 		name := fmt.Sprintf("supplied-%03d", i)
 		id := func(suffix string) contract.ID { return consumerID(name + " " + suffix) }
-		core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+		core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(),
 			DomainID: public.Domain, Name: name, ValueSource: contract.Supplied, EntryIncarnationID: id("incarnation"), ValueStateID: id("value"),
 			OriginSnapshotID: id("snapshot"), OriginTransitionID: id("transition"), DataKeyID: id("data"), DataKeyEpoch: 1,
 			CommitmentKeyID: id("commitment"), CommitmentKeyEpoch: 1, ContentLength: 3, InputEncoding: contract.InputEncodingRaw, RetainedLength: 3}
@@ -118,7 +118,7 @@ func generatedSuppliedCollectionFixture(t *testing.T, count int) (*generatedAdmi
 		a.purpose.final.plan.recipients = append(a.purpose.final.plan.recipients, readers)
 	}
 	for _, carrier := range carriers {
-		if _, _, ok := checkConsumerSelection(carrier.Selection, contract.GCP); !ok {
+		if _, _, ok := checkConsumerSelection(carrier.Selection, contract.GCP, testProviderContracts(contract.GCP).CryptoSupportID()); !ok {
 			t.Fatal("supplied capacity fixture selection is invalid")
 		}
 	}
@@ -239,7 +239,7 @@ func generatedCurrentFixtureSelection(t *testing.T, a *generatedAdmission, proto
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := checkConsumerSelection(selected, a.control.Provider); !ok {
+	if _, _, ok := checkConsumerSelection(selected, a.control.Provider, testProviderContracts(a.control.Provider).CryptoSupportID()); !ok {
 		t.Fatal("old-current fixture selection")
 	}
 	return selected
@@ -392,7 +392,7 @@ func TestGeneratedMixedCurrentSelectionsOwnAndClearTheirBuffers(t *testing.T) {
 						t.Fatal("disposal changed caller access")
 					}
 				}
-				if _, _, ok := checkConsumerSelection(selected, a.control.Provider); !ok {
+				if _, _, ok := checkConsumerSelection(selected, a.control.Provider, testProviderContracts(a.control.Provider).CryptoSupportID()); !ok {
 					t.Fatal("disposal changed caller selection")
 				}
 			}

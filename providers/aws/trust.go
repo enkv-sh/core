@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"fmt"
 	"net/http"
 	"time"
@@ -93,7 +94,7 @@ func ParseVerifier(der []byte) (*ecdsa.PublicKey, error) {
 }
 
 func validTrust(c TrustConfig) bool {
-	selector, ok := contract.ParseAWSKeySelector(c.KeyARN, true)
+	selector, ok := awskeyselector.Parse(c.KeyARN, true)
 	return (c.Role == 0 || c.Role == contract.NormalSigningRole || c.Role == contract.RecoverySigningRole) && validCommon(c.Region, c.CredentialRoute, c.Credentials, c.Timeout) && ok && selector.Region == c.Region
 }
 func NewTrust(c TrustConfig) (*Trust, error) {

@@ -217,7 +217,7 @@ func generatedSnapshotSelectedFixture(t *testing.T) (*StateSession, contract.Gen
 		if !ok {
 			return contract.ReadResult{Status: contract.ReadMissing}, true
 		}
-		return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(body)}, true
+		return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(body), Token: generatedFixtureReadToken(s.admission.store.Family)}, true
 	}
 	s.store = store
 	s.recountChildren()

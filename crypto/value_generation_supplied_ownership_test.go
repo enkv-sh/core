@@ -161,7 +161,7 @@ func generatedRetainedExclusionWorkspaceFixture(t *testing.T) (*generatedAdmissi
 	for i := range 4 {
 		name := fmt.Sprintf("retained-%03d", i)
 		id := func(suffix string) contract.ID { return consumerID(name + " " + suffix) }
-		core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(),
+		core := contract.ValueCore{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(),
 			DomainID: public.Domain, Name: name, ValueSource: contract.Supplied, EntryIncarnationID: id("incarnation"), ValueStateID: id("value"),
 			OriginSnapshotID: id("snapshot"), OriginTransitionID: id("transition"), DataKeyID: id("data"), DataKeyEpoch: 1,
 			CommitmentKeyID: id("commitment"), CommitmentKeyEpoch: 1, ContentLength: contract.CryptoMaxRawValue, InputEncoding: contract.InputEncodingRaw, RetainedLength: contract.CryptoMaxRawValue}

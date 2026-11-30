@@ -22,7 +22,7 @@ func (q *installedReplacementBlockingPublic) Qualify(ctx context.Context, bindin
 // full_only: false
 func TestReplacementCustodyRetiresOnlyItsCapturedAdmission(t *testing.T) {
 	f := newAccessCallerContextFixture(t)
-	runtime, err := New(contract.GCP, []KeyAccess{f.sourceRoute})
+	runtime, err := New(testProviderContracts(contract.GCP), []KeyAccess{f.sourceRoute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestReplacementCustodyRetiresOnlyItsCapturedAdmission(t *testing.T) {
 // full_only: false
 func TestReplacementCustodyCloseCancelsAndJoinsQualification(t *testing.T) {
 	f := newAccessCallerContextFixture(t)
-	runtime, err := New(contract.GCP, []KeyAccess{f.sourceRoute})
+	runtime, err := New(testProviderContracts(contract.GCP), []KeyAccess{f.sourceRoute})
 	if err != nil {
 		t.Fatal(err)
 	}

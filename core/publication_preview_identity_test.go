@@ -23,7 +23,7 @@ func publicationPreviewUnitSelection(t *testing.T) (*StateSession, publicSelecti
 
 func publicationPreviewUnitValidation(t *testing.T, ctx context.Context, input contract.PublicConfiguration) PublicConfigurationValidation {
 	t.Helper()
-	validator := NewPublicConfigurationValidator(func(context.Context, string, contract.OutputDestination, string, uint8) (contract.OutputTarget, error) {
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, func(context.Context, string, contract.OutputDestination, string, uint8) (contract.OutputTarget, error) {
 		return contract.OutputTarget{}, nil
 	})
 	publicFixtureInstallSources(validator, input.OutputBindings.Value...)
@@ -70,7 +70,7 @@ func TestPublicationPreviewKeepsExactCoordinatePairs(t *testing.T) {
 	input.OutputBindings.Value[1].Destination.Value.ServiceContractID = "a"
 	input.OutputBindings.Value[1].Targets.Value[0].ServiceContractID.Value = "a"
 	input.OutputBindings.Value[1].Targets.Value[0].CanonicalTarget.Value = "b\x00c"
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	duplicate := validator.Validate(ctx, input)
 	if duplicate.Valid || duplicate.Complete || !slices.ContainsFunc(duplicate.Diagnostics, func(row contract.Diagnostic) bool {
 		return row.Reason == contract.ReasonDuplicateKey && slices.Contains(row.Path, contract.FieldCanonicalTarget)

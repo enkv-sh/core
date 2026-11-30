@@ -80,7 +80,7 @@ func previewTestSuppliedFixture(t *testing.T, choices ...uint8) (context.Context
 	selected := selectAdmittedOutputConfiguration(t, ctx, initial.session, env, env.Custody, []ApplyEntryInput{sealed}, output)
 	public := comparisonCurrentInput(t, env, selected)
 	previewTestPublicOutput(&public, bindings)
-	validator := NewPublicConfigurationValidator(previewTestInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, previewTestInterpreter)
 	return ctx, cancel, env, selected, public, validator, sealed
 }
 
@@ -184,7 +184,7 @@ func TestPublicationPreviewPrivateEqualityResolvesOnlyCheckedOutput(t *testing.T
 func TestPublicationPreviewFutureGeneratedOutputIsConditional(t *testing.T) {
 	ctx, cancel, env, selected, baseline := comparisonGeneratedFixture(t)
 	defer cancel()
-	validator := NewPublicConfigurationValidator(previewTestInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, previewTestInterpreter)
 	for _, condition := range []string{"unchanged", "equivalent-semantic-intent", "policy-only", "future-epoch"} {
 		t.Run(condition, func(t *testing.T) {
 			public := ownPublicConfiguration(baseline)
@@ -375,7 +375,7 @@ func TestPublicationPreviewCompleteUnionReportsCapacityWithoutInventingIDs(t *te
 	selected := selectAdmittedOutputConfiguration(t, ctx, f.session, env, env.Custody, f.session.currentEntryInputs(), output)
 	public := comparisonCurrentInput(t, env, selected)
 	previewTestPublicOutput(&public, bindings)
-	validator := NewPublicConfigurationValidator(previewTestInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, previewTestInterpreter)
 	_, proposed := previewTestOutput(t, ctx, names, "new-a", "new-b")
 	previewTestPublicOutput(&public, proposed)
 	reader, _, _ := readerEngineFixture(t, env, selected)

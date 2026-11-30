@@ -456,3 +456,18 @@ func TestAggregateMaximaDoNotCompose(t *testing.T) {
 	}
 	assertStateImage(t, s, want)
 }
+
+func (t capacityTrust) UsageProfile() contract.TrustUsageProfile {
+	if route, ok := t.Trust.(contract.ScopedTrust); ok {
+		return route.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (s capacityTrust) SignScoped(ctx context.Context, request contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	done := s.trace.enter("sign")
+	defer done()
+	if route, ok := s.Trust.(contract.ScopedTrust); ok {
+		return route.SignScoped(ctx, request, binding, scope)
+	}
+	return contract.SignResult{Reason: contract.ReasonProof}
+}

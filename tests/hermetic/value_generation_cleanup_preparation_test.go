@@ -84,7 +84,7 @@ func TestGeneratedCleanupPreparationKeepsLateInboxReadResult(t *testing.T) {
 					cancel()
 					return contract.ReadResult{Status: contract.ReadUnavailable, Reason: contract.ReasonNone}
 				case "earlier_original_reflection":
-					return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(packet)}
+					return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(packet), Token: generatedFixtureReadToken(store.desc.Family)}
 				default:
 					return read
 				}

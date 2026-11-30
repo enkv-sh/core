@@ -284,7 +284,7 @@ func (s *StateSession) prepareGeneratedFinal(ctx context.Context, permit *admitt
 	source := generatedExchangeSource(permit.plan.request)
 	phaseID := mustGeneratedPhaseID(permit.plan.phase)
 	source.PhaseID = phaseID
-	p := &generatedPreparation{operation: &cryptoOperation{observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance,
+	p := &generatedPreparation{operation: &cryptoOperation{keyContractID: s.admission.store.Contracts.KMS, observation: permit.observation, source: source, adapter: permit.crypto, instance: permit.instance,
 		authority: s.admission.recipient, context: permit.plan.request.Context, deadline: permit.deadline,
 		bindings: bindings, sourceCount: 1 + currentOpens}}
 	if permit.plan.materialization != nil || permit.plan.qualifyLegacy {
@@ -326,7 +326,7 @@ func (s *StateSession) prepareGeneratedFinal(ctx context.Context, permit *admitt
 		return nil, refused(AdmissionInvalid)
 	}
 	if permit.plan.request.Purpose.QualifiesPendingRecipients(len(permit.plan.entryPlans) != 0) {
-		p.operation.qualificationCounts = s.generatedQualificationCounts(bindings)
+		p.operation.qualificationCounts = s.generatedQualificationCounts(bindings, cryptoPublicReadLimit(permit.crypto, s.admission.store.Contracts.KMS))
 	}
 	reply, res := p.exchange(ctx, contract.CryptoCompare, body)
 	if res.Outcome != 0 {

@@ -251,7 +251,7 @@ func PublicOutputRecoveryPassive(coordinate contract.PublicationCoordinate, mark
 	if c.BindingState == contract.PublicationBindingActive {
 		active = c.LastBindingIncarnationID
 	}
-	want := contract.PublicationCoordinate{Schema: 5, DomainID: c.DomainID, CoordinateID: c.CoordinateID,
+	want := contract.PublicationCoordinate{Schema: c.Schema, DomainID: c.DomainID, CoordinateID: c.CoordinateID,
 		ServiceContractID: c.ServiceContractID, CanonicalTarget: c.CanonicalTarget, BindingState: c.BindingState,
 		OwnerState: contract.PublicationOwnerNone, ActiveBindingIncarnationID: active, LastBindingIncarnationID: c.LastBindingIncarnationID,
 		LastEntryIncarnationID: c.LastEntryIncarnationID, CurrentPublicationIncarnationID: c.CurrentPublicationIncarnationID}

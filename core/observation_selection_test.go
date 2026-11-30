@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"enkv.sh/core/testsupport/providercell"
 	"fmt"
 	"maps"
 	"reflect"
@@ -600,12 +601,12 @@ func TestGeneratedLifecycleSelectionObservationKeepsOriginalSources(t *testing.T
 				var original generatedAttempt
 				s, original, release = generatedInboxReleaseState(t, 0, contract.GeneratedReleasePending)
 				attempt = original.record
-				generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+				generatedLifecycleFixture(t, s)
 			case "retirement unknown", "retirement close":
 				var original generatedAttempt
 				if condition == "retirement unknown" {
 					s, original, duty, _ = generatedEnteredRetirementState(t, false)
-					generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+					generatedLifecycleFixture(t, s)
 				} else {
 					s, original, duty, _ = generatedLiveEnteredRetirementForLaterFailure(t)
 				}
@@ -617,7 +618,7 @@ func TestGeneratedLifecycleSelectionObservationKeepsOriginalSources(t *testing.T
 					t.Fatal(err)
 				}
 				s = reservation.state
-				generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+				generatedLifecycleFixture(t, s)
 				g := mustSelectedGeneratedWork(t, s)
 				original := g.attempts[g.phase.FrontierAttemptID]
 				attempt = original.record
@@ -674,7 +675,7 @@ func TestGeneratedLifecycleSelectionObservationKeepsOriginalSources(t *testing.T
 				t.Fatal("owner")
 			}
 			observationPhysicalGeneratedStore(t, s)
-			c, result := s.prepareGeneratedLifecycle(t.Context(), permit, testtrust.New(t, contract.GCP, s.admission.trust))
+			c, result := s.prepareGeneratedLifecycle(t.Context(), permit, testtrust.New(t, s.admission.store.Family, s.admission.trust))
 			if c == nil || result.Outcome != ObservedCurrent {
 				t.Fatal("preparation", result)
 			}
@@ -869,7 +870,7 @@ func TestRecipientReplacementCandidateCarriesSelectionSource(t *testing.T) {
 	generatedSealSelectedFixture(t, s)
 	generatedVerifySelectedFixtureSlices(t, s)
 	observationProtectFixture(t, s)
-	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: contract.CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: recipient.RecipientID}, Before: before, Successor: observationNextBinding(t, before)}
+	intent := contract.RecipientReplacementIntent{RecipientReplacementIntentFields: contract.RecipientReplacementIntentFields{Schema: contract.CanonicalSchema, Profile: 2, CompatibilityID: contract.CompatibilityID(), CryptoSupportID: providercell.Contracts(contract.GCP).CryptoSupportID(), DomainID: s.admission.domain, BeforeAccessRoot: s.root.CurrentAccess.AccessRoot, RecipientID: recipient.RecipientID}, Before: before, Successor: observationNextBinding(t, before)}
 	plan := transitionPlan{operation: generatedVectorID(182), snapshot: generatedVectorID(183), transition: generatedVectorID(184), revision: generatedVectorID(185)}
 	plan.recipientPages[0] = generatedVectorID(186)
 	receiptPages, err := s.mutationReceiptPageIndexes(t.Context())
@@ -889,7 +890,7 @@ func TestRecipientReplacementCandidateCarriesSelectionSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	custody := &observationExchangeCustody{instance: generatedVectorID(105)}
+	custody := &observationExchangeCustody{instance: generatedVectorID(105), qualification: contract.KeyQualificationProfile{ContractID: s.admission.store.Contracts.KMS, PublicReadLimit: 3}}
 	custody.reply = func(request contract.CryptoRequest) contract.CryptoResponse {
 		var body []byte
 		var keys []contract.KeyUseRow
@@ -961,11 +962,11 @@ func TestRecipientReplacementCandidateCarriesSelectionSource(t *testing.T) {
 // full_only: false
 func TestAdministrativeEndSelectionObservationKeepsFinalResult(t *testing.T) {
 	s, duty, ids, _ := controlEndWorkFixture(t, "new incarnation")
-	generatedLifecycleFixtureForFamily(t, s, contract.GCP)
+	generatedLifecycleFixture(t, s)
 	observationProtectFixture(t, s)
 	s.admission.endWorkInvocation = generatedVectorID(196)
 	store := observationPhysicalGeneratedStore(t, s)
-	authority := &AuthoritySession{state: s, mode: LocalAuthorityEnd, trust: testtrust.New(t, contract.GCP, s.admission.trust)}
+	authority := &AuthoritySession{state: s, mode: LocalAuthorityEnd, trust: testtrust.New(t, s.admission.store.Family, s.admission.trust)}
 	if !attachLocalObservation(&authority.observation, s, true) {
 		t.Fatal("owner")
 	}

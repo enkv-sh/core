@@ -74,11 +74,11 @@ func newConfiguredSupervisorResourceFixture(t *testing.T, configure func(*testin
 		}
 	})
 	for _, name := range supervisorFixturePaths {
-		body, err := os.ReadFile(filepath.Join(initial, name))
+		body, err := os.ReadFile(supervisorFixtureInputPath(t, initial, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		target := filepath.Join(root, name)
+		target := supervisorFixtureInputPath(t, root, name)
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -188,11 +188,11 @@ func (fixture *supervisorResourceFixture) checkout(t *testing.T, name string) st
 	t.Helper()
 	root := filepath.Join(filepath.Dir(fixture.root), name)
 	for _, name := range supervisorFixturePaths {
-		body, err := os.ReadFile(filepath.Join(fixture.root, name))
+		body, err := os.ReadFile(supervisorFixtureInputPath(t, fixture.root, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		target := filepath.Join(root, name)
+		target := supervisorFixtureInputPath(t, root, name)
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			t.Fatal(err)
 		}

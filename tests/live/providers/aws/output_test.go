@@ -338,16 +338,16 @@ func (s *awsLiveOutput) ReadConsumer(ctx context.Context, which liveOutputConsum
 		return result, op.failure("malformed_envelope", err)
 	}
 	var out struct {
-		ARN, Name, VersionId       string
-		VersionStages              []string
-		SecretBinary, SecretString *string
+		ARN, Name, VersionId string
+		VersionStages        []string
+		SecretBinary         *string
 	}
-	if json.Unmarshal(response.body, &out) != nil || out.ARN != arn || out.Name != name || len(out.VersionId) < 32 || len(out.VersionId) > 64 || !awsOutputCharacters(out.VersionId, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") || len(out.VersionStages) == 0 || len(out.VersionStages) > 20 || (out.SecretBinary == nil) == (out.SecretString == nil) {
+	if json.Unmarshal(response.body, &out) != nil || out.ARN != arn || out.Name != name || len(out.VersionId) < 32 || len(out.VersionId) > 64 || !awsOutputCharacters(out.VersionId, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") || len(out.VersionStages) == 0 || len(out.VersionStages) > 20 {
 		return result, op.failure("malformed_envelope", nil)
 	}
 	_, binaryPresent := fields["SecretBinary"]
 	_, stringPresent := fields["SecretString"]
-	if binaryPresent == stringPresent || binaryPresent && out.SecretBinary == nil || stringPresent && out.SecretString == nil {
+	if !binaryPresent || stringPresent || out.SecretBinary == nil {
 		return result, op.failure("malformed_envelope", nil)
 	}
 	stages := map[string]bool{}
@@ -360,12 +360,7 @@ func (s *awsLiveOutput) ReadConsumer(ctx context.Context, which liveOutputConsum
 	if !stages["AWSCURRENT"] {
 		return result, op.failure("malformed_envelope", nil)
 	}
-	var value []byte
-	if out.SecretBinary != nil {
-		value, err = base64.StdEncoding.Strict().DecodeString(*out.SecretBinary)
-	} else {
-		value = []byte(*out.SecretString)
-	}
+	value, err := base64.StdEncoding.Strict().DecodeString(*out.SecretBinary)
 	if err != nil || len(value) == 0 || uint64(len(value)) > uint64(maximum) {
 		clear(value)
 		return result, op.failure("invalid_length", err)

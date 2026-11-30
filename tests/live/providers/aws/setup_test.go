@@ -272,7 +272,7 @@ func (s *awsSetup) put(ctx context.Context, key string, body []byte) (result con
 func (s *awsSetup) delete(ctx context.Context, key string, token contract.Token) (resultErr error) {
 	call := telemetry.Start(ctx, telemetry.ProviderAWS, telemetry.OpSetupDelete)
 	defer func() { finishSetupCall(call, resultErr) }()
-	if !s.validKey(key) || token.Family != contract.AWS || !token.Valid() || len(token.Value) < 2 || token.Value[0] != '"' || token.Value[len(token.Value)-1] != '"' || strings.ContainsRune(token.Value[1:len(token.Value)-1], '"') {
+	if !s.validKey(key) || !awsprovider.Checks().AcceptsToken(contract.AWS, token) {
 		failure := awsSetupFailureFor(ctx, errAWSDelete, "admission", "invalid_request", nil)
 		failure.Operation = "object_cleanup"
 		return failure

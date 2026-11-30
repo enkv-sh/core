@@ -3,6 +3,7 @@ package compositionaws
 import (
 	"context"
 	"encoding/json"
+	awskeyselector "enkv.sh/providers/aws/keyselector"
 	"errors"
 	"io"
 	"net/http"
@@ -41,7 +42,7 @@ func TestMaterializationPublicSelectionHasNoPrivateFallback(t *testing.T) {
 			defer cancel()
 			fixture, _ := installedarchive.LoadReader(t, "aws")
 			a := fixture.Archive
-			key, ok := contract.ParseAWSKeySelector(a.AuthorityBinding.KeySelector, false)
+			key, ok := awskeyselector.Parse(a.AuthorityBinding.KeySelector, false)
 			if !ok {
 				t.Fatal("current Recipient selector refused")
 			}

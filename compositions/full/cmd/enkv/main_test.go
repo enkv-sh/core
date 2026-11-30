@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"testing"
+
+	"enkv.sh/core/contract"
 )
 
 type boundedCommandOutput struct {
@@ -104,5 +106,17 @@ func TestUnknownDispatchHumanShowsSupportedNextAction(t *testing.T) {
 	}
 	if !bytes.HasPrefix(out.Bytes(), []byte("Command: refused\n")) || !bytes.Contains(out.Bytes(), []byte("enkv --help")) || bytes.Contains(out.Bytes(), []byte("ProductResult/v1")) || bytes.Contains(out.Bytes(), []byte("private-argument-body")) {
 		t.Fatal("unknown command lost its safe next action", out.String())
+	}
+}
+
+// full_only: false
+func TestVersionReportsLocalCore(t *testing.T) {
+	var out, diagnostic bytes.Buffer
+	if code := run([]string{"version"}, &out, &diagnostic); code != 0 || out.String() != contract.CoreVersion+"\n" || diagnostic.Len() != 0 {
+		t.Fatalf("version returned %d, stdout %q, stderr %q", code, &out, &diagnostic)
+	}
+	out.Reset()
+	if code := run([]string{"version", "extra"}, &out, &diagnostic); code != 2 || out.Len() != 0 || diagnostic.Len() == 0 {
+		t.Fatalf("extra argument returned %d, stdout %q, stderr %q", code, &out, &diagnostic)
 	}
 }

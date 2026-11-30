@@ -126,6 +126,16 @@ func lintFixture(t *testing.T, directory string) (string, string) {
 		}
 		writeLocalGoFixture(t, root, module+"/profile/fixture.go", "package profile\n\nimport _ \""+modulePath("protocols/"+protocol)+"\"\n\nfunc init() { panic(\"lint executed a profile\") }\n")
 	}
+	for _, group := range []string{qualificationRunnerSource, qualificationRecordsSource, qualificationNativeSource, qualificationTestModules} {
+		physical, err := sourcePath(root, group)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(physical, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeLocalGoFixture(t, root, qualificationRecordsSource+"/generated_fixture.go", "package records\n")
 	license := "Apache License\n                           Version 2.0\n"
 	for _, source := range moduleSources {
 		if source.Sibling == "enkv-extensions" {
@@ -171,6 +181,11 @@ func lintFixture(t *testing.T, directory string) (string, string) {
 	for _, name := range []string{"tests/scripts/bootstrap.go", "tests/examples/telemetry/main.go"} {
 		writeLocalGoFixture(t, root, name, "package main\n\nfunc main() { panic(\"lint executed a command\") }\n")
 	}
+	source, err := sourcePath(root, qualificationRecordsSource+"/generated_fixture.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacements[filepath.Join(root, "core/internal/testrecords/generated_fixture.go")] = source
 	body, err := json.Marshal(struct{ Replace map[string]string }{replacements})
 	if err != nil {
 		t.Fatal(err)
@@ -982,7 +997,7 @@ func verifyLintAssemblyWithFailures(ctx context.Context, root, assemblyRoot stri
 	}
 	for target, source := range replacements {
 		relativeTarget, relativeErr := filepath.Rel(root, target)
-		relativeSource, sourceRelativeErr := filepath.Rel(root, source)
+		relativeSource, sourceRelativeErr := sourceLabel(root, source)
 		if relativeErr != nil || sourceRelativeErr != nil {
 			return errors.New("lint overlay path differs")
 		}
@@ -996,4 +1011,65 @@ func verifyLintAssemblyWithFailures(ctx context.Context, root, assemblyRoot stri
 		}
 	}
 	return nil
+}
+
+// full_only: false
+func TestLintAssemblyRetainsSelectedTestModuleInputs(t *testing.T) {
+	root, _ := lintFixture(t, t.TempDir())
+	directory := t.TempDir()
+	input := qualifiedIntegrationModfile(root, "full")
+	if err := os.MkdirAll(filepath.Dir(input), 0700); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(root, "compositions/full/go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = append(body, []byte("\n// Independently selected integration input.\n")...)
+	if err := os.WriteFile(input, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const sum = "github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=\n"
+	if err := os.WriteFile(strings.TrimSuffix(input, ".mod")+".sum", []byte(sum), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := lintModuleFlags(root, "compositions/full"); !slices.Contains(got, "-modfile="+input) {
+		t.Fatal("lint omitted selected integration input", got)
+	}
+	copyRoot, sources, err := buildLintAssembly(t.Context(), root, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fixture := range []struct {
+		name string
+		body []byte
+	}{
+		{qualificationTestModules + "/full.mod", body},
+		{qualificationTestModules + "/full.sum", []byte(sum)},
+	} {
+		physical, err := sourcePath(copyRoot, fixture.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		copied, err := os.ReadFile(physical)
+		if err != nil || !bytes.Equal(copied, fixture.body) {
+			t.Fatal("selected integration input differs in private copy", fixture.name, err)
+		}
+		digest := sha256.Sum256(fixture.body)
+		matches := 0
+		for _, source := range sources {
+			if source.Path == fixture.name && source.SHA256 == fmt.Sprintf("%x", digest) {
+				matches++
+			}
+		}
+		if matches != 1 {
+			t.Fatal("selected integration input lacks one exact source commitment", fixture.name, matches)
+		}
+	}
+	if got := lintModuleFlags(copyRoot, "compositions/full"); !slices.Contains(got, "-modfile="+qualifiedIntegrationModfile(copyRoot, "full")) {
+		t.Fatal("private lint copy omitted the selected graph", got)
+	}
+	if err := verifyLintAssembly(t.Context(), root, copyRoot, sources); err != nil {
+		t.Fatal(err)
+	}
 }

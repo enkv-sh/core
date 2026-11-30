@@ -28,11 +28,11 @@ procedure covers your source version, stop and request guidance.
    directory and retain its licenses and notices.
 3. Stop active ENKV commands and coordinate the change with other operators.
    Install the new executable at the intended PATH location.
-4. Run `command -v enkv` and `enkv --help`. These checks need no cloud access.
-5. Follow the release's domain checks before ordinary work. A successful help
-   command alone does not establish domain compatibility.
+4. Run `command -v enkv` and `enkv version`. These checks need no cloud access.
+5. Follow the release's domain checks before ordinary work. A local version
+   check alone does not establish domain compatibility.
 
-ENKV has no builtin `update` or `--version` command. Use the retained archive,
+Use the retained archive,
 version records and checksums to identify a build. Do not overwrite your only
 copy of an older build while work still depends on it. Returning to an older
 binary after a newer one changed the domain is not a general rollback method.

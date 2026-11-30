@@ -177,12 +177,22 @@ func addCoreTestGroups(root string, groups []string, replacements map[string]str
 }
 
 func addTestAdmissions(root string, replacements map[string]string) error {
-	return addTestSourceOverlays(root, replacements, records.TestAdmissionOverlays())
+	if err := addTestSourceOverlays(root, replacements, records.TestAdmissionOverlays()); err != nil {
+		return err
+	}
+	// Minimal synthetic module kits have no native test package. A real native
+	// source checkout must provide its exact Extensions-owned generated table.
+	if _, err := os.Stat(filepath.Join(root, "compositions/full/testsupport/nativeprocess")); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return addTestSourceOverlays(root, replacements, records.GeneratedTestSourceOverlays())
 }
 
 func addTestSourceOverlays(root string, replacements map[string]string, sources []records.TestSourceOverlay) error {
 	for _, overlay := range sources {
-		source, err := records.SafePath(root, overlay.Source)
+		source, err := sourcePath(root, overlay.Source)
 		if err != nil {
 			return fmt.Errorf("%s admission source path refused", overlay.Owner)
 		}
@@ -250,10 +260,27 @@ func buildCryptoOverlay(root, directory string) (string, error) {
 }
 
 func assemblyModfile(root, suite, provider string) string {
-	if suite == "hermetic" {
-		return filepath.Join(root, "tests/hermetic/hermetic.mod")
+	return qualifiedAssemblyModfile(root, suite, provider)
+}
+
+func moduleTestModfile(root, module string) string {
+	if source, known := registeredModule(module); known && source.Sibling != "" {
+		return ""
 	}
-	return filepath.Join(root, "tests/live/providers", provider, "live.mod")
+	if input, qualified := qualifiedModuleTestModfile(root, module); qualified {
+		return input
+	}
+	if module == "core" {
+		return assemblyModfile(root, "hermetic", "memory")
+	}
+	if module == "crypto" || module == "providers/aws" || module == "providers/gcp" {
+		return filepath.Join(root, module, "telemetry_test.mod")
+	}
+	input := filepath.Join(root, module, "test.mod")
+	if _, err := os.Stat(input); err == nil {
+		return input
+	}
+	return ""
 }
 
 func moduleTestFlags(root, module, overlay string) []string {
@@ -261,20 +288,18 @@ func moduleTestFlags(root, module, overlay string) []string {
 		return []string{"-mod=readonly"}
 	}
 	flags := []string{"-mod=readonly", "-overlay=" + overlay}
-	if module == "core" {
-		flags = append(flags, "-modfile="+assemblyModfile(root, "hermetic", "memory"))
-	} else if module == "crypto" || module == "providers/aws" || module == "providers/gcp" {
-		flags = append(flags, "-modfile="+filepath.Join(root, module, "telemetry_test.mod"))
+	if input := moduleTestModfile(root, module); input != "" {
+		flags = append(flags, "-modfile="+input)
 	}
 	return flags
 }
 
 func requiredAssemblyModules(suite, provider string) []string {
-	modules := []string{"core", "crypto", "telemetry", "compositions/generatorhost", "compositions/internal/nativeprocess", "compositions/observability", "protocols/generator", "compositions/outputhost", "protocols/output", "plugins/cloudflare", "plugins/local-random-secret", "sdk/generator", "sdk/manifest-generator", "protocols/manifest-generator", "plugins/manifest-generators/generic-json"}
+	modules := []string{"core", "crypto", "telemetry", "compositions/generatorhost", "compositions/internal/nativeprocess", "compositions/observability", "protocols/generator", "compositions/outputhost", "protocols/output", "sdk/generator", "sdk/manifest-generator", "protocols/manifest-generator", "plugins/manifest-generators/generic-json"}
 	if suite == "hermetic" {
 		return append(modules, "compositions/configuration", "compositions/manifesthost")
 	}
-	return append(modules, "providers/"+provider, "plugins/"+provider+"-output", "plugins/github-output")
+	return append(modules, "providers/"+provider, "plugins/cloudflare", "plugins/local-random-secret", "plugins/"+provider+"-output", "plugins/github-output")
 }
 
 func discoverAssembly(command goEnvironmentCommand, ctx context.Context, root, suite, provider, bootstrap, directory string) ([]string, assemblyClosure, error) {
@@ -292,11 +317,16 @@ func discoverAssembly(command goEnvironmentCommand, ctx context.Context, root, s
 	if suite == "live" {
 		// Darwin's native resolver can leave an inheritable pipe after provider setup.
 		// The child must still reject every descriptor outside its fixed wire set.
-		flags = append(flags, "-tags=netgo")
+		flags = append(flags, "-tags=netgo,enkv_"+provider)
 	}
 	modules, packages, err := listClosure(localDiscoveryCommand(command), ctx, root, "core", compilerBuildFlags(flags, raceEnabled(ctx)), true)
 	if err != nil {
 		return nil, assemblyClosure{}, err
+	}
+	if input := assemblyModfile(root, suite, provider); isQualifiedIntegrationModfile(root, input) {
+		if err := checkQualifiedIntegrationGraph(ctx, root, "core", input, modules); err != nil {
+			return nil, assemblyClosure{}, err
+		}
 	}
 	closure := makeClosure(suite, provider, modules, packages)
 	failedSources, err := captureFailureSources(root, overlay, closure)
@@ -323,7 +353,7 @@ func discoverAssembly(command goEnvironmentCommand, ctx context.Context, root, s
 	}
 	closure.OverlaySHA256 = overlayDigest
 	if suite == "live" {
-		closure.BuildTags = []string{"netgo"}
+		closure.BuildTags = []string{"netgo", "enkv_" + provider}
 	}
 	return flags, closure, nil
 }

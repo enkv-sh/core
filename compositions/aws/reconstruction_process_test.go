@@ -158,6 +158,7 @@ func TestConfigurationRecoveryResourceOwner(t *testing.T) {
 		t.Fatal("prior descriptor construction used I/O")
 	}
 	configuration := store.StoreConfiguration()
+	resources.Location = recovery.BindResourceLocation(t, store.Descriptor(), configuration, input.Location)
 	recovery.WriteParentJSON(t, input.Resources, resources)
 	recovery.WriteParentJSON(t, input.Setup, installedarchive.RecoverySetup{Domain: domain, Descriptor: store.Descriptor(), Configuration: configuration, PriorDescriptor: prior.Descriptor(), PriorConfiguration: prior.StoreConfiguration()})
 }

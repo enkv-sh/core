@@ -17,6 +17,8 @@ type Runtime struct {
 	mu              sync.Mutex
 	id              contract.ID
 	family          contract.Family
+	contracts       contract.ProviderContracts
+	identities      contract.KMSIdentityDecoder
 	routes          map[contract.ID]KeyAccess
 	slot            *session
 	init            *initAdmission
@@ -36,13 +38,13 @@ var _ contract.Crypto = (*Runtime)(nil)
 
 // New installs private provider routes. It grants no source, operation or
 // consumer admission. Those require the separately admitted private parent.
-func New(family contract.Family, routes []KeyAccess) (*Runtime, error) {
-	if !family.Valid() || len(routes) > contract.CryptoMaxRecipients+1 {
+func New(contracts contract.ProviderContracts, routes []KeyAccess) (*Runtime, error) {
+	if !contracts.Valid() || len(routes) > contract.CryptoMaxRecipients+1 {
 		return nil, ErrAdmission
 	}
-	r := &Runtime{openResultPipe: os.Pipe, family: family, routes: make(map[contract.ID]KeyAccess, len(routes)), generatedInputs: new(generatedInputOwner)}
+	r := &Runtime{openResultPipe: os.Pipe, family: contracts.Code, contracts: contracts, routes: make(map[contract.ID]KeyAccess, len(routes)), generatedInputs: new(generatedInputOwner)}
 	for _, route := range routes {
-		if route == nil || route.Family() != family || route.CredentialRoute().IsZero() {
+		if route == nil || route.Family() != contracts.Code || route.CredentialRoute().IsZero() || !route.QualificationProfile().Valid() || route.QualificationProfile().ContractID != contracts.KMS {
 			return nil, ErrAdmission
 		}
 		id := route.CredentialRoute()
@@ -50,11 +52,33 @@ func New(family contract.Family, routes []KeyAccess) (*Runtime, error) {
 			return nil, ErrAdmission
 		}
 		r.routes[id] = route
+		if r.identities == nil {
+			r.identities = route.DecodeKMSIdentities
+		}
 	}
 	if _, err := rand.Read(r.id[:]); err != nil {
 		return nil, ErrAdmission
 	}
 	return r, nil
+}
+
+func (r *Runtime) QualificationProfile() contract.KeyQualificationProfile {
+	if r == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	profile := contract.KeyQualificationProfile{ContractID: r.contracts.KMS}
+	for _, route := range r.routes {
+		candidate := route.QualificationProfile()
+		if candidate.ContractID != profile.ContractID {
+			return contract.KeyQualificationProfile{}
+		}
+		if candidate.PublicReadLimit > profile.PublicReadLimit {
+			profile.PublicReadLimit = candidate.PublicReadLimit
+		}
+	}
+	return profile
 }
 
 func (r *Runtime) InstanceID() contract.ID {
@@ -79,7 +103,7 @@ func (r *Runtime) Fork() (*Runtime, error) {
 	for _, route := range r.routes {
 		routes = append(routes, route)
 	}
-	fork, err := New(r.family, routes)
+	fork, err := New(r.contracts, routes)
 	if err != nil {
 		return nil, err
 	}
@@ -145,4 +169,11 @@ func (r *Runtime) exchange(ctx context.Context, q contract.CryptoRequest) contra
 		reply.ResultCode = contract.CryptoInvalidInput
 		return reply
 	}
+}
+
+func (r *Runtime) ProviderContracts() contract.ProviderContracts {
+	if r == nil {
+		return contract.ProviderContracts{}
+	}
+	return r.contracts
 }

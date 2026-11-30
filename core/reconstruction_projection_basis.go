@@ -36,7 +36,10 @@ func (p *ReconstructionProjection) CheckPublicBasis(ctx context.Context, offered
 	if root.Domain != p.provenance.domain || root.Snapshot != p.provenance.snapshot || stored.DomainID != root.Domain || head.Core.Domain != root.Domain || head.Core.Root != p.parts[2].ref {
 		return ErrLocalAuthorityAdmission
 	}
-	descriptor := contract.Descriptor{Family: stored.Provider, Identity: head.Core.Store, Coordinate: head.Core.Coordinate, NonBody: head.Core.NonBody, Prefix: stored.PrefixBeforeHEAD, HeadKey: stored.PrefixBeforeHEAD + "/HEAD"}
+	descriptor := p.provenance.descriptor
+	if !descriptor.AcceptsStoreConfiguration(stored) || descriptor.Family != stored.Provider || descriptor.Identity != head.Core.Store || descriptor.Coordinate != head.Core.Coordinate || descriptor.NonBody != head.Core.NonBody {
+		return ErrLocalAuthorityAdmission
+	}
 	basis, reason := qualifyBorrowedReaderPublicBasis(offered, root.Domain, descriptor)
 	if reason != "" {
 		return ErrLocalAuthorityAdmission
@@ -64,7 +67,7 @@ func (p *ReconstructionProjection) CheckPublicBasis(ctx context.Context, offered
 			current.AuthorityKMSBinding, found = *row.CurrentBinding, true
 		}
 	}
-	if !found || !CurrentControlMatches(current, basis.control) {
+	if !found || !head.AcceptsProviderControl(descriptor, current) || !CurrentControlMatches(current, basis.control) {
 		return ErrLocalAuthorityAdmission
 	}
 	if head.AuthKind == format.SuccessionAuth && !basis.successionSelected(head) {

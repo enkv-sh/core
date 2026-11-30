@@ -41,6 +41,45 @@ func TestLimitedOutputBoundsCopyAndConsumesAllInput(t *testing.T) {
 
 func copyPublicModuleKit(t *testing.T, maintained, root string, selectors []string) {
 	t.Helper()
+	for _, source := range sourceOwners() {
+		if source.Module != "" || source.Selector == qualificationTestModules {
+			continue
+		}
+		from, err := moduleSourceDirectory(maintained, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		to, err := moduleSourceDirectory(root, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(to, 0700); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			target := filepath.Join(to, entry.Name())
+			if _, err := os.Lstat(target); err == nil {
+				continue
+			} else if !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			body, err := os.ReadFile(filepath.Join(from, entry.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(target, body, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
 	for _, selector := range selectors {
 		source, ok := registeredModule(selector)
 		if !ok || source.Sibling == "" {

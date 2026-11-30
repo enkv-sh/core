@@ -48,7 +48,6 @@ func TestStockPluginAcceptanceWorkflowKeepsExactOptInCells(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := map[string]string{
-		"TestStockSourceBasisAuthenticatesGenesisAndObservation":           "assembly-checks",
 		"TestStockRecoveredMembershipIncludesAuthorityForEveryEntry":       "assembly-checks",
 		"TestStockPublishedPreviewKeepsActivePlainAndUncheckedSecret":      "assembly-checks",
 		"TestStockPublicationBindsStartingObservationAfterStateWrites":     "assembly-checks",
@@ -61,8 +60,15 @@ func TestStockPluginAcceptanceWorkflowKeepsExactOptInCells(t *testing.T) {
 		"TestStockOutputDeclarationRoutesOnlySuppliedPair":                 "assembly-checks",
 		"TestStockRecoveredRoutingRequiresExactSuppliedPair":               "assembly-checks",
 	}
+	sourceBasisOwners := map[string]bool{"gcp": true, "aws": true}
 	for _, step := range local.Steps {
 		for _, selected := range step.Tests {
+			if selected == "TestStockSourceBasisAuthenticatesGenesisAndObservation" {
+				if step.Kind != "assembly-checks" || !sourceBasisOwners[step.Responsibility] {
+					t.Fatal("stock basis requires one check per selected provider", step)
+				}
+				delete(sourceBasisOwners, step.Responsibility)
+			}
 			if kind, required := checks[selected]; required {
 				if step.Kind != kind || kind == "assembly-checks" && step.Responsibility != "gcp" {
 					t.Fatal("stock reservation proof moved to another execution owner", selected, step.Kind)
@@ -71,8 +77,8 @@ func TestStockPluginAcceptanceWorkflowKeepsExactOptInCells(t *testing.T) {
 			}
 		}
 	}
-	if len(checks) != 0 {
-		t.Fatal("stock local workflow omits reservation proof", checks)
+	if len(checks) != 0 || len(sourceBasisOwners) != 0 {
+		t.Fatal("stock local workflow omits a required check", checks, sourceBasisOwners)
 	}
 	wantLimits := limits{Requests: 103828, BodyBytes: 311761309163, Objects: 4096, ObjectBytes: 1 << 30,
 		GeneratorCreates: 9, GeneratorRetires: 24, ElapsedSeconds: 3600,

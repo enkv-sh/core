@@ -27,7 +27,7 @@ func configurationInputFixture(t *testing.T) (ConfigurationInputTarget, *rsa.Pri
 		t.Fatal(err)
 	}
 	row := contract.BindingTableRow{SubjectKind: contract.OrdinaryWrapSubject, SubjectID: sourceID("configuration authority"), Binding: contract.KMSBinding{BindingID: sourceID("configuration binding"), BindingIncarnationID: sourceID("configuration binding incarnation"), BindingSerial: 1, Provider: contract.AWS, WrapProfile: contract.RSAOAEPWrapProfile, ProtectionClass: contract.SoftwareProtection, KeySelector: "arn:aws:kms:us-east-1:123456789012:key/11111111-1111-1111-1111-111111111111", SPKI: spki, Fingerprint: contract.Hash(spki)}}
-	return ConfigurationInputTarget{DomainID: sourceID("configuration domain"), FileIdentity: sourceID("configuration file"), FilePredecessorDigest: sourceID("configuration predecessor"), Name: "secret", AuthorityRecipientID: row.SubjectID, Bindings: []contract.BindingTableRow{row}}, key
+	return ConfigurationInputTarget{Contracts: testProviderContracts(contract.AWS), DomainID: sourceID("configuration domain"), FileIdentity: sourceID("configuration file"), FilePredecessorDigest: sourceID("configuration predecessor"), Name: "secret", AuthorityRecipientID: row.SubjectID, Bindings: []contract.BindingTableRow{row}}, key
 }
 
 // full_only: false
@@ -52,7 +52,7 @@ func TestConfigurationInputPreparation(t *testing.T) {
 				t.Fatal(err)
 			}
 			core := envelope.Core
-			if core.DomainID != target.DomainID || core.FileIdentity != target.FileIdentity || core.FilePredecessorDigest != target.FilePredecessorDigest || core.Name != target.Name || core.ContentLength != uint32(len(tc.want)) || core.DataKeyEpoch != 1 || core.CompatibilityID != contract.CompatibilityID() || core.CryptoSupportID != contract.CryptoSupportID() {
+			if core.DomainID != target.DomainID || core.FileIdentity != target.FileIdentity || core.FilePredecessorDigest != target.FilePredecessorDigest || core.Name != target.Name || core.ContentLength != uint32(len(tc.want)) || core.DataKeyEpoch != 1 || core.CompatibilityID != contract.CompatibilityID() || core.CryptoSupportID != testProviderContracts(contract.AWS).CryptoSupportID() {
 				t.Fatal("sealed source context differs")
 			}
 			for _, id := range []contract.ID{core.SourceID, core.DataKeyID} {

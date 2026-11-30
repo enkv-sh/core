@@ -266,7 +266,7 @@ func hermeticFreshBeforeInput(t testing.TB, ctx context.Context, inv records.Inv
 	store.mu.Lock()
 	facts := hermeticFreshFacts{Step: children[index].Step, RecoveryMode: recovery, RunID: inv.RunID, Scenario: worker.Result.Scenario, Refusal: refusal, ExpectedImageFile: expectedName}
 	if current == nil {
-		facts.Fixture = processFixture{Domain: env.Domain, Trust: env.Trust.Identity(), Objects: store.objects, Descriptor: store.desc, PublicKey: env.PublicKey, DomainBasis: bytes.Clone(fixtureAdmission(env).admission.descriptor)}
+		facts.Fixture = processFixture{Domain: env.Domain, Trust: env.Trust.Identity(), Objects: store.objects, Descriptor: store.desc, Configuration: store.configuration, PublicKey: env.PublicKey, DomainBasis: bytes.Clone(fixtureAdmission(env).admission.descriptor)}
 	} else {
 		facts.Fixture = *current
 		facts.Fixture.Objects = store.objects
@@ -433,6 +433,7 @@ func TestHermeticChild(test *testing.T) {
 		t.Fatal("fresh hermetic fixture evidence refused")
 	}
 	f := facts.Fixture
+	restoreProcessProviderChecks(&f.Descriptor)
 	admission := processPublicAdmission(f.Domain, f.Trust, f.Descriptor, f.PublicKey, f.DomainBasis)
 	if f.CurrentBasis != nil {
 		admission.admission.current = f.CurrentBasis.owned()

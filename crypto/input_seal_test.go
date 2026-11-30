@@ -69,7 +69,7 @@ func sourceFixture(t *testing.T) (contract.SealedInputCore, contract.BindingTabl
 	if err != nil {
 		t.Fatal(err)
 	}
-	core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: 4, Profile: 2, CompatibilityID: contract.CompatibilityID(), DomainID: sourceID("domain"), FileIdentity: sourceID("file"), SourceID: sourceID("source"), CryptoSupportID: contract.CryptoSupportID(), DataKeyID: sourceID("data"), DataKeyEpoch: 1, IntendedRecipientBindingSetDigest: set, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"}
+	core := contract.SealedInputCore{SealedInputCoreFields: contract.SealedInputCoreFields{Schema: 4, Profile: 2, CompatibilityID: contract.CompatibilityID(), DomainID: sourceID("domain"), FileIdentity: sourceID("file"), SourceID: sourceID("source"), CryptoSupportID: testProviderContracts(contract.GCP).CryptoSupportID(), DataKeyID: sourceID("data"), DataKeyEpoch: 1, IntendedRecipientBindingSetDigest: set, InputEncoding: contract.InputEncodingRaw, RetainedLength: 0}, Name: "secret"}
 	return core, binding
 }
 
@@ -78,7 +78,7 @@ func TestSourcePrivateAdmissionBoundsAndSingleUse(t *testing.T) {
 	core, binding := sourceFixture(t)
 	newRuntime := func(t *testing.T) *Runtime {
 		t.Helper()
-		r, err := New(contract.GCP, nil)
+		r, err := New(testProviderContracts(contract.GCP), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -138,7 +138,7 @@ func TestCryptoTelemetry(t *testing.T) {
 			if !tc.enabled {
 				ctx = context.Background()
 			}
-			r, err := New(contract.GCP, nil)
+			r, err := New(testProviderContracts(contract.GCP), nil)
 			if err != nil {
 				t.Fatal(err)
 			}

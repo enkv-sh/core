@@ -201,7 +201,7 @@ func (s *packagedPublicationServer) serve(w http.ResponseWriter, r *http.Request
 		case "secretsmanager.PutSecretValue":
 			payload, err := base64.StdEncoding.Strict().DecodeString(q.SecretBinary)
 			defer clear(payload)
-			if _, exists := s.objects[key]; !exists || err != nil || !bytes.Equal(payload, expected) || len(q.ClientRequestToken) != 64 || !reflect.DeepEqual(q.VersionStages, []string{"AWSCURRENT"}) || len(fields) != 4 {
+			if _, exists := s.objects[key]; !exists || fields["SecretBinary"] == nil || err != nil || !bytes.Equal(payload, expected) || len(q.ClientRequestToken) != 64 || !reflect.DeepEqual(q.VersionStages, []string{"AWSCURRENT"}) || len(fields) != 4 {
 				refuse("aws-value")
 				return
 			}

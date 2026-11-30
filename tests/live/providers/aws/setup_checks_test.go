@@ -410,7 +410,7 @@ func TestAWSLiveRefusesUnsafeCleanupAndAuthentication(t *testing.T) {
 	}
 	t.Run("tokens", func(t *testing.T) {
 		ctx := probe(t)
-		for _, value := range []string{"", "*", `"a", "b"`, "unquoted", `W/"weak"`} {
+		for _, value := range []string{"", "*", `"a", "b"`, "unquoted", `W/"weak"`, `"space tag"`, "\"tab\t\""} {
 			if err := s.delete(ctx, "run/HEAD", contract.Token{Family: contract.AWS, Value: value}); err == nil {
 				t.Errorf("accepted unsafe token %q", value)
 			}

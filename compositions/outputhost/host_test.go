@@ -615,3 +615,19 @@ func TestOwnedEndpointReleaseRetainsCloseFailure(t *testing.T) {
 		})
 	}
 }
+
+// full_only: false
+func TestNativeOutputValueTypeReachesPreparation(t *testing.T) {
+	config := testArtifactAndConfig(t)
+	native, err := NewNative(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command, policy, payload := testOutputCommand(t, config.Installation.Artifact(), "value-type")
+	command.Target.WriteSettings = []byte(`{"selector":201}`)
+	result, err := native.Dispatch(t.Context(), command, policy, payload)
+	if err != nil || result.Class != protocol.ClassAcknowledged || result.NormalizedStatus != 201 {
+		t.Fatal("selected value type did not reach preparation", result, err)
+	}
+	assertNoStagedChild(t, config.ArtifactPath)
+}

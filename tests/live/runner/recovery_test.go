@@ -96,7 +96,7 @@ func saveRecoveryHandoff(inv records.Invocation, input liveRunInput, env fixture
 
 // full_only: false
 func TestRecoveryGoalIsDurableBeforeMutation(t *testing.T) {
-	env, keys := genesisEnvironment(t, contract.GCP, false)
+	env, keys := genesisEnvironment(t, liveFamily, false)
 	defer keys.RetireGenerated()
 	fixture := newEnvironmentFixture(t, context.Background(), env, []int{1}, false)
 	state, err := filepath.EvalSymlinks(t.TempDir())
@@ -281,8 +281,13 @@ func TestLiveStoreWrappersPreserveGenesisConfiguration(t *testing.T) {
 					t.Error("wrapper configuration cannot be encoded", err)
 				} else {
 					decoded, err := contract.DecodeStoreConfiguration(body)
-					if err != nil || decoded != want || contract.Hash(body) != env.Store.Descriptor().Identity {
-						t.Error("wrapper configuration does not round-trip to its descriptor", err)
+					desc := env.Store.Descriptor()
+					location, ok := desc.Checks.DecodeStoreConfiguration(decoded)
+					if err != nil || contract.Hash(body) != desc.Identity || decoded.DomainID != want.DomainID ||
+						!ok || location.Location != want.Location || location.Owner != want.Owner ||
+						location.Region != want.Region || location.Bucket != want.Bucket ||
+						location.PrefixBeforeHEAD != want.PrefixBeforeHEAD || location.ExpectedOwner != want.ExpectedOwner {
+						t.Error("wrapper configuration does not round-trip through the selected Store codec", err)
 					}
 				}
 				reads, creates, cas := store.reads, store.creates, store.cas

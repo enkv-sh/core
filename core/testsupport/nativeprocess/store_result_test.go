@@ -712,9 +712,6 @@ func TestNativeCaptureConditionTokenGrammar(t *testing.T) {
 			if nativeStoreConditionValid(event) != row.want {
 				t.Fatal("capture token syntax differs from fixed expected value")
 			}
-			if (contract.TokenView{Family: row.family, Value: row.value}).Valid() != row.want {
-				t.Fatal("supplemental contract parity differs from fixed expected value")
-			}
 		})
 	}
 }

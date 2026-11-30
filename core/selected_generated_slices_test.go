@@ -89,9 +89,10 @@ func selectedSliceVerificationFixture(t testing.TB, blobs []generatedContentFixt
 			return contract.ReadResult{Status: contract.ReadMissing}, true
 		}
 		copy(borrowed, body)
-		return contract.ReadResult{Status: contract.ReadOK, Body: borrowed[:len(body)]}, true
+		return contract.ReadResult{Status: contract.ReadOK, Body: borrowed[:len(body)], Token: generatedFixtureReadToken(contract.AWS)}, true
 	}
-	reader := selectedObjectReader{domain: image.root.Domain, descriptor: contract.Descriptor{Prefix: prefix}, source: store}
+	contracts, checks := testPublicProviderSelection(contract.AWS)
+	reader := selectedObjectReader{domain: image.root.Domain, descriptor: contract.Descriptor{Family: contract.AWS, Contracts: contracts, Checks: checks, Prefix: prefix}, source: store}
 	return image, reader, store, bodies, borrowed
 }
 
@@ -258,7 +259,7 @@ func TestSelectedGeneratedSliceVerificationReadsEachFragmentOnce(t *testing.T) {
 				if fault == "canceled after first read" && call == 1 || fault == "canceled after final read" && call == len(image.root.Generated.Fragments) {
 					cancel()
 				}
-				return contract.ReadResult{Status: contract.ReadOK, Body: borrowed[:len(body)]}, true
+				return contract.ReadResult{Status: contract.ReadOK, Body: borrowed[:len(body)], Token: generatedFixtureReadToken(contract.AWS)}, true
 			}
 			if result := verifySelectedGeneratedSlices(ctx, image, reader); result != want || len(store.keys) != wantReads {
 				t.Fatal("selected read failure changed or crossed the failing boundary", fault, result, want, len(store.keys))

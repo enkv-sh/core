@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	OutputConfigurationSchema              = 5
+	OutputConfigurationSchema              = 7
 	MaxOutputDestinationSettings           = outputprotocol.MaximumSettingsBytes
 	MaxOutputTargetDataBytes               = outputprotocol.MaximumTargetDataBytes
 	MaxOutputPolicyRecordBytes             = 524812
@@ -89,6 +89,8 @@ type OutputTarget struct {
 	ServiceContractID, TargetContractID, CanonicalTarget, ConsumerLocator string
 	TargetData                                                            []byte
 	PayloadEncoding                                                       uint8
+	WriteSettings, ConsumerParameters                                     []byte
+	WriteSemanticsID                                                      string
 	LocatorRequiresCreation                                               bool
 	Capabilities                                                          OutputActionCapabilities
 	CreateValueBounds, WriteValueBounds                                   OutputPayloadBounds
@@ -156,6 +158,7 @@ func outputCoordinateValid(s string) bool {
 // outputWriter traverses the same canonical fields with or without retaining
 // bytes. Routing validation needs the exact section bounds, not an encoded image.
 type outputWriter struct {
+	schema uint16
 	cryptoWriter
 	length     int
 	encode     bool
@@ -164,7 +167,7 @@ type outputWriter struct {
 }
 
 func newOutputWriter(encode bool, capacity int) outputWriter {
-	w := outputWriter{encode: encode}
+	w := outputWriter{encode: encode, schema: OutputConfigurationSchema}
 	if encode {
 		w.b = make([]byte, 0, capacity)
 	}
@@ -361,7 +364,7 @@ func OutputPolicyDigest(domain ID, p OutputPolicy) (ID, error) {
 func outputTargetFactsValid(t OutputTarget) bool {
 	return (outputprotocol.Target{ServiceContractID: t.ServiceContractID, TargetContractID: t.TargetContractID,
 		CanonicalTarget: t.CanonicalTarget, ConsumerLocator: t.ConsumerLocator, TargetData: t.TargetData,
-		PayloadEncoding: t.PayloadEncoding, LocatorRequiresCreation: t.LocatorRequiresCreation,
+		PayloadEncoding: t.PayloadEncoding, WriteSettings: t.WriteSettings, ConsumerParameters: t.ConsumerParameters, WriteSemanticsID: t.WriteSemanticsID, LocatorRequiresCreation: t.LocatorRequiresCreation,
 		Capabilities:      outputprotocol.ActionCapabilities(t.Capabilities),
 		CreateValueBounds: outputprotocol.PayloadBounds(t.CreateValueBounds),
 		WriteValueBounds:  outputprotocol.PayloadBounds(t.WriteValueBounds)}).Valid()
@@ -410,10 +413,17 @@ func writeOutputTargetFieldsTo(target OutputTarget, w *outputWriter) error {
 	w.text(string(target.TargetData))
 	w.u8(target.PayloadEncoding)
 	w.u8(uint8(target.Capabilities))
-	if target.LocatorRequiresCreation {
-		w.u8(1)
+	if w.schema == 5 {
+		if len(target.WriteSettings) != 0 || len(target.ConsumerParameters) != 0 || target.WriteSemanticsID != "" {
+			return ErrRecord
+		}
+		if target.LocatorRequiresCreation {
+			w.u8(1)
+		} else {
+			w.u8(0)
+		}
 	} else {
-		w.u8(0)
+		writeOutputTargetSections(target, w)
 	}
 	w.u32(target.CreateValueBounds.Minimum)
 	w.u32(target.CreateValueBounds.Maximum)
@@ -498,11 +508,11 @@ func ValidateOutputConfigurationAgainstDescriptor(v OutputConfiguration, descrip
 	if err != nil {
 		return err
 	}
-	if counted.length != int(descriptor.TotalLength) || routing != descriptor.RoutingLength || len(v.Bindings) != int(descriptor.BindingCount) {
+	if v.Schema != descriptor.Schema || counted.length != int(descriptor.TotalLength) || routing != descriptor.RoutingLength || len(v.Bindings) != int(descriptor.BindingCount) {
 		return ErrRecord
 	}
 	h := sha256.New()
-	_, _ = h.Write([]byte("ENKV/OUTPUT/CONFIGURATION/v5\x00"))
+	_, _ = h.Write([]byte(outputConfigurationHashDomain(v.Schema)))
 	_, _ = h.Write(v.DomainID[:])
 	var length [4]byte
 	binary.BigEndian.PutUint32(length[:], descriptor.TotalLength)
@@ -554,14 +564,15 @@ func writeOutputConfiguration(v OutputConfiguration, encode bool) (outputWriter,
 }
 
 func writeOutputConfigurationTo(v OutputConfiguration, w *outputWriter) (uint32, error) {
-	if v.Schema != OutputConfigurationSchema || v.DomainID.IsZero() || len(v.Bindings) > MaxOutputBindings {
+	if !outputConfigurationSchemaSupported(v.Schema) || v.DomainID.IsZero() || len(v.Bindings) > MaxOutputBindings {
 		return 0, ErrRecord
 	}
 	destinations := make(map[string]bool, len(v.Bindings))
 	incarnations := make(map[ID]bool, len(v.Bindings))
 	physical := make(map[ID]bool)
 	targetCount := 0
-	w.u16(OutputConfigurationSchema)
+	w.schema = v.Schema
+	w.u16(v.Schema)
 	w.u16(uint16(len(v.Bindings)))
 	for i, b := range v.Bindings {
 		if b.IncarnationID.IsZero() || !outputIdentifierValid(b.DestinationID) ||
@@ -638,11 +649,11 @@ func matchOutputConfiguration(v OutputConfiguration, descriptor OutputConfigurat
 	if err != nil {
 		return err
 	}
-	if comparison.invalid || comparison.part != len(parts) || comparison.offset != 0 ||
+	if v.Schema != descriptor.Schema || comparison.invalid || comparison.part != len(parts) || comparison.offset != 0 ||
 		w.length != int(descriptor.TotalLength) || uint16(len(v.Bindings)) != descriptor.BindingCount || routing != descriptor.RoutingLength {
 		return ErrRecord
 	}
-	if outputConfigurationPartsDigest(v.DomainID, descriptor.TotalLength, parts) != descriptor.ConfigurationDigest {
+	if outputConfigurationPartsDigest(v.Schema, v.DomainID, descriptor.TotalLength, parts) != descriptor.ConfigurationDigest {
 		return ErrRecord
 	}
 	return nil
@@ -653,11 +664,11 @@ func InspectOutputConfiguration(domain ID, body []byte) (OutputConfiguration, ui
 }
 
 func outputConfigurationDigest(domain ID, image []byte) ID {
-	return outputConfigurationPartsDigest(domain, uint32(len(image)), [][]byte{image})
+	return outputConfigurationPartsDigest(binary.BigEndian.Uint16(image), domain, uint32(len(image)), [][]byte{image})
 }
 
-func outputConfigurationPartsDigest(domain ID, total uint32, parts [][]byte) ID {
-	w := cryptoHashWriter("ENKV/OUTPUT/CONFIGURATION/v5\x00")
+func outputConfigurationPartsDigest(schema uint16, domain ID, total uint32, parts [][]byte) ID {
+	w := cryptoHashWriter(outputConfigurationHashDomain(schema))
 	w.id(domain)
 	w.u32(total)
 	w.flushHash()
@@ -668,11 +679,32 @@ func outputConfigurationPartsDigest(domain ID, total uint32, parts [][]byte) ID 
 	return w.result(0).Digest
 }
 
+func outputConfigurationSchemaSupported(schema uint16) bool {
+	return schema == 5 || schema == OutputConfigurationSchema
+}
+
+func outputConfigurationHashDomain(schema uint16) string {
+	if schema == 5 {
+		return "ENKV/OUTPUT/CONFIGURATION/v5\x00"
+	}
+	return "ENKV/OUTPUT/CONFIGURATION/v7\x00"
+}
+
+// OutputConfigurationSliceID identifies a slice of a new configuration.
 func OutputConfigurationSliceID(domain, digest ID, index uint16) (ID, error) {
-	if domain.IsZero() || digest.IsZero() || index >= MaxOutputConfigurationSlices {
+	return OutputConfigurationSliceIDForSchema(OutputConfigurationSchema, domain, digest, index)
+}
+
+// OutputConfigurationSliceIDForSchema preserves the released slice namespace.
+func OutputConfigurationSliceIDForSchema(schema uint16, domain, digest ID, index uint16) (ID, error) {
+	if !outputConfigurationSchemaSupported(schema) || domain.IsZero() || digest.IsZero() || index >= MaxOutputConfigurationSlices {
 		return ID{}, ErrRecord
 	}
-	w := cryptoHashWriter("ENKV/OUTPUT/CONFIGURATION-SLICE/v5\x00")
+	label := "ENKV/OUTPUT/CONFIGURATION-SLICE/v7\x00"
+	if schema == 5 {
+		label = "ENKV/OUTPUT/CONFIGURATION-SLICE/v5\x00"
+	}
+	w := cryptoHashWriter(label)
 	w.id(domain)
 	w.id(digest)
 	w.u16(index)
@@ -709,18 +741,18 @@ func splitOutputConfiguration(domain ID, image []byte, bindingCount uint16, rout
 	for i := range rows {
 		start := i * MaxOutputConfigurationSliceBytes
 		end := min(start+MaxOutputConfigurationSliceBytes, len(image))
-		rows[i] = OutputConfigurationSlice{Schema: OutputConfigurationSchema, DomainID: domain, ConfigurationDigest: digest, SliceIndex: uint16(i), SliceCount: uint16(count), TotalLength: uint32(len(image)), SliceBytes: slices.Clone(image[start:end])}
+		rows[i] = OutputConfigurationSlice{Schema: descriptor.Schema, DomainID: domain, ConfigurationDigest: digest, SliceIndex: uint16(i), SliceCount: uint16(count), TotalLength: uint32(len(image)), SliceBytes: slices.Clone(image[start:end])}
 	}
 	return descriptor, rows, nil
 }
 
 func outputConfigurationImageDescriptor(domain ID, image []byte, bindingCount uint16, routingLength uint32) OutputConfigurationDescriptor {
-	return OutputConfigurationDescriptor{Schema: OutputConfigurationSchema, ConfigurationDigest: outputConfigurationDigest(domain, image), TotalLength: uint32(len(image)),
+	return OutputConfigurationDescriptor{Schema: binary.BigEndian.Uint16(image), ConfigurationDigest: outputConfigurationDigest(domain, image), TotalLength: uint32(len(image)),
 		SliceCount: uint16((len(image) + MaxOutputConfigurationSliceBytes - 1) / MaxOutputConfigurationSliceBytes), BindingCount: bindingCount, RoutingLength: routingLength}
 }
 
 func EncodeOutputConfigurationDescriptor(v OutputConfigurationDescriptor) ([]byte, error) {
-	if v.Schema != OutputConfigurationSchema || v.ConfigurationDigest.IsZero() || v.TotalLength < 15 || v.TotalLength > MaxOutputConfigurationBytes || v.SliceCount == 0 || v.SliceCount > MaxOutputConfigurationSlices || v.BindingCount > MaxOutputBindings || v.RoutingLength < 5 || v.RoutingLength > MaxOutputRoutingBytes || v.TotalLength < v.RoutingLength+10 || v.TotalLength-4-v.RoutingLength > MaxOutputDeclarationBytes || uint32(v.SliceCount) != (v.TotalLength+MaxOutputConfigurationSliceBytes-1)/MaxOutputConfigurationSliceBytes {
+	if !outputConfigurationSchemaSupported(v.Schema) || v.ConfigurationDigest.IsZero() || v.TotalLength < 15 || v.TotalLength > MaxOutputConfigurationBytes || v.SliceCount == 0 || v.SliceCount > MaxOutputConfigurationSlices || v.BindingCount > MaxOutputBindings || v.RoutingLength < 5 || v.RoutingLength > MaxOutputRoutingBytes || v.TotalLength < v.RoutingLength+10 || v.TotalLength-4-v.RoutingLength > MaxOutputDeclarationBytes || uint32(v.SliceCount) != (v.TotalLength+MaxOutputConfigurationSliceBytes-1)/MaxOutputConfigurationSliceBytes {
 		return nil, ErrRecord
 	}
 	w := cryptoWriter{b: make([]byte, 0, 46)}
@@ -765,7 +797,7 @@ func EncodeOutputConfigurationSlice(v OutputConfigurationSlice) ([]byte, error) 
 }
 
 func outputConfigurationSliceValid(v OutputConfigurationSlice) bool {
-	if v.Schema != OutputConfigurationSchema || v.DomainID.IsZero() || v.ConfigurationDigest.IsZero() || v.SliceCount == 0 || v.SliceCount > MaxOutputConfigurationSlices || v.SliceIndex >= v.SliceCount || v.TotalLength < 15 || v.TotalLength > MaxOutputConfigurationBytes || uint32(v.SliceCount) != (v.TotalLength+MaxOutputConfigurationSliceBytes-1)/MaxOutputConfigurationSliceBytes || len(v.SliceBytes) == 0 || len(v.SliceBytes) > MaxOutputConfigurationSliceBytes {
+	if !outputConfigurationSchemaSupported(v.Schema) || v.DomainID.IsZero() || v.ConfigurationDigest.IsZero() || v.SliceCount == 0 || v.SliceCount > MaxOutputConfigurationSlices || v.SliceIndex >= v.SliceCount || v.TotalLength < 15 || v.TotalLength > MaxOutputConfigurationBytes || uint32(v.SliceCount) != (v.TotalLength+MaxOutputConfigurationSliceBytes-1)/MaxOutputConfigurationSliceBytes || len(v.SliceBytes) == 0 || len(v.SliceBytes) > MaxOutputConfigurationSliceBytes {
 		return false
 	}
 	start := uint32(v.SliceIndex) * MaxOutputConfigurationSliceBytes
@@ -794,7 +826,7 @@ func JoinOutputConfiguration(domain ID, descriptor OutputConfigurationDescriptor
 	}
 	image := make([]byte, 0, descriptor.TotalLength)
 	for i, row := range rows {
-		if row.DomainID != domain || row.ConfigurationDigest != descriptor.ConfigurationDigest || row.SliceIndex != uint16(i) || row.SliceCount != descriptor.SliceCount || row.TotalLength != descriptor.TotalLength {
+		if row.Schema != descriptor.Schema || row.DomainID != domain || row.ConfigurationDigest != descriptor.ConfigurationDigest || row.SliceIndex != uint16(i) || row.SliceCount != descriptor.SliceCount || row.TotalLength != descriptor.TotalLength {
 			return nil, ErrRecord
 		}
 		if _, err := EncodeOutputConfigurationSlice(row); err != nil {
@@ -806,7 +838,7 @@ func JoinOutputConfiguration(domain ID, descriptor OutputConfigurationDescriptor
 		return nil, ErrRecord
 	}
 	v, routingLength, err := InspectOutputConfiguration(domain, image)
-	if err != nil || len(v.Bindings) != int(descriptor.BindingCount) || routingLength != descriptor.RoutingLength {
+	if err != nil || v.Schema != descriptor.Schema || len(v.Bindings) != int(descriptor.BindingCount) || routingLength != descriptor.RoutingLength {
 		return nil, ErrRecord
 	}
 	return image, nil
@@ -823,6 +855,9 @@ func cloneOutputTarget(t OutputTarget) OutputTarget {
 	t.CanonicalTarget = strings.Clone(t.CanonicalTarget)
 	t.ConsumerLocator = strings.Clone(t.ConsumerLocator)
 	t.TargetData = bytes.Clone(t.TargetData)
+	t.WriteSettings = bytes.Clone(t.WriteSettings)
+	t.ConsumerParameters = bytes.Clone(t.ConsumerParameters)
+	t.WriteSemanticsID = strings.Clone(t.WriteSemanticsID)
 	t.Policy = cloneOutputPolicy(t.Policy)
 	return t
 }

@@ -160,3 +160,25 @@ type installedGuardQualifyingTrust struct {
 func (t *installedGuardQualifyingTrust) QualifySigningBinding(ctx context.Context, binding contract.PublicSigningBinding) contract.SigningQualificationResult {
 	return t.qualifying.QualifySigningBinding(ctx, binding)
 }
+
+func (t *installedGuardTrust) UsageProfile() contract.TrustUsageProfile {
+	if route, ok := t.backend.(contract.ScopedTrust); ok {
+		return route.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (t *installedGuardTrust) SignScoped(ctx context.Context, q contract.SignRequest, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	if reason := t.guard.check(ctx); reason != contract.ReasonNone {
+		return contract.SignResult{Reason: reason, Usage: &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning}}}}
+	}
+	if route, ok := t.backend.(contract.ScopedTrust); ok {
+		return route.SignScoped(ctx, q, b, scope)
+	}
+	return contract.SignResult{Reason: contract.ReasonProof}
+}
+func (t *installedGuardQualifyingTrust) QualifySigningBindingScoped(ctx context.Context, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	if route, ok := t.qualifying.(contract.ScopedSigningQualifier); ok {
+		return route.QualifySigningBindingScoped(ctx, b, scope)
+	}
+	return contract.SigningQualificationResult{Reason: contract.ReasonProof}
+}

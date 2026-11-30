@@ -13,7 +13,7 @@ import (
 
 func gcInterleavingInspection(t *testing.T, selected *StateSession, candidate contract.Store, source PublicSelectedReader) *InstalledInspectionReader {
 	t.Helper()
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	reader, err := NewInstalledInspectionReader(InspectionReadInstallation{Candidate: gcInterleavingCandidate{store: candidate},
 		Construct: func(context.Context, contract.StoreConfiguration) (PublicSelectedReader, Result) {
 			return source, Result{}

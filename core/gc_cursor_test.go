@@ -2,6 +2,8 @@ package core
 
 import (
 	"encoding/base64"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 	"strings"
 	"testing"
 
@@ -9,7 +11,7 @@ import (
 )
 
 func gcCursorTestStore() contract.Descriptor {
-	return contract.Descriptor{Family: contract.GCP, Identity: contract.ID{2}, Coordinate: contract.ID{3}, NonBody: contract.ID{4}, Prefix: "fixture", HeadKey: "fixture/HEAD"}
+	return contract.Descriptor{Checks: qualifiedcell.Checks(contract.GCP), Contracts: providercell.Contracts(contract.GCP), Family: contract.GCP, Identity: contract.ID{2}, Coordinate: contract.ID{3}, NonBody: contract.ID{4}, Prefix: "fixture", HeadKey: "fixture/HEAD"}
 }
 
 // full_only: false

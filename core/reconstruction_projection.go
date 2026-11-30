@@ -42,6 +42,7 @@ type reconstructionProjectionConsumer interface {
 }
 
 type reconstructionProjectionProvenance struct {
+	descriptor                 contract.Descriptor
 	domain, revision, snapshot contract.ID
 	headDigest                 contract.ID
 	headToken                  contract.Token

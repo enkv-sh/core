@@ -55,6 +55,16 @@ type moduleSource struct {
 	Directory string
 }
 
+const qualificationRunnerSource = "extensions/qualification/runner"
+const qualificationTestModules = "extensions/qualification/testmodules"
+const qualificationRecordsSource = "extensions/qualification/records"
+const qualificationNativeSource = "extensions/qualification/nativeprocess"
+
+func sourceOwners() []moduleSource {
+	owners := append([]moduleSource(nil), moduleSources...)
+	return append(owners, moduleSource{Selector: qualificationRunnerSource, Sibling: "enkv-extensions", Directory: "distribution/qualification/runner"}, moduleSource{Selector: qualificationTestModules, Sibling: "enkv-extensions", Directory: "distribution/qualification/testmodules"}, moduleSource{Selector: qualificationRecordsSource, Sibling: "enkv-extensions", Directory: "distribution/qualification/records"}, moduleSource{Selector: qualificationNativeSource, Sibling: "enkv-extensions", Directory: "distribution/qualification/nativeprocess"})
+}
+
 var moduleRoots = func() []string {
 	roots := make([]string, len(moduleSources))
 	for i, source := range moduleSources {

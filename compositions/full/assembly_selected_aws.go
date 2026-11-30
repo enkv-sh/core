@@ -94,7 +94,7 @@ func selectConfigurationReader(m *configuration.Model, basis core.PublicBasis, d
 	if m.Provider != contract.AWS {
 		return ReaderConfig{}, ErrCell
 	}
-	return configurationAWSReaderConfig(m, basis, descriptor, route), nil
+	return configurationAWSReaderConfig(m, basis, descriptor, route)
 }
 func selectConfigurationApplyConfig(m *configuration.Model, control contract.ControlCore, route contract.ID) (Config, error) {
 	if m.Provider != contract.AWS {
@@ -164,4 +164,10 @@ func releaseConfigurationReader(c *ReaderConfig) {
 		clearReconstructionBasis(&c.AWS.PublicBasis)
 	}
 	*c = ReaderConfig{}
+}
+
+func compiledStateProviders() []compiledStateProvider {
+	return []compiledStateProvider{
+		{contracts: awsprovider.Contracts(), checks: awsprovider.Checks()},
+	}
 }

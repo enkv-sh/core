@@ -21,7 +21,7 @@ func NewCrypto(ctx context.Context, configs []KeyAccessConfig) (contract.Crypto,
 		}
 		routes[i] = route
 	}
-	runtime, err := enkvcrypto.New(contract.GCP, routes)
+	runtime, err := enkvcrypto.New(Contracts(), routes)
 	if err != nil {
 		return nil, ErrConstruction
 	}

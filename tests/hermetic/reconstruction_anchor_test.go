@@ -9,9 +9,12 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/core/testsupport/providercell"
+	"enkv.sh/core/testsupport/qualifiedcell"
 )
 
 type candidateQualifierProbe struct {
+	trustContract     contract.ID
 	calls             int
 	reason            contract.Reason
 	wrongDigest       bool
@@ -22,8 +25,12 @@ type candidateQualifierProbe struct {
 	qualifiedOnReason bool
 }
 
-func qualifiedCandidateForTest(ctx context.Context, h format.Head, root format.Root, normal, recovery candidateSigningQualifier) (qualifiedCandidateAnchor, bool) {
-	anchor, result := qualifyCandidateSelection(ctx, h, root, normal, recovery)
+func candidateQualifier(env fixtureEnvironment) *candidateQualifierProbe {
+	return &candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust}
+}
+
+func qualifiedCandidateForTest(ctx context.Context, h format.Head, root format.Root, normal, recovery ReconstructionSigningAnchor) (qualifiedCandidateAnchor, bool) {
+	anchor, result := qualifyCandidateSelection(ctx, h, root, providercell.Contracts(root.CurrentAccess.Core.Provider), qualifiedcell.Checks(root.CurrentAccess.Core.Provider), installedSigningQualifier(normal), installedSigningQualifier(recovery))
 	return anchor, result.Outcome == 0
 }
 
@@ -56,12 +63,24 @@ func candidateProbeForSelected(t *testing.T, env fixtureEnvironment, selected *S
 	ok := func(body []byte) contract.ReadResult {
 		return contract.ReadResult{Status: contract.ReadOK, Body: bytes.Clone(body), Token: selected.token}
 	}
+	location, valid := env.Store.Descriptor().Checks.DecodeStoreConfiguration(configuration)
+	if !valid {
+		t.Fatal("invalid fixture Store configuration")
+	}
 	return &candidateReadProbe{
 		head: ok(selected.body), configuration: ok(configBody), root: ok(rootBody),
-		location: contract.StoreLocation{Provider: configuration.Provider, Region: configuration.Region,
-			Bucket: configuration.Bucket, PrefixBeforeHEAD: configuration.PrefixBeforeHEAD,
-			ExpectedOwner: configuration.ExpectedOwner},
+		location: location,
 	}
+}
+
+func candidateLocationForTest(t *testing.T, base contract.StoreLocation, bucket, owner string) contract.StoreLocation {
+	t.Helper()
+	location, ok := qualifiedcell.Location(base.Provider, base.Region, bucket, base.PrefixBeforeHEAD, owner)
+	if !ok {
+		t.Fatal("invalid fixture Store location")
+	}
+	location.Contracts, location.Checks = base.Contracts, base.Checks
+	return location
 }
 
 // full_only: false
@@ -71,7 +90,7 @@ func TestAnchoredPublicCandidateBindsOneLocationAndSelection(t *testing.T) {
 	run := newScenarioRun(t, ctx, env)
 	f := newEnvironmentFixture(t, ctx, run.env, []int{1}, false)
 	probe := candidateProbeForSelected(t, env, f.session)
-	qualifier := &candidateQualifierProbe{}
+	qualifier := candidateQualifier(env)
 	anchored, result := anchorPublicCandidate(ctx, probe, env.Domain, qualifier, nil)
 	if result.Outcome != 0 || anchored.headToken != f.session.token || anchored.root.Snapshot != f.session.root.Snapshot ||
 		anchored.configuration.DomainID != env.Domain || anchored.anchor.role != contract.NormalSigningRole ||
@@ -80,33 +99,33 @@ func TestAnchoredPublicCandidateBindsOneLocationAndSelection(t *testing.T) {
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
 	probe.configuration = contract.ReadResult{Status: contract.ReadUnavailable, Reason: contract.ReasonAccess}
-	qualifier = &candidateQualifierProbe{}
+	qualifier = candidateQualifier(env)
 	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, qualifier, nil); result.Outcome != EvidenceUnavailable ||
 		result.StoreReason != contract.ReasonAccess || qualifier.calls != 0 || !slices.Equal(probe.calls, []string{"HEAD", "configuration"}) {
 		t.Fatal("reconstruction continued without its required helper", result, probe.calls)
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
-	probe.location.Bucket = "other-valid-bucket"
-	qualifier = &candidateQualifierProbe{}
+	probe.location = candidateLocationForTest(t, probe.location, "other-valid-bucket", probe.location.ExpectedOwner)
+	qualifier = candidateQualifier(env)
 	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, qualifier, nil); result.Outcome != IntegrityFailure ||
 		result.Reason != ConstructionMismatch || !slices.Equal(probe.calls, []string{"HEAD", "configuration"}) || qualifier.calls != 0 {
 		t.Fatal("copied helper became valid at another physical location", result, probe.calls)
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
-	if _, result := anchorPublicCandidate(ctx, probe, contract.Hash([]byte("another domain")), &candidateQualifierProbe{}, nil); result.Outcome != IntegrityFailure ||
+	if _, result := anchorPublicCandidate(ctx, probe, contract.Hash([]byte("another domain")), candidateQualifier(env), nil); result.Outcome != IntegrityFailure ||
 		result.Reason != ConstructionMismatch || !slices.Equal(probe.calls, []string{"HEAD"}) {
 		t.Fatal("wrong independent DomainID reached helper or signer", result, probe.calls)
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
 	probe.root.Body[0] ^= 1
-	qualifier = &candidateQualifierProbe{}
+	qualifier = candidateQualifier(env)
 	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, qualifier, nil); result.Outcome != IntegrityFailure ||
 		qualifier.calls != 0 || !slices.Equal(probe.calls, []string{"HEAD", "configuration", "root"}) {
 		t.Fatal("altered root reached signing lookup", result, probe.calls)
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
 	probe.configuration.Token = contract.Token{Family: contract.AWS, Value: `"foreign"`}
-	qualifier = &candidateQualifierProbe{}
+	qualifier = candidateQualifier(env)
 	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, qualifier, nil); result.Outcome != IntegrityFailure ||
 		result.Reason != ConstructionMismatch || qualifier.calls != 0 ||
 		!slices.Equal(probe.calls, []string{"HEAD", "configuration"}) {
@@ -114,12 +133,12 @@ func TestAnchoredPublicCandidateBindsOneLocationAndSelection(t *testing.T) {
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
 	probe.head = contract.ReadResult{Status: contract.ReadMissing}
-	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, &candidateQualifierProbe{}, nil); result.Outcome != RootLossUnsupported ||
+	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, candidateQualifier(env), nil); result.Outcome != RootLossUnsupported ||
 		result.Reason != MissingSelectedObject || !slices.Equal(probe.calls, []string{"HEAD"}) {
 		t.Fatal("missing HEAD continued candidate reads", result, probe.calls)
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
-	qualifier = &candidateQualifierProbe{reason: contract.ReasonAccess}
+	qualifier = &candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, reason: contract.ReasonAccess}
 	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, qualifier, nil); result.Outcome != EvidenceUnavailable ||
 		result.Reason != SigningUnavailable || qualifier.calls != 1 {
 		t.Fatal("public lookup denial lost its unavailable outcome", result)
@@ -132,7 +151,7 @@ func TestAnchoredPublicCandidateBindsOneLocationAndSelection(t *testing.T) {
 	disabledRun := newScenarioRun(t, ctx, disabled)
 	disabledFixture := newEnvironmentFixture(t, ctx, disabledRun.env, []int{1}, false)
 	probe = candidateProbeForSelected(t, disabled, disabledFixture.session)
-	recovery := &candidateQualifierProbe{}
+	recovery := candidateQualifier(env)
 	if _, result := anchorPublicCandidate(ctx, probe, disabled.Domain, nil, recovery); result.Outcome != EvidenceUnavailable || result.Reason != SigningUnavailable ||
 		recovery.calls != 0 || !slices.Equal(probe.calls, []string{"HEAD", "configuration", "root"}) {
 		t.Fatal("disabled recovery called a K3 resource or skipped public candidate bounds", result, probe.calls)
@@ -146,10 +165,10 @@ func TestAnchoredAWSCandidateRequiresSameGuardedHEAD(t *testing.T) {
 	run := newScenarioRun(t, ctx, env)
 	f := newEnvironmentFixture(t, ctx, run.env, []int{1}, false)
 	probe := candidateProbeForSelected(t, env, f.session)
-	probe.location.ExpectedOwner = "" // No owner was supplied for the first public GET.
-	anchored, result := anchorPublicCandidate(ctx, probe, env.Domain, &candidateQualifierProbe{}, nil)
-	if result.Outcome != 0 || anchored.configuration.ExpectedOwner == "" ||
-		probe.guardedOwner != anchored.configuration.ExpectedOwner ||
+	probe.location = candidateLocationForTest(t, probe.location, probe.location.Bucket, "") // No owner was supplied for the first public GET.
+	anchored, result := anchorPublicCandidate(ctx, probe, env.Domain, candidateQualifier(env), nil)
+	if result.Outcome != 0 || anchored.configuration.Owner == "" ||
+		probe.guardedOwner != anchored.configuration.Owner ||
 		!slices.Equal(probe.calls, []string{"HEAD", "configuration", "root", "guarded HEAD"}) {
 		t.Fatal("AWS owner was not applied to the identical selected HEAD", result, probe.calls, probe.guardedOwner)
 	}
@@ -177,26 +196,43 @@ func TestAnchoredAWSCandidateRequiresSameGuardedHEAD(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := candidateProbeForSelected(t, env, f.session)
-			p.location.ExpectedOwner = ""
+			p.location = candidateLocationForTest(t, p.location, p.location.Bucket, "")
 			tc.edit(p)
-			if _, result := anchorPublicCandidate(ctx, p, env.Domain, &candidateQualifierProbe{}, nil); result.Outcome != tc.outcome ||
+			if _, result := anchorPublicCandidate(ctx, p, env.Domain, candidateQualifier(env), nil); result.Outcome != tc.outcome ||
 				result.Reason != tc.reason || len(p.calls) != 4 || p.calls[3] != "guarded HEAD" {
 				t.Fatal("changed or denied guarded HEAD used an unguarded fallback", result, p.calls)
 			}
 		})
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
-	probe.location.ExpectedOwner = "999999999999"
-	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, &candidateQualifierProbe{}, nil); result.Outcome != IntegrityFailure ||
+	probe.location = candidateLocationForTest(t, probe.location, probe.location.Bucket, "999999999999")
+	if _, result := anchorPublicCandidate(ctx, probe, env.Domain, candidateQualifier(env), nil); result.Outcome != IntegrityFailure ||
 		result.Reason != ConstructionMismatch || !slices.Equal(probe.calls, []string{"HEAD", "configuration"}) {
 		t.Fatal("wrong supplied owner reached an unguarded helper continuation", result, probe.calls)
 	}
 	probe = candidateProbeForSelected(t, env, f.session)
-	probe.location.ExpectedOwner = ""
-	if _, result := anchorPublicCandidate(ctx, unguardedCandidateProbe{probe}, env.Domain, &candidateQualifierProbe{}, nil); result.Outcome != AdmissionRefused ||
+	probe.location = candidateLocationForTest(t, probe.location, probe.location.Bucket, "")
+	if _, result := anchorPublicCandidate(ctx, unguardedCandidateProbe{probe}, env.Domain, candidateQualifier(env), nil); result.Outcome != AdmissionRefused ||
 		!slices.Equal(probe.calls, []string{"HEAD", "configuration", "root"}) {
 		t.Fatal("AWS candidate lacking a guarded reread source was admitted", result, probe.calls)
 	}
+}
+
+func (p *candidateQualifierProbe) UsageProfile() contract.TrustUsageProfile {
+	return contract.TrustUsageProfile{ContractID: p.trustContract, PublicReadLimit: 1}
+}
+
+func (p *candidateQualifierProbe) QualifySigningBindingScoped(ctx context.Context, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	if scope.Operation != contract.TrustPublicQualification || !contract.TrustScopeMatchesBinding(scope, p.trustContract, binding) {
+		return contract.SigningQualificationResult{Reason: contract.ReasonProof}
+	}
+	result := p.QualifySigningBinding(ctx, binding)
+	counts := contract.UseCounts{Completed: 1}
+	if result.Reason != contract.ReasonNone {
+		counts = contract.UseCounts{Failed: 1}
+	}
+	result.Usage = &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPublicKeyRead, Counts: counts}}}
+	return result
 }
 
 func (p *candidateQualifierProbe) QualifySigningBinding(_ context.Context, binding contract.PublicSigningBinding) contract.SigningQualificationResult {
@@ -260,20 +296,20 @@ func TestCandidateCurrentSignerSignatureBindsSelectedRoot(t *testing.T) {
 		if !selectedHeadProofs(selected.head, control, genesis) {
 			t.Fatal(label, "selected complete HEAD proof refused")
 		}
-		binding, ok := candidateSelectionSignature(selected.head, selected.root, contract.NormalSigningRole)
+		binding, ok := candidateSelectionSignature(selected.head, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole)
 		if !ok || !signingBindingEqual(binding, selected.root.CurrentAccess.Core.NormalSigning) {
 			t.Fatal(label, "selected normal signer lost its complete signature")
 		}
-		if _, ok := candidateSelectionSignature(selected.head, selected.root, contract.RecoverySigningRole); ok {
+		if _, ok := candidateSelectionSignature(selected.head, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.RecoverySigningRole); ok {
 			t.Fatal(label, "recovery basis signature became a complete selection signature")
 		}
-		if _, ok := candidateSelectionSignature(selected.head, selected.root, 0); ok {
+		if _, ok := candidateSelectionSignature(selected.head, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, 0); ok {
 			t.Fatal(label, "unknown signing role became an anchor")
 		}
 		damaged := selected.head
 		damaged.AuthorizationSignature = bytes.Clone(damaged.AuthorizationSignature)
 		damaged.AuthorizationSignature[0] ^= 1
-		if _, ok := candidateSelectionSignature(damaged, selected.root, contract.NormalSigningRole); ok {
+		if _, ok := candidateSelectionSignature(damaged, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); ok {
 			t.Fatal(label, "damaged complete signature accepted")
 		}
 		if selectedHeadProofs(damaged, control, genesis) {
@@ -282,7 +318,7 @@ func TestCandidateCurrentSignerSignatureBindsSelectedRoot(t *testing.T) {
 		damaged = selected.head
 		damaged.K1 = bytes.Clone(damaged.K1)
 		damaged.K1[0] ^= 1
-		if _, ok := candidateSelectionSignature(damaged, selected.root, contract.NormalSigningRole); ok {
+		if _, ok := candidateSelectionSignature(damaged, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); ok {
 			t.Fatal(label, "damaged current binding signature accepted")
 		}
 		if selectedHeadProofs(damaged, control, genesis) {
@@ -294,7 +330,7 @@ func TestCandidateCurrentSignerSignatureBindsSelectedRoot(t *testing.T) {
 			g.K3Challenge = bytes.Clone(g.K3Challenge)
 			g.K3Challenge[0] ^= 1
 			missing.Genesis = &g
-			if _, ok := candidateSelectionSignature(missing, selected.root, contract.NormalSigningRole); !ok {
+			if _, ok := candidateSelectionSignature(missing, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); !ok {
 				t.Fatal("K3 challenge change did not isolate the later genesis proof")
 			}
 			if selectedHeadProofs(missing, control, genesis) {
@@ -311,23 +347,27 @@ func TestCandidateCurrentSignerSignatureBindsSelectedRoot(t *testing.T) {
 		}
 		damaged = selected.head
 		damaged.Core.Root.Digest[0] ^= 1
-		if _, ok := candidateSelectionSignature(damaged, selected.root, contract.NormalSigningRole); ok {
+		if _, ok := candidateSelectionSignature(damaged, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); ok {
 			t.Fatal(label, "uncommitted root accepted")
 		}
 		alteredRoot := selected.root
 		alteredRoot.CurrentAccess.AccessRoot[0] ^= 1
-		if _, ok := candidateSelectionSignature(selected.head, alteredRoot, contract.NormalSigningRole); ok {
+		if _, ok := candidateSelectionSignature(selected.head, alteredRoot, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); ok {
 			t.Fatal(label, "damaged access root accepted")
 		}
 	}
 	check("genesis")
-	normal, recovery := &candidateQualifierProbe{}, &candidateQualifierProbe{}
+	normal, recovery := candidateQualifier(env), candidateQualifier(env)
 	if anchor, ok := qualifiedCandidateForTest(ctx, f.session.head, f.session.root, normal, recovery); !ok ||
 		anchor.role != contract.NormalSigningRole || normal.calls != 1 || recovery.calls != 0 {
 		t.Fatal("genesis did not stop after adequate independent normal key", normal.calls, recovery.calls)
 	}
+	mismatched := &candidateQualifierProbe{trustContract: contract.Hash([]byte("other installed Trust semantics"))}
+	if _, ok := qualifiedCandidateForTest(ctx, f.session.head, f.session.root, mismatched, nil); ok || mismatched.calls != 0 {
+		t.Fatal("another Trust contract qualified the selected signer", mismatched.calls)
+	}
 	beforeSPKI := bytes.Clone(f.session.root.CurrentAccess.Core.NormalSigning.SPKI)
-	mutating := &candidateQualifierProbe{mutateSPKI: true}
+	mutating := &candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, mutateSPKI: true}
 	if anchor, ok := qualifiedCandidateForTest(ctx, f.session.head, f.session.root, mutating, nil); !ok ||
 		!bytes.Equal(anchor.binding.SPKI, beforeSPKI) ||
 		!bytes.Equal(f.session.root.CurrentAccess.Core.NormalSigning.SPKI, beforeSPKI) {
@@ -337,9 +377,9 @@ func TestCandidateCurrentSignerSignatureBindsSelectedRoot(t *testing.T) {
 		name  string
 		probe candidateQualifierProbe
 	}{
-		{"wrong target", candidateQualifierProbe{wrongTarget: true}},
-		{"wrong provider", candidateQualifierProbe{wrongFamily: true}},
-		{"qualified with refusal", candidateQualifierProbe{reason: contract.ReasonProof, qualifiedOnReason: true}},
+		{"wrong target", candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, wrongTarget: true}},
+		{"wrong provider", candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, wrongFamily: true}},
+		{"qualified with refusal", candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, reason: contract.ReasonProof, qualifiedOnReason: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, ok := qualifiedCandidateForTest(ctx, f.session.head, f.session.root, &tc.probe, nil); ok || tc.probe.calls != 1 {
@@ -366,28 +406,28 @@ func TestCandidateGeneratedAndAdministrativeProofKinds(t *testing.T) {
 		if !ok || !selectedHeadProofs(s.head, control, nil) {
 			t.Fatal(label, "selected complete HEAD proof refused")
 		}
-		if _, ok := candidateSelectionSignature(s.head, s.root, contract.NormalSigningRole); !ok {
+		if _, ok := candidateSelectionSignature(s.head, s.root, s.admission.store.Contracts, s.admission.store.Checks, contract.NormalSigningRole); !ok {
 			t.Fatal(label, "complete normal selection proof refused")
 		}
-		if _, ok := candidateSelectionSignature(s.head, s.root, contract.RecoverySigningRole); ok {
+		if _, ok := candidateSelectionSignature(s.head, s.root, s.admission.store.Contracts, s.admission.store.Checks, contract.RecoverySigningRole); ok {
 			t.Fatal(label, "K3 basis became a complete selection signature")
 		}
 		bad := s.head
 		bad.AuthorizationSignature = bytes.Clone(bad.AuthorizationSignature)
 		bad.AuthorizationSignature[0] ^= 1
-		if _, ok := candidateSelectionSignature(bad, s.root, contract.NormalSigningRole); ok {
+		if _, ok := candidateSelectionSignature(bad, s.root, s.admission.store.Contracts, s.admission.store.Checks, contract.NormalSigningRole); ok {
 			t.Fatal(label, "damaged selected proof accepted")
 		}
 		if selectedHeadProofs(bad, control, nil) {
 			t.Fatal(label, "damaged selected proof passed intrinsic HEAD proof")
 		}
-		probe := &candidateQualifierProbe{}
+		probe := candidateQualifier(env)
 		if anchor, ok := qualifiedCandidateForTest(ctx, s.head, s.root, probe, nil); !ok ||
 			anchor.role != contract.NormalSigningRole || probe.calls != 1 {
 			t.Fatal(label, "independent normal signing anchor refused")
 		}
 		public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, s), env.Domain,
-			&candidateQualifierProbe{}, nil)
+			candidateQualifier(env), nil)
 		if result.Outcome != 0 {
 			t.Fatal(label, "public candidate refused", result)
 		}
@@ -438,17 +478,17 @@ func TestCandidateChangedRecoverySignerUsesAcceptance(t *testing.T) {
 		t.Fatal("changed recovery signer selection", result)
 	}
 	for _, role := range []uint8{contract.NormalSigningRole, contract.RecoverySigningRole} {
-		if _, ok := candidateSelectionSignature(selected.head, selected.root, role); !ok {
+		if _, ok := candidateSelectionSignature(selected.head, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, role); !ok {
 			t.Fatal("current normal authorizer or changed recovery acceptance lost its selected signature", role)
 		}
 	}
-	recovery := &candidateQualifierProbe{}
+	recovery := candidateQualifier(env)
 	if anchor, ok := qualifiedCandidateForTest(ctx, selected.head, selected.root, nil, recovery); !ok ||
 		anchor.role != contract.RecoverySigningRole || recovery.calls != 1 {
 		t.Fatal("recovery-only independent selector did not use changed-signer acceptance")
 	}
 	public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, selected), env.Domain,
-		nil, &candidateQualifierProbe{})
+		nil, candidateQualifier(env))
 	if result.Outcome != 0 || public.anchor.role != contract.RecoverySigningRole {
 		t.Fatal("changed recovery signer did not anchor complete selection", result)
 	}
@@ -468,7 +508,7 @@ func TestCandidateChangedRecoverySignerUsesAcceptance(t *testing.T) {
 	proof.Acceptances[0].Signature = bytes.Clone(proof.Acceptances[0].Signature)
 	proof.Acceptances[0].Signature[0] ^= 1
 	bad.Succession = &proof
-	if _, ok := candidateSelectionSignature(bad, selected.root, contract.RecoverySigningRole); ok {
+	if _, ok := candidateSelectionSignature(bad, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.RecoverySigningRole); ok {
 		t.Fatal("damaged recovery acceptance authenticated the changed signer")
 	}
 }
@@ -491,28 +531,28 @@ func TestCandidateChangedSignerNeedsAcceptanceOrCurrentAuthorizer(t *testing.T) 
 	if selected == nil || result.Outcome != ObservedCurrent {
 		t.Fatal("changed signer selection", result)
 	}
-	if _, ok := candidateSelectionSignature(selected.head, selected.root, contract.NormalSigningRole); !ok {
+	if _, ok := candidateSelectionSignature(selected.head, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); !ok {
 		t.Fatal("current changed normal signer lost complete-selection acceptance")
 	}
-	if _, ok := candidateSelectionSignature(selected.head, selected.root, contract.RecoverySigningRole); !ok {
+	if _, ok := candidateSelectionSignature(selected.head, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.RecoverySigningRole); !ok {
 		t.Fatal("unchanged recovery authorizer lost its complete-selection signature")
 	}
-	normal, recovery := &candidateQualifierProbe{}, &candidateQualifierProbe{}
+	normal, recovery := candidateQualifier(env), candidateQualifier(env)
 	if anchor, ok := qualifiedCandidateForTest(ctx, selected.head, selected.root, normal, recovery); !ok ||
 		anchor.role != contract.NormalSigningRole || normal.calls != 1 || recovery.calls != 0 {
 		t.Fatal("changed normal acceptance did not stop before unused recovery lookup", normal.calls, recovery.calls)
 	}
-	normal, recovery = &candidateQualifierProbe{reason: contract.ReasonAccess}, &candidateQualifierProbe{}
+	normal, recovery = &candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, reason: contract.ReasonAccess}, candidateQualifier(env)
 	if anchor, ok := qualifiedCandidateForTest(ctx, selected.head, selected.root, normal, recovery); !ok ||
 		anchor.role != contract.RecoverySigningRole || normal.calls != 1 || recovery.calls != 1 {
 		t.Fatal("unavailable normal key prevented applicable recovery anchor", normal.calls, recovery.calls)
 	}
-	normal = &candidateQualifierProbe{wrongDigest: true}
+	normal = &candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, wrongDigest: true}
 	if _, ok := qualifiedCandidateForTest(ctx, selected.head, selected.root, normal, nil); ok || normal.calls != 1 {
 		t.Fatal("unbound provider qualification accepted")
 	}
 	ctxCanceled, cancel := context.WithCancel(ctx)
-	normal, recovery = &candidateQualifierProbe{cancel: cancel}, &candidateQualifierProbe{}
+	normal, recovery = &candidateQualifierProbe{trustContract: env.Store.Descriptor().Contracts.Trust, cancel: cancel}, candidateQualifier(env)
 	if _, ok := qualifiedCandidateForTest(ctxCanceled, selected.head, selected.root, normal, recovery); ok ||
 		normal.calls != 1 || recovery.calls != 0 {
 		t.Fatal("canceled public lookup reached another key", normal.calls, recovery.calls)
@@ -521,10 +561,10 @@ func TestCandidateChangedSignerNeedsAcceptanceOrCurrentAuthorizer(t *testing.T) 
 	proof := *withoutAcceptance.Succession
 	proof.Acceptances = nil
 	withoutAcceptance.Succession = &proof
-	if _, ok := candidateSelectionSignature(withoutAcceptance, selected.root, contract.NormalSigningRole); ok {
+	if _, ok := candidateSelectionSignature(withoutAcceptance, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); ok {
 		t.Fatal("K1 became a full selection signature without acceptance")
 	}
-	if _, ok := candidateSelectionSignature(withoutAcceptance, selected.root, contract.RecoverySigningRole); ok {
+	if _, ok := candidateSelectionSignature(withoutAcceptance, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.RecoverySigningRole); ok {
 		t.Fatal("invalid changed-signer HEAD passed under unchanged authorizer")
 	}
 	wrongAcceptance := selected.head
@@ -533,7 +573,7 @@ func TestCandidateChangedSignerNeedsAcceptanceOrCurrentAuthorizer(t *testing.T) 
 	proof.Acceptances[0].Signature = bytes.Clone(proof.Acceptances[0].Signature)
 	proof.Acceptances[0].Signature[0] ^= 1
 	wrongAcceptance.Succession = &proof
-	if _, ok := candidateSelectionSignature(wrongAcceptance, selected.root, contract.NormalSigningRole); ok {
+	if _, ok := candidateSelectionSignature(wrongAcceptance, selected.root, selected.admission.store.Contracts, selected.admission.store.Checks, contract.NormalSigningRole); ok {
 		t.Fatal("damaged final-selection acceptance passed")
 	}
 }
@@ -559,7 +599,7 @@ func TestCandidateRecoveryOnlyAnchorUsesOnlyApplicableK3(t *testing.T) {
 	if selected == nil || result.Outcome != ObservedCurrent {
 		t.Fatal("recovery-authorized replacement selection", result)
 	}
-	normal, recovery := &candidateQualifierProbe{}, &candidateQualifierProbe{}
+	normal, recovery := candidateQualifier(env), candidateQualifier(env)
 	if anchor, ok := qualifiedCandidateForTest(ctx, selected.head, selected.root, normal, recovery); !ok ||
 		anchor.role != contract.RecoverySigningRole || normal.calls != 0 || recovery.calls != 1 {
 		t.Fatal("K3-only selection used an inapplicable normal key", normal.calls, recovery.calls)
@@ -567,7 +607,7 @@ func TestCandidateRecoveryOnlyAnchorUsesOnlyApplicableK3(t *testing.T) {
 
 	disabled, _ := genesisEnvironment(t, contract.GCP, false)
 	disabledFixture := newEnvironmentFixture(t, ctx, disabled, []int{1}, false)
-	recovery = &candidateQualifierProbe{}
+	recovery = candidateQualifier(env)
 	if _, ok := qualifiedCandidateForTest(ctx, disabledFixture.session.head, disabledFixture.session.root, nil, recovery); ok || recovery.calls != 0 {
 		t.Fatal("disabled recovery reached a K3 lookup")
 	}
@@ -579,7 +619,7 @@ func TestReconstructionPreservesCurrentPublicationProofFamilies(t *testing.T) {
 		t.Run(fmt.Sprint(kind), func(t *testing.T) {
 			env, f, coordinate, marker := signedPublicationSelectionFixture(t, kind, true)
 			ctx := t.Context()
-			public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, f.session), env.Domain, &candidateQualifierProbe{}, nil)
+			public, result := anchorPublicCandidate(ctx, candidateProbeForSelected(t, env, f.session), env.Domain, candidateQualifier(env), nil)
 			if result.Outcome != 0 {
 				t.Fatal("publication public anchor", result)
 			}

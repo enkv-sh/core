@@ -48,6 +48,7 @@ func (uses *KeyUses) Record(attempts uint32, status KeyStatus) {
 type KeyResult struct {
 	Status KeyStatus
 	Uses   KeyUses
+	Facts  contract.KeyQualificationFacts
 }
 
 // PrivateResult transfers only the final owned packet to Crypto. Provider
@@ -64,6 +65,7 @@ type PrivateResult struct {
 type PublicKeyQualifier interface {
 	Family() contract.Family
 	CredentialRoute() contract.ID
+	QualificationProfile() contract.KeyQualificationProfile
 	Qualify(context.Context, contract.KMSBinding) KeyResult
 }
 
@@ -82,5 +84,15 @@ type KeyDecryptor interface {
 
 type KeyAccess interface {
 	KeyDecryptor
+	QualificationProfile() contract.KeyQualificationProfile
+	DecodeKMSIdentities(contract.KMSBinding, contract.KMSBinding) (contract.KMSIdentityPair, error)
 	Qualify(context.Context, contract.KMSBinding) KeyResult
+}
+
+func (v KeyUses) counts() contract.UseCounts {
+	return contract.UseCounts{Completed: v.Completed, Denied: v.Denied, Failed: v.Failed, Unknown: v.Unknown}
+}
+
+func qualificationComplete(binding contract.KMSBinding, profile contract.KeyQualificationProfile, result KeyResult) bool {
+	return profile.Valid() && result.Status == KeyOK && result.Uses.counts().Successful(profile.PublicReadLimit) && result.Facts.ValidFor(binding, profile.ContractID)
 }

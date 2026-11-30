@@ -200,7 +200,7 @@ func reconstructGenesisPlan(d contract.GenesisDescriptorCore, identity contract.
 	if supportIdentity.Kind != contract.RequiredSupportKind || supportIdentity.Index != 0 {
 		return nil, contract.ErrSubject
 	}
-	identityBytes, err := contract.EncodeGenesisIdentityPlanCore(contract.GenesisIdentityPlanCore{DomainID: d.DomainID,
+	identityBytes, err := contract.EncodeGenesisIdentityPlanCore(contract.GenesisIdentityPlanCore{DomainID: d.DomainID, OutputConfigurationSchema: contract.OutputConfigurationSchema,
 		DescriptorDigest: contract.Hash(descriptor), IdentityPlan: identity, RecoveryMode: d.RecoveryMode(),
 		K3ChallengeID: challenge, Probes: probes})
 	if err != nil {
@@ -461,6 +461,9 @@ func initialize(ctx context.Context, admitted InitContext, store contract.Store,
 	defer cancel()
 	p := a.prepared
 	d := p.descriptor
+	if !initializationStoreMatches(d, store, true) {
+		return nil, refused(ConstructionMismatch)
+	}
 	if normal == nil || normal.Identity() != d.TrustID || normal.Family() != d.Provider || (d.Recovery == nil) != (recovery == nil) || recovery != nil && (recovery.Identity() != d.Recovery.Signing.Binding.Trust || recovery.Family() != d.Provider) {
 		return nil, refused(ConstructionMismatch)
 	}
@@ -500,7 +503,7 @@ func initialize(ctx context.Context, admitted InitContext, store contract.Store,
 	}
 	configuration := source.StoreConfiguration()
 	configurationBytes, err := contract.EncodeStoreConfiguration(configuration)
-	if err != nil {
+	if err != nil || configuration.ConstructionProfile != contract.StoreConstructionProfile || configuration.StoreContractID != s.admission.store.Contracts.Store || !s.admission.store.AcceptsStoreConfiguration(configuration) {
 		return nil, refused(ConstructionMismatch)
 	}
 	configurationID := contract.Hash(configurationBytes)
@@ -508,7 +511,7 @@ func initialize(ctx context.Context, admitted InitContext, store contract.Store,
 		configurationID != s.admission.store.Identity {
 		return nil, refused(ConstructionMismatch)
 	}
-	configurationKey, err := contract.StoreConfigurationKey(configuration)
+	configurationKey, err := contract.StoreConfigurationKeyForID(d.Provider, s.admission.store.Prefix, d.DomainID, configurationID)
 	if err != nil {
 		return nil, refused(ConstructionMismatch)
 	}
@@ -520,7 +523,12 @@ func initialize(ctx context.Context, admitted InitContext, store contract.Store,
 			signingFailure = refused(AdmissionInvalid)
 			return false
 		}
-		q := t.QualifySigningBinding(ctx, b)
+		scoped, ok := t.(contract.ScopedSigningQualifier)
+		if !ok {
+			signingFailure = refused(InvalidProof)
+			return false
+		}
+		q := qualifyScopedSigner(ctx, scoped, b, s.admission.store.Contracts.Trust)
 		if ctx.Err() != nil || q.Qualified == 0 && (q.Reason == contract.ReasonAccess || q.Reason == contract.ReasonTransport || q.Reason == contract.ReasonLimit) {
 			signingFailure = failure(EvidenceUnavailable, SigningUnavailable)
 			return false
@@ -549,7 +557,11 @@ func initialize(ctx context.Context, admitted InitContext, store contract.Store,
 			signingFailure = failure(IntegrityFailure, InvalidProof)
 			return nil, false
 		}
-		result := s.trustSign(ctx, t, q)
+		binding := d.NormalSigning
+		if d.Recovery != nil && bytes.Equal(public, d.Recovery.Signing.SPKI) {
+			binding = d.Recovery.Signing
+		}
+		result := s.trustSign(ctx, t, q, binding)
 		if result.Reason == contract.ReasonProof || result.Reason == contract.ReasonMalformed || result.Reason == contract.ReasonNone && !verify(key, q, result.Signature) {
 			signingFailure = failure(IntegrityFailure, InvalidProof)
 			return nil, false
@@ -607,7 +619,7 @@ func initialize(ctx context.Context, admitted InitContext, store contract.Store,
 	if err := contract.ValidateCryptoExchange(q, reply); err != nil {
 		return nil, failure(IntegrityFailure, InvalidProof)
 	}
-	if err := contract.ValidateInitKeyUseRows(a.qualification, reply.KeyUseRows); err != nil {
+	if err := contract.ValidateInitKeyUseRowsWithLimit(a.qualification, reply.KeyUseRows, cryptoPublicReadLimit(a.custody, s.admission.store.Contracts.KMS)); err != nil {
 		return nil, failure(IntegrityFailure, InvalidProof)
 	}
 	if a.observation.enabled() && active() {

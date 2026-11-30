@@ -6,6 +6,7 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	"enkv.sh/providers/gcp/storeconfig"
 	"enkv.sh/telemetry"
 	"google.golang.org/api/storage/v1"
 )
@@ -25,7 +26,9 @@ type CandidateReader struct {
 }
 
 func (c CandidateReadConfig) location() contract.StoreLocation {
-	return contract.StoreLocation{Provider: contract.GCP, Region: c.Region, Bucket: c.Bucket, PrefixBeforeHEAD: c.Prefix}
+	l, _ := storeconfig.Location(c.Region, c.Bucket, c.Prefix, "")
+	l.Contracts, l.Checks = Contracts(), Checks()
+	return l
 }
 
 func validCandidateReadConfig(c CandidateReadConfig) bool {

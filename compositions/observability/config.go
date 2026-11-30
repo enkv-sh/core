@@ -2,6 +2,7 @@ package observability
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -230,8 +231,55 @@ func Load(path string, options Options) (Resolved, error) {
 	if err != nil {
 		return Resolved{}, errConfiguration
 	}
+	return loadConfigurationFile(file, options, file.Close)
+}
+
+// LoadForConfidentialInput accepts settings only after the opened source has
+// been shown independent of input. The same handle supplies the parsed bytes.
+func LoadForConfidentialInput(ctx context.Context, path string, options Options, input io.Reader) (Resolved, error) {
+	if ctx == nil || ctx.Err() != nil {
+		return Resolved{}, errConfiguration
+	}
+	deadline, finite := ctx.Deadline()
+	if !finite {
+		return Resolved{}, errConfiguration
+	}
+	if path == "" {
+		return Resolve(Config{SchemaVersion: configurationSchemaVersion}, options)
+	}
+	file, closeFile, err := openIndependentConfiguration(path, input)
+	if err != nil {
+		return Resolved{}, errConfiguration
+	}
+	info, err := file.Stat()
+	if err != nil {
+		closeFile()
+		return Resolved{}, errConfiguration
+	}
+	if !info.Mode().IsRegular() {
+		if err := file.SetReadDeadline(deadline); err != nil {
+			closeFile()
+			return Resolved{}, errConfiguration
+		}
+	}
+	joined := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(joined)
+		closeFile()
+	})
+	settings, err := loadConfigurationFile(file, options, closeFile)
+	if !stop() {
+		<-joined
+	}
+	if ctx.Err() != nil {
+		return Resolved{}, errConfiguration
+	}
+	return settings, err
+}
+
+func loadConfigurationFile(file *os.File, options Options, closeFile func() error) (Resolved, error) {
 	data, err := io.ReadAll(io.LimitReader(file, maxConfigurationBytes+1))
-	closeErr := file.Close()
+	closeErr := closeFile()
 	if err != nil || closeErr != nil || len(data) == 0 || len(data) > maxConfigurationBytes {
 		return Resolved{}, errConfiguration
 	}

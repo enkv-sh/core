@@ -157,9 +157,10 @@ func livePublicationDestination(profile records.OutputFixtureProfile, reduced bo
 	if cloud := profile.Cloud; cloud != nil {
 		if profile.Scope == "aws-secrets-manager" {
 			d.CanonicalSettings = livePublicationJSON(struct {
-				Account string `json:"account"`
-				Region  string `json:"region"`
-			}{cloud.Account, cloud.Region})
+				Account   string `json:"account"`
+				Region    string `json:"region"`
+				ValueType string `json:"value_type"`
+			}{cloud.Account, cloud.Region, "binary"})
 		} else {
 			d.CanonicalSettings = livePublicationJSON(struct {
 				Project string `json:"project_number"`

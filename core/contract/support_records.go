@@ -242,7 +242,7 @@ func inspectSupportBody(v SupportRecord) (ID, error) {
 			return ID{}, err
 		}
 		domain = body.DomainID
-		recordID, err = OutputConfigurationSliceID(domain, body.ConfigurationDigest, body.SliceIndex)
+		recordID, err = OutputConfigurationSliceIDForSchema(body.Schema, domain, body.ConfigurationDigest, body.SliceIndex)
 		if err != nil {
 			return ID{}, err
 		}

@@ -121,7 +121,7 @@ func (f *Fixture) SealInput(ctx context.Context, core contract.SealedInputCore, 
 	core.InputEncoding = contract.InputEncodingRaw
 	core.RetainedLength = uint32(len(value))
 	core.IntendedRecipientBindingSetDigest = digest
-	runtime, err := privatecrypto.New(f.family, nil)
+	runtime, err := privatecrypto.New(ProviderContracts(f.family), nil)
 	if err != nil {
 		return nil, contract.CryptoCustodyUnavailable
 	}

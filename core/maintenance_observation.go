@@ -3,8 +3,6 @@ package core
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"reflect"
 	"slices"
 	"sync"
 
@@ -54,11 +52,7 @@ func (q MaintenanceQueryIdentity) digest() (contract.ID, bool) {
 	if q.Observation != nil && (q.Observation.DomainID != q.ExpectedDomain || q.Observation.Revision.IsZero() || q.Observation.Snapshot.IsZero()) {
 		return contract.ID{}, false
 	}
-	q.Digest = contract.ID{}
-	h := sha256.New()
-	h.Write([]byte("ENKV/maintenance-query/v1\x00"))
-	hashPublicSemantic(h, reflect.ValueOf(q))
-	return contract.ID(h.Sum(nil)), true
+	return maintenanceQueryDigest(q), true
 }
 
 func (q MaintenanceQueryIdentity) Valid() bool {

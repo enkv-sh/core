@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"os"
 	"time"
 
 	"enkv.sh/compositions/configuration"
@@ -23,7 +24,8 @@ func runSetWithSetter(ctx context.Context, args []string, input io.ReadCloser, o
 	set func(context.Context, string, configuration.Format, string, io.ReadCloser, compositionfull.SetOptions) (*compositionfull.SetResult, error)) (code int) {
 	transferred := false
 	defer func() {
-		if input != nil && !transferred {
+		inherited, _ := input.(*os.File)
+		if input != nil && !transferred && inherited != os.Stdin {
 			if err := input.Close(); err != nil {
 				code = 2
 				if diagnostic != nil {
@@ -79,9 +81,26 @@ func runSetWithSetter(ctx context.Context, args []string, input io.ReadCloser, o
 	var terminal commandTerminal
 	options.terminal = &terminal
 	options.directory = paths.directory
+	if *confidential {
+		options.confidentialInput = input
+		if ctx != nil {
+			var stop context.CancelFunc
+			ctx, stop = configurationSetSignalContext(ctx)
+			defer stop()
+		}
+	}
 	return withCommandTelemetry(ctx, options, diagnostic, refuse, func(ctx context.Context, diagnostic io.Writer) int {
+		selectedInput := input
+		setOptions := compositionfull.SetOptions{Confidential: *confidential, Base64: *encoded}
+		if file, native := input.(*os.File); native && *confidential {
+			owned, err := compositionfull.NewConfigurationInputFile(ctx, file, file != os.Stdin)
+			if err != nil {
+				return commandDiagnosticExit(diagnostic, "set input is unavailable", refuse())
+			}
+			selectedInput = owned
+		}
 		transferred = true
-		result, err := set(ctx, selectedSource, selectedFormat, *name, input, compositionfull.SetOptions{Confidential: *confidential, Base64: *encoded})
+		result, err := set(ctx, selectedSource, selectedFormat, *name, selectedInput, setOptions)
 		terminal.result = result.TelemetryResult(err)
 		if writeSetResponse(out, *structured, result, err) != nil {
 			return commandDiagnosticExit(diagnostic, "set output failed; retain the pair and any saved local transaction", 2)

@@ -215,7 +215,7 @@ func (n *Native) run(ctx context.Context, stage *artifactStage, command protocol
 		return protocol.Result{}, proof, err
 	}
 	proof = dispatchUnqualified
-	cmd, err := startNativeChild(ctx, stage.target, stage.path, "output-wire-v6", []*os.File{null, null, null, controlR.File, credentialR.File, payloadR.File, resultW.File})
+	cmd, err := startNativeChild(ctx, stage.target, stage.path, "output-wire-v8", []*os.File{null, null, null, controlR.File, credentialR.File, payloadR.File, resultW.File})
 	if err != nil {
 		return protocol.Result{}, proof, fmt.Errorf("%w: start: %w", ErrProcess, err)
 	}

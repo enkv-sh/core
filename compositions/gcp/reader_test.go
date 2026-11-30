@@ -36,7 +36,7 @@ func readerConfig(t *testing.T) (context.Context, ReaderConfig) {
 	if _, err := (core.PublicBasis{Descriptor: basisImage.Descriptor}).ControlCore(cell.Store.Domain, store.Descriptor()); err != nil {
 		t.Fatal("independent complete basis refused", err)
 	}
-	validator := core.NewPublicConfigurationValidator(nil)
+	validator := core.NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	return ctx, ReaderConfig{Candidate: gcpprovider.CandidateReadConfig{Client: cell.Store.Client, Region: cell.Store.Region, Bucket: cell.Store.Bucket, Prefix: cell.Store.Prefix, CredentialRoute: cell.Store.CredentialRoute}, ExpectedDomain: cell.Store.Domain, ExpectedStore: store.Descriptor(), PublicBasis: core.PublicBasis{Descriptor: basisImage.Descriptor}, Validator: validator}
 }
 

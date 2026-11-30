@@ -79,6 +79,13 @@ func newApplyCustody(r *Runtime, predecessorRevision contract.ID, before contrac
 	return &ApplyCustody{runtime: r, admission: a, predecessorRevision: predecessorRevision, before: before, warningBits: warningBits}, nil
 }
 
+func (c *ApplyCustody) QualificationProfile() contract.KeyQualificationProfile {
+	if c == nil || c.runtime == nil {
+		return contract.KeyQualificationProfile{}
+	}
+	return c.runtime.QualificationProfile()
+}
+
 func (c *ApplyCustody) InstanceID() contract.ID {
 	if c == nil || c.runtime == nil {
 		return contract.ID{}

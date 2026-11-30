@@ -1202,7 +1202,7 @@ func (s *StateSession) persistCandidate(ctx context.Context, candidate *Candidat
 	if !s.admission.valid(s.store) {
 		return nil, refused(AdmissionInvalid)
 	}
-	proof := s.trustSign(ctx, trust, request)
+	proof := s.trustSign(ctx, trust, request, s.root.CurrentAccess.Core.NormalSigning)
 	if proof.Reason == contract.ReasonProof {
 		return nil, failure(IntegrityFailure, InvalidProof)
 	}

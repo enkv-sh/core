@@ -12,25 +12,26 @@ import (
 // selectedImage lends only selected public facts. It has no caller, Store,
 // admission, write permission or discovery behavior.
 type selectedImage struct {
-	root                     format.Root
-	pages                    [contract.MaxValueEntryPages]*format.ValueEntryPage
-	recipients               [contract.MaxRecipientPages]*format.RecipientPage
-	support                  []format.RequiredSupportPageView
-	supportFacts             []selectedSupportPageFacts
-	adminIndex               format.AdministrativeIndex
-	administrativeIndexFacts *selectedAdministrativeIndexFacts
-	publicationProof         *selectedPublicationProof
-	publicationFacts         map[generatedRecordKey]selectedPublicationRecord
-	access                   [contract.MaxChildPages]*format.AccessPage
-	accessFacts              map[format.Ref]*format.AccessPage
-	fragmentFacts            map[format.FragmentLocation]selectedFragmentFact
-	generatedSliceLocations  []contract.GeneratorSliceLocation
-	selectedReceiptIndexes   contract.MutationReceiptIndexes
-	receiptWindows           contract.MutationReceiptWindows
-	receiptsValidated        bool
-	cache                    map[format.Ref][]byte
-	outputConfigurationRoot  contract.ID
-	generatedSlicesRoot      contract.ID
+	root                        format.Root
+	pages                       [contract.MaxValueEntryPages]*format.ValueEntryPage
+	recipients                  [contract.MaxRecipientPages]*format.RecipientPage
+	support                     []format.RequiredSupportPageView
+	supportFacts                []selectedSupportPageFacts
+	adminIndex                  format.AdministrativeIndex
+	administrativeIndexFacts    *selectedAdministrativeIndexFacts
+	publicationProof            *selectedPublicationProof
+	publicationContinuitySource *publicationContinuityProvenance
+	publicationFacts            map[generatedRecordKey]selectedPublicationRecord
+	access                      [contract.MaxChildPages]*format.AccessPage
+	accessFacts                 map[format.Ref]*format.AccessPage
+	fragmentFacts               map[format.FragmentLocation]selectedFragmentFact
+	generatedSliceLocations     []contract.GeneratorSliceLocation
+	selectedReceiptIndexes      contract.MutationReceiptIndexes
+	receiptWindows              contract.MutationReceiptWindows
+	receiptsValidated           bool
+	cache                       map[format.Ref][]byte
+	outputConfigurationRoot     contract.ID
+	generatedSlicesRoot         contract.ID
 }
 
 func (s *StateSession) selectedImage() *selectedImage {
@@ -38,7 +39,7 @@ func (s *StateSession) selectedImage() *selectedImage {
 		return nil
 	}
 	image := &selectedImage{root: s.root, pages: s.pages, recipients: s.recipients, support: s.support,
-		supportFacts: s.supportFacts, adminIndex: s.adminIndex, administrativeIndexFacts: s.administrativeIndexFacts, publicationProof: s.publicationProof, publicationFacts: s.publicationFacts,
+		supportFacts: s.supportFacts, adminIndex: s.adminIndex, administrativeIndexFacts: s.administrativeIndexFacts, publicationProof: s.publicationProof, publicationContinuitySource: s.publicationContinuitySource, publicationFacts: s.publicationFacts,
 		access: s.access, accessFacts: s.accessFacts, fragmentFacts: s.fragmentFacts, generatedSliceLocations: s.generatedSliceLocations,
 		selectedReceiptIndexes: s.selectedReceiptIndexes, cache: s.cache, outputConfigurationRoot: s.outputConfigurationRoot, generatedSlicesRoot: s.generatedSlicesRoot}
 	if windows, found, err := s.retainedSelectedReceiptWindows(); found && err == nil {

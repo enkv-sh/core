@@ -2,7 +2,7 @@ package contract
 
 const maxTokenValue = 256
 
-// Token is an opaque concurrency token. A GCP token is a canonical API int64.
+// Token carries opaque bytes. The selected Store validates its representation.
 type Token struct {
 	Family Family
 	Value  string
@@ -15,43 +15,14 @@ type TokenView struct {
 
 // TokenValueLimit is the largest accepted wire token for a future selection.
 func TokenValueLimit(family Family) int {
-	switch family {
-	case AWS:
-		return maxTokenValue
-	case GCP:
-		return 19
-	default:
+	if family == 0 {
 		return 0
 	}
+	return maxTokenValue
 }
 
 func tokenValid[S ~string | ~[]byte](family Family, value S) bool {
-	if len(value) == 0 || len(value) > TokenValueLimit(family) {
-		return false
-	}
-	if family == GCP {
-		if value[0] == '0' {
-			return false
-		}
-		var n uint64
-		for i := 0; i < len(value); i++ {
-			if value[i] < '0' || value[i] > '9' {
-				return false
-			}
-			n = n*10 + uint64(value[i]-'0')
-		}
-		return n <= 1<<63-1
-	}
-	if len(value) < 2 || value[0] != '"' || value[len(value)-1] != '"' {
-		return false
-	}
-	for i := 1; i < len(value)-1; i++ {
-		b := value[i]
-		if b != 0x21 && (b < 0x23 || b > 0x7e) && b < 0x80 {
-			return false
-		}
-	}
-	return true
+	return family != 0 && len(value) > 0 && len(value) <= maxTokenValue
 }
 
 func (t Token) Valid() bool     { return tokenValid(t.Family, t.Value) }

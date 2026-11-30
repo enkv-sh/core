@@ -34,6 +34,24 @@ func repetitionTestBootstrap(t *testing.T, root, directory string) string {
 			}
 		}
 	}
+	for _, group := range []struct{ source, target string }{{qualificationRecordsSource, "testrecords"}} {
+		owner, err := sourcePath(root, group.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(owner)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") {
+				replacements[filepath.Join(root, "core/internal", group.target, entry.Name())] = filepath.Join(owner, entry.Name())
+			}
+		}
+	}
 	path := filepath.Join(directory, "bootstrap.json")
 	if err := records.WriteJSON(path, struct{ Replace map[string]string }{replacements}, 0600); err != nil {
 		t.Fatal(err)

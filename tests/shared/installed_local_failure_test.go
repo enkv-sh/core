@@ -20,6 +20,13 @@ type installedLocalFailureObservedCrypto struct {
 	after func(contract.CryptoRequest, contract.CryptoResponse)
 }
 
+func (c installedLocalFailureObservedCrypto) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := c.Crypto.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
+}
+
 func (c installedLocalFailureObservedCrypto) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
 	out := c.Crypto.Exchange(ctx, q)
 	c.after(q, out)

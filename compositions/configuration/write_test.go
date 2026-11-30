@@ -540,7 +540,7 @@ func TestEditTemporaryRootSeparatorsPreserveDeliveryAndSource(t *testing.T) {
 				var session *EditSession
 				var err error
 				if output {
-					target = filepath.Join(outputDirectory, "configuration")
+					target = canonicalFixtureDestination(t, filepath.Join(outputDirectory, "configuration"))
 					session, err = beginPairOutput(t.Context(), fixture, target, JSON, "prod")
 				} else {
 					session, err = BeginEdit(t.Context(), source, JSON)
@@ -616,4 +616,15 @@ func TestEditRefusesInvalidTemporaryRootsAndDestinationSpellings(t *testing.T) {
 			t.Fatal("unclean output path accepted")
 		}
 	}
+}
+
+// canonicalFixtureDestination mirrors the native destination contract without
+// assuming that the test temporary directory has no symlink aliases.
+func canonicalFixtureDestination(t testing.TB, path string) string {
+	t.Helper()
+	resolved, err := canonicalDestination(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
 }

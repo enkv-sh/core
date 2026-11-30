@@ -25,7 +25,14 @@ import (
 
 // This server records exact controlled requests, not a live service claim.
 // Expected application bytes come from the test before either source is parsed.
+type nativeAWSVersion struct {
+	field string
+	value []byte
+}
+
 type nativePublicationServer struct {
+	binaryFields    map[string]bool
+	versions        map[string]map[string]nativeAWSVersion
 	mu              sync.Mutex
 	server          *httptest.Server
 	public, private *[32]byte
@@ -45,7 +52,7 @@ func newNativePublicationServer(t *testing.T) *nativePublicationServer {
 	if err != nil {
 		t.Fatal("controlled output key unavailable", err)
 	}
-	s := &nativePublicationServer{public: public, private: private, expected: map[string][]byte{}, objects: map[string][]byte{}, effects: map[string]int{}}
+	s := &nativePublicationServer{binaryFields: map[string]bool{}, versions: map[string]map[string]nativeAWSVersion{}, public: public, private: private, expected: map[string][]byte{}, objects: map[string][]byte{}, effects: map[string]int{}}
 	s.server = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
 	s.server.Config.ReadHeaderTimeout = 5 * time.Second
 	s.server.Config.ReadTimeout = 10 * time.Second
@@ -60,6 +67,11 @@ func newNativePublicationServer(t *testing.T) *nativePublicationServer {
 		}
 		for _, body := range s.expected {
 			clear(body)
+		}
+		for _, versions := range s.versions {
+			for _, v := range versions {
+				clear(v.value)
+			}
 		}
 		clear(s.private[:])
 		if len(s.violations) != 0 {
@@ -76,6 +88,12 @@ func (s *nativePublicationServer) expect(account string, expected map[string][]b
 	for key, body := range expected {
 		s.expected[key] = bytes.Clone(body)
 	}
+}
+
+func (s *nativePublicationServer) expectAWSBinary(key string, binary bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.binaryFields[key] = binary
 }
 
 func (s *nativePublicationServer) effectCount() int {
@@ -179,9 +197,9 @@ func (s *nativePublicationServer) serve(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		var q struct {
-			Name, SecretID, ClientRequestToken, SecretBinary string
-			VersionStages                                    []string
-			RecoveryWindowInDays                             int
+			Name, SecretID, ClientRequestToken, SecretBinary, SecretString string
+			VersionStages                                                  []string
+			RecoveryWindowInDays                                           int
 		}
 		if json.Unmarshal(body, &q) != nil {
 			refuse("aws-json")
@@ -220,12 +238,30 @@ func (s *nativePublicationServer) serve(w http.ResponseWriter, r *http.Request) 
 			s.effects["aws-create"]++
 			write(map[string]any{"ARN": arn, "Name": name})
 		case "secretsmanager.PutSecretValue":
-			payload, err := base64.StdEncoding.Strict().DecodeString(q.SecretBinary)
+			field := "SecretString"
+			var payload []byte
+			if s.binaryFields[key] {
+				field = "SecretBinary"
+				payload, err = base64.StdEncoding.Strict().DecodeString(q.SecretBinary)
+			} else {
+				payload = []byte(q.SecretString)
+			}
 			defer clear(payload)
-			if _, exists := s.objects[key]; !exists || err != nil || !bytes.Equal(payload, expected) || len(q.ClientRequestToken) != 64 || !reflect.DeepEqual(q.VersionStages, []string{"AWSCURRENT"}) || len(fields) != 4 {
+			if _, exists := s.objects[key]; !exists || fields[field] == nil || err != nil || !bytes.Equal(payload, expected) || len(q.ClientRequestToken) != 64 || !reflect.DeepEqual(q.VersionStages, []string{"AWSCURRENT"}) || len(fields) != 4 {
 				refuse("aws-value")
 				return
 			}
+			versions := s.versions[key]
+			if versions == nil {
+				versions = map[string]nativeAWSVersion{}
+				s.versions[key] = versions
+			}
+			if _, duplicate := versions[q.ClientRequestToken]; duplicate {
+				refuse("aws-duplicate-version")
+				return
+			}
+			versions[q.ClientRequestToken] = nativeAWSVersion{field: field, value: bytes.Clone(payload)}
+			clear(s.objects[key])
 			s.objects[key] = bytes.Clone(payload)
 			s.effects["aws-write"]++
 			write(map[string]any{"ARN": arn, "Name": name, "VersionId": q.ClientRequestToken, "VersionStages": []string{"AWSCURRENT"}})

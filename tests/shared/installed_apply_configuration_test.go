@@ -75,7 +75,7 @@ func TestInstalledApplyGeneratedConfigurationRequiresExactPassiveIntent(t *testi
 					t.Fatal("private original generation lost declared C/tag/R", err)
 				}
 			}
-			validator := NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+			validator := NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 			configuration := installedApplyPassiveConfiguration(t, ctx, selected, validator)
 			original := selected.currentEntryInputs()
 			for at := range original {
@@ -189,7 +189,7 @@ func TestInstalledApplyOutputConfigurationAdmitsCompleteDesiredIntent(t *testing
 	output := &outputApplyInput{bindings: []outputApplyBinding{{destinationID: "app", targets: []outputApplyTarget{outputConfigurationTarget(input[0].Name, "app")}}}}
 	selectOutputConfiguration(t, f, input, output)
 	selected := f.session
-	validator := NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 	configuration := installedApplyPassiveConfiguration(t, t.Context(), selected, validator)
 	creates, cas, signs := f.store.creates, f.store.cas, f.trust.signs
 	for _, condition := range []string{"exact", "binding-removed", "route-removed", "groups", "encoding", "policy"} {
@@ -228,8 +228,23 @@ func TestInstalledApplyPublicConfigurationMatchesCompleteCarriers(t *testing.T) 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	f := newInstalledApplyTestFixture(t, ctx, contract.GCP, false)
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	configuration := installedApplyPassiveConfiguration(t, ctx, f.selected, validator)
+	store := f.env.Store.(*memoryStore)
+	encoded, err := contract.EncodeStoreConfiguration(store.configuration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.configuration, err = contract.DecodeStoreConfiguration(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("secret-access-with-canonical-helper", func(t *testing.T) {
+		installation := ApplyInstallation{Store: store, ConfigurationValidator: validator, ExpectedControl: currentControlOf(f.selected)}
+		if result := f.selected.installedAccessSelectionResult(ctx, installation); result.Outcome != 0 {
+			t.Fatal("secret access rejected the authenticated canonical helper", result)
+		}
+	})
 	authority := f.selected.admission.recipient
 	configuration.Entries.Value = []contract.PublicEntry{{Name: "proposed", Class: observedPublicField(contract.Plain), Source: observedPublicField(contract.Supplied), InputEncoding: observedPublicField(contract.InputEncodingRaw), OutputEncoding: observedPublicField(contract.OutputEncodingRaw), PlainValue: observedPublicField([]byte("plain proposal")), Memberships: observedPublicField([]contract.ID{authority})}}
 	for _, condition := range []string{"exact", "display", "missing-validator", "incomplete", "name", "class", "source", "plain", "membership", "registry", "control", "store"} {

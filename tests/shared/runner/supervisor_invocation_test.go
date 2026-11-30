@@ -538,11 +538,11 @@ func TestSupervisorInstalledInvocationBoundaries(t *testing.T) {
 	copyInputs := func(destination string) {
 		t.Helper()
 		for _, name := range supervisorFixturePaths {
-			body, err := os.ReadFile(filepath.Join(initial, filepath.FromSlash(name)))
+			body, err := os.ReadFile(supervisorFixtureInputPath(t, initial, name))
 			if err != nil {
 				t.Fatal(err)
 			}
-			path := filepath.Join(destination, filepath.FromSlash(name))
+			path := supervisorFixtureInputPath(t, destination, name)
 			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -904,13 +904,13 @@ exit 7
 	// Existing bound inputs retain their exact fixture modifications.
 	source := filepath.Clean(filepath.Join(filepath.Dir(savedWorkflowPath(t, "dev")), "../.."))
 	copyProductionFile := func(relative string) error {
-		destination := filepath.Join(root, relative)
+		destination := supervisorFixtureInputPath(t, root, relative)
 		if _, err := os.Lstat(destination); err == nil {
 			return nil
 		} else if !os.IsNotExist(err) {
 			return err
 		}
-		body, err := os.ReadFile(filepath.Join(source, relative))
+		body, err := os.ReadFile(supervisorFixtureInputPath(t, source, relative))
 		if err != nil {
 			return err
 		}

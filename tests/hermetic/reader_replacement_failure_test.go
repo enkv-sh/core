@@ -16,9 +16,22 @@ type replacementFault struct {
 	mutateReply   func(contract.CryptoResponse) contract.CryptoResponse
 	unknown       bool
 	freeze, claim int
+	exchanges     int
+	prepares      int
+	prepareCode   contract.CryptoResultCode
+	prepareUses   []contract.KeyUseRow
+	mutated       bool
+}
+
+func (f *replacementFault) QualificationProfile() contract.KeyQualificationProfile {
+	if runtime, ok := f.Crypto.(contract.KeyQualificationRuntime); ok {
+		return runtime.QualificationProfile()
+	}
+	return contract.KeyQualificationProfile{}
 }
 
 func (f *replacementFault) Exchange(ctx context.Context, q contract.CryptoRequest) contract.CryptoResponse {
+	f.exchanges++
 	if q.Kind == contract.CryptoFreeze {
 		f.freeze++
 	}
@@ -36,6 +49,12 @@ func (f *replacementFault) Exchange(ctx context.Context, q contract.CryptoReques
 	if f.unknown && original.Kind == contract.CryptoPrepare {
 		reply.ResultCode = contract.CryptoResponseUnknown
 		reply.Body = nil
+		f.mutated = true
+	}
+	if original.Kind == contract.CryptoPrepare {
+		f.prepares++
+		f.prepareCode = reply.ResultCode
+		f.prepareUses = slices.Clone(reply.KeyUseRows)
 	}
 	return reply
 }
@@ -78,6 +97,7 @@ func TestReaderReplacementFailedBatchesCannotActivate(t *testing.T) {
 					} else {
 						reply.KeyUseRows[i].Count++
 					}
+					adapter.mutated = true
 					break
 				}
 				return reply
@@ -109,6 +129,7 @@ func TestReaderReplacementFailedBatchesCannotActivate(t *testing.T) {
 					if fault == "omitted" {
 						q.Body = q.Body[:firstEnd]
 						binary.BigEndian.PutUint32(q.Body[countOffset:rowOffset], 1)
+						adapter.mutated = true
 						break
 					}
 					if len(q.Body)-firstEnd < 4 {
@@ -131,10 +152,13 @@ func TestReaderReplacementFailedBatchesCannotActivate(t *testing.T) {
 						q.Body = append(q.Body, first...)
 					}
 					q.Body = append(q.Body, rest...)
+					adapter.mutated = true
 				case "wrong-batch":
 					binary.BigEndian.PutUint32(q.Body[batchOffset:finalOffset], 1)
+					adapter.mutated = true
 				case "incomplete-final":
 					q.Body[finalOffset] = 0
+					adapter.mutated = true
 				}
 				return q
 			}
@@ -150,6 +174,24 @@ func TestReaderReplacementFailedBatchesCannotActivate(t *testing.T) {
 			candidate, result := f.session.PrepareRecipientReplacement(ctx, permit, run.env.Trust)
 			if candidate != nil || result.Outcome == ObservedCurrent || adapter.freeze != 0 || adapter.claim != 0 || run.spy.StoreCreate != creates || run.spy.StoreCAS != cas || run.spy.TrustSign != signs {
 				t.Fatal("failed batch yielded a candidate or canonical effect", result)
+			}
+			switch fault {
+			case "cancelled":
+				if ctx.Err() != context.Canceled || adapter.exchanges != 0 || result != refused(AdmissionInvalid) {
+					t.Fatal("cancelled context reached replacement work", result, adapter.exchanges)
+				}
+			case "private-route-denied":
+				denied := false
+				for _, use := range adapter.prepareUses {
+					denied = denied || use.SubjectID == f.session.admission.recipient && use.Purpose == contract.KeyUseMaterialOpen && use.Outcome == contract.KeyUseDenied
+				}
+				if adapter.prepares == 0 || adapter.prepareCode != contract.CryptoPrivateRouteUnavailable || !denied {
+					t.Fatal("replacement did not reach the denied private route", adapter.prepares, adapter.prepareCode, denied)
+				}
+			default:
+				if adapter.prepares == 0 || !adapter.mutated {
+					t.Fatal("replacement refused before the intended batch fault", fault, adapter.prepares, adapter.mutated)
+				}
 			}
 			current, result := Open(context.Background(), f.admission, run.env.Store)
 			if current == nil || current.head.Core.Revision != f.session.head.Core.Revision {

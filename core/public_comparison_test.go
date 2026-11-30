@@ -1,9 +1,7 @@
 package core
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
 	"reflect"
 	"slices"
@@ -47,7 +45,7 @@ func TestPublicComparisonKeepsAllIndependentFields(t *testing.T) {
 	input.Recipients.Value[1].DisplayName = publicPresent("changed")
 	input.Authority.Signing.PublicKey = contract.PublicField[[]byte]{State: contract.PublicUnavailable}
 	input.Recipients.Value[0].Encryption.PublicKey = contract.PublicField[[]byte]{State: contract.PublicUnavailable}
-	v := NewPublicConfigurationValidator(nil)
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	desired := v.Validate(context.Background(), input)
 	actual := v.Validate(context.Background(), observed)
 	got := comparePublicConfigurations(context.Background(), desired, actual)
@@ -120,7 +118,7 @@ func TestPublicComparisonSourceFaultsKeepIndependentDifference(t *testing.T) {
 
 // full_only: false
 func TestPublicComparisonFaultMergeAndUncheckedSections(t *testing.T) {
-	v := NewPublicConfigurationValidator(nil)
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	input := publicConfigurationFixture(t)
 	for _, name := range []string{"entry-set", "registry", "output-set", "routing-set", "duplicate-name", "same-fault", "different-faults"} {
 		t.Run(name, func(t *testing.T) {
@@ -143,11 +141,11 @@ func TestPublicComparisonFaultMergeAndUncheckedSections(t *testing.T) {
 				w.Entries = publicPresent([]contract.PublicEntry{publicFixtureEntry(w, ""), publicFixtureEntry(w, "")})
 				families = []contract.ComparisonFieldFamily{contract.ScopeEntries, contract.ScopePlainValues, contract.ScopeSecretSettings, contract.ScopeMemberships, contract.ScopeGenerated}
 			case "same-fault":
-				w.Store.Region = contract.PublicField[string]{State: contract.PublicUnavailable}
-				a.Store.Region = w.Store.Region
+				w.Store.Location = contract.PublicField[[]byte]{State: contract.PublicUnavailable}
+				a.Store.Location = w.Store.Location
 			case "different-faults":
-				w.Store.Region = contract.PublicField[string]{State: contract.PublicUnavailable}
-				a.Store.Region = contract.PublicField[string]{}
+				w.Store.Location = contract.PublicField[[]byte]{State: contract.PublicUnavailable}
+				a.Store.Location = contract.PublicField[[]byte]{}
 			}
 			got := comparePublicConfigurations(context.Background(), v.Validate(context.Background(), w), v.Validate(context.Background(), a))
 			if got.Verdict != contract.ComparisonUnable || !got.DiagnosticsComplete {
@@ -181,7 +179,7 @@ func TestPublicComparisonMissingPrerequisitesMarkDependentScope(t *testing.T) {
 			for _, side := range []string{"desired", "observed"} {
 				t.Run(string(field)+"/"+strconv.Itoa(int(state))+"/"+side, func(t *testing.T) {
 					w, a := ownPublicConfiguration(base), ownPublicConfiguration(base)
-					w.Store.Prefix = publicPresent("independent-difference")
+					publicFixtureStoreLocation(t, &w.Store, w.Store.Region.Value, w.Store.Bucket.Value, "independent-difference", w.Store.ExpectedOwner.Value)
 					faulty := &w
 					if side == "observed" {
 						faulty = &a
@@ -214,7 +212,7 @@ func TestPublicComparisonMissingPrerequisitesMarkDependentScope(t *testing.T) {
 					}
 					want := []contract.Diagnostic{
 						{Subject: subject, Path: []contract.DiagnosticField{field}, Outcome: contract.DiagnosticUnable, Reason: reason},
-						{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldPrefix}, Outcome: contract.DiagnosticDifference, Reason: contract.ReasonFieldDiffers},
+						{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldStoreLocation}, Outcome: contract.DiagnosticDifference, Reason: contract.ReasonBytesDiffer},
 					}
 					if got.Verdict != contract.ComparisonUnable || !got.DiagnosticsComplete || !publicComparisonFactsMatch(t, got, want) {
 						t.Fatalf("prerequisite fault lost exact independent diagnostics: verdict=%s complete=%t diagnostics=%+v", got.Verdict, got.DiagnosticsComplete, got.Diagnostics)
@@ -247,7 +245,7 @@ func TestPublicComparisonUnavailableCollectionsMarkProfileScope(t *testing.T) {
 		for _, side := range []string{"desired", "observed"} {
 			t.Run(section+"/"+side, func(t *testing.T) {
 				w, a := ownPublicConfiguration(base), ownPublicConfiguration(base)
-				w.Store.Prefix = publicPresent("independent-difference")
+				publicFixtureStoreLocation(t, &w.Store, w.Store.Region.Value, w.Store.Bucket.Value, "independent-difference", w.Store.ExpectedOwner.Value)
 				faulty := &w
 				if side == "observed" {
 					faulty = &a
@@ -272,11 +270,11 @@ func TestPublicComparisonUnavailableCollectionsMarkProfileScope(t *testing.T) {
 					subject = contract.DiagnosticSubject{Kind: contract.SubjectOutputBinding, DestinationID: "d"}
 					field = contract.FieldTargets
 				}
-				v := NewPublicConfigurationValidator(nil)
+				v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 				got := comparePublicConfigurations(context.Background(), v.Validate(context.Background(), w), v.Validate(context.Background(), a))
 				want := []contract.Diagnostic{
 					{Subject: subject, Path: []contract.DiagnosticField{field}, Outcome: contract.DiagnosticUnable, Reason: contract.ReasonPublicFactUnavailable},
-					{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldPrefix}, Outcome: contract.DiagnosticDifference, Reason: contract.ReasonFieldDiffers},
+					{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldStoreLocation}, Outcome: contract.DiagnosticDifference, Reason: contract.ReasonBytesDiffer},
 				}
 				if got.Verdict != contract.ComparisonUnable || !got.DiagnosticsComplete || !publicComparisonFactsMatch(t, got, want) {
 					t.Fatalf("collection fault lost exact independent diagnostics: verdict=%s complete=%t diagnostics=%+v", got.Verdict, got.DiagnosticsComplete, got.Diagnostics)
@@ -313,7 +311,7 @@ func TestPublicComparisonAbsentSettingsMarkProfileScope(t *testing.T) {
 			for _, side := range []string{"desired", "observed"} {
 				t.Run(owner+"/"+absent+"/"+side, func(t *testing.T) {
 					w, a := ownPublicConfiguration(base), ownPublicConfiguration(base)
-					w.Store.Prefix = publicPresent("independent-difference")
+					publicFixtureStoreLocation(t, &w.Store, w.Store.Region.Value, w.Store.Bucket.Value, "independent-difference", w.Store.ExpectedOwner.Value)
 					faulty := &w
 					if side == "observed" {
 						faulty = &a
@@ -358,7 +356,7 @@ func TestPublicComparisonAbsentSettingsMarkProfileScope(t *testing.T) {
 					got := comparePublicConfigurations(context.Background(), v.Validate(context.Background(), w), v.Validate(context.Background(), a))
 					want := []contract.Diagnostic{
 						{Subject: subject, Path: path, Outcome: contract.DiagnosticUnable, Reason: contract.ReasonMissingRequiredField},
-						{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldPrefix}, Outcome: contract.DiagnosticDifference, Reason: contract.ReasonFieldDiffers},
+						{Subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, Path: []contract.DiagnosticField{contract.FieldStoreLocation}, Outcome: contract.DiagnosticDifference, Reason: contract.ReasonBytesDiffer},
 					}
 					if got.Verdict != contract.ComparisonUnable || !got.DiagnosticsComplete || !publicComparisonFactsMatch(t, got, want) {
 						t.Fatalf("absent settings lost exact independent diagnostics: verdict=%s complete=%t diagnostics=%+v", got.Verdict, got.DiagnosticsComplete, got.Diagnostics)
@@ -383,7 +381,7 @@ func TestPublicComparisonAbsentSettingsMarkProfileScope(t *testing.T) {
 
 // full_only: false
 func TestPublicComparisonPresenceUnionAndSemanticEmptySets(t *testing.T) {
-	v := NewPublicConfigurationValidator(nil)
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	w := publicConfigurationFixture(t)
 	a := ownPublicConfiguration(w)
 	w.Entries = publicPresent([]contract.PublicEntry{publicFixtureEntry(w, "")})
@@ -430,14 +428,14 @@ func TestPublicComparisonRequestMeaningAndOwnedValidation(t *testing.T) {
 		{8193, "02355063dbeadd530e88f39ee452267ede9c77a3372361490c7ffac19ce1cffe"},
 	} {
 		t.Run(strconv.Itoa(tc.n), func(t *testing.T) {
-			h := sha256.New()
-			hashPublicSemantic(h, reflect.ValueOf(strings.Repeat("x", tc.n)))
+			h := newSemanticHash("")
+			h.text(strings.Repeat("x", tc.n))
 			if hex.EncodeToString(h.Sum(nil)) != tc.digest {
 				t.Fatal("framed string digest differs")
 			}
 		})
 	}
-	v := NewPublicConfigurationValidator(nil)
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	input := publicConfigurationFixture(t)
 	owned := ownPublicConfiguration(input)
 	key := owned.Authority.Signing.PublicKey.Value
@@ -452,7 +450,7 @@ func TestPublicComparisonRequestMeaningAndOwnedValidation(t *testing.T) {
 	if first != second {
 		t.Fatal("source presentation changed semantic identity")
 	}
-	input.Store.Prefix.Value = "different"
+	input.Store.Location.Value = []byte("different canonical location")
 	if first == publicComparisonRequestDigest(nonce, v.Validate(context.Background(), input)) || first == publicComparisonRequestDigest(contract.Hash([]byte("other nonce")), got) {
 		t.Fatal("request failed to bind semantic input or caller nonce")
 	}
@@ -462,15 +460,15 @@ func TestPublicComparisonRequestMeaningAndOwnedValidation(t *testing.T) {
 func TestPublicComparisonDiagnosticBackingBound(t *testing.T) {
 	// The two sides each admit 512 entries, 256 recipients, 64 bindings,
 	// 1,024 targets, 513 routing rules, 32 control fields and one groups field.
-	const fields = 2*512*18 + 2*256*8 + 2*64*3 + 2*1024*12 + 2*513*2 + 66
+	const fields = 2*512*18 + 2*256*8 + 2*64*3 + 2*1024*15 + 2*513*2 + 70
 	const count = 160060
-	if fields != 49606 || fields > count || count != contract.MaxPublicDiagnostics || unsafe.Sizeof(contract.Diagnostic{}) != 168 || unsafe.Sizeof(contract.SourceLocation{}) != 32 || unsafe.Sizeof(contract.DiagnosticField("")) != 16 {
+	if fields != 55754 || fields > count || count != contract.MaxPublicDiagnostics || unsafe.Sizeof(contract.Diagnostic{}) != 168 || unsafe.Sizeof(contract.SourceLocation{}) != 32 || unsafe.Sizeof(contract.DiagnosticField("")) != 16 {
 		t.Fatal("diagnostic inventory/layout changed")
 	}
-	const names = 2*512*18*256 + 2*1024*12*512 + 2*513*2*256 + 2*64*3*256
+	const names = 2*512*18*256 + 2*1024*15*512 + 2*513*2*256 + 2*64*3*256
 	const peak = 3*count*168 + names + count*32 + count*96 + 65536
 	const budget = count*1024 + 65536
-	if names != 17925120 || peak != 119148576 || budget != 163966976 || peak > budget {
+	if names != 21070848 || peak != 122294304 || budget != 163966976 || peak > budget {
 		t.Fatal("diagnostic owners exceed shared backing account")
 	}
 }
@@ -560,24 +558,14 @@ func TestPublicComparisonFieldInventory(t *testing.T) {
 			w.Profile.Value++
 			b.compareSigning(contract.DiagnosticSubject{Kind: contract.SubjectAuthority}, w, a)
 		}},
-		{name: "store-Region", subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, field: contract.FieldRegion, reason: contract.ReasonFieldDiffers, run: func(b *publicComparisonBuilder) {
+		{name: "store-Location", subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, field: contract.FieldStoreLocation, reason: contract.ReasonBytesDiffer, run: func(b *publicComparisonBuilder) {
 			w, a := input.Store, input.Store
-			w.Region.Value = "other"
+			w.Location.Value = []byte("other")
 			b.compareStoreFields(contract.DiagnosticSubject{Kind: contract.SubjectStore}, w, a)
 		}},
-		{name: "store-Bucket", subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, field: contract.FieldBucket, reason: contract.ReasonFieldDiffers, run: func(b *publicComparisonBuilder) {
+		{name: "store-Owner", subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, field: contract.FieldStoreOwner, reason: contract.ReasonBytesDiffer, run: func(b *publicComparisonBuilder) {
 			w, a := input.Store, input.Store
-			w.Bucket.Value = "other"
-			b.compareStoreFields(contract.DiagnosticSubject{Kind: contract.SubjectStore}, w, a)
-		}},
-		{name: "store-Prefix", subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, field: contract.FieldPrefix, reason: contract.ReasonFieldDiffers, run: func(b *publicComparisonBuilder) {
-			w, a := input.Store, input.Store
-			w.Prefix.Value = "other"
-			b.compareStoreFields(contract.DiagnosticSubject{Kind: contract.SubjectStore}, w, a)
-		}},
-		{name: "store-ExpectedOwner", subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, field: contract.FieldExpectedOwner, reason: contract.ReasonFieldDiffers, run: func(b *publicComparisonBuilder) {
-			w, a := input.Store, input.Store
-			w.ExpectedOwner.Value = "other"
+			w.Owner.Value = []byte("other")
 			b.compareStoreFields(contract.DiagnosticSubject{Kind: contract.SubjectStore}, w, a)
 		}},
 		{name: "store-Provider", subject: contract.DiagnosticSubject{Kind: contract.SubjectStore}, field: contract.FieldProvider, reason: contract.ReasonFieldDiffers, run: func(b *publicComparisonBuilder) {
@@ -608,7 +596,7 @@ func TestPublicComparisonFieldInventory(t *testing.T) {
 			}
 		})
 	}
-	for _, field := range []contract.DiagnosticField{contract.FieldServiceContract, contract.FieldTargetContract, contract.FieldCanonicalTarget, contract.FieldConsumerLocator, contract.FieldTargetData, contract.FieldPayloadEncoding, contract.FieldLocatorRequiresCreation, contract.FieldCapabilities, contract.FieldCreateValueBounds, contract.FieldWriteValueBounds, contract.FieldConsumerPolicy} {
+	for _, field := range []contract.DiagnosticField{contract.FieldServiceContract, contract.FieldTargetContract, contract.FieldCanonicalTarget, contract.FieldConsumerLocator, contract.FieldTargetData, contract.FieldPayloadEncoding, contract.FieldWriteSettings, contract.FieldConsumerParameters, contract.FieldWriteSemanticsID, contract.FieldLocatorRequiresCreation, contract.FieldCapabilities, contract.FieldCreateValueBounds, contract.FieldWriteValueBounds, contract.FieldConsumerPolicy} {
 		t.Run("output-"+string(field), func(t *testing.T) {
 			a := publicFixtureTarget("entry", "slot")
 			w := a
@@ -625,6 +613,14 @@ func TestPublicComparisonFieldInventory(t *testing.T) {
 			case contract.FieldTargetData:
 				w.TargetData.Value = []byte("other")
 				reason = contract.ReasonBytesDiffer
+			case contract.FieldWriteSettings:
+				w.WriteSettings.Value = []byte(`{"mode":37}`)
+				reason = contract.ReasonBytesDiffer
+			case contract.FieldConsumerParameters:
+				w.ConsumerParameters.Value = []byte(`{"hint":37}`)
+				reason = contract.ReasonBytesDiffer
+			case contract.FieldWriteSemanticsID:
+				w.WriteSemanticsID.Value = "other"
 			case contract.FieldPayloadEncoding:
 				w.PayloadEncoding.Value = contract.OutputEncodingBase64
 			case contract.FieldLocatorRequiresCreation:
@@ -812,7 +808,7 @@ func TestPublicComparisonOutputTargetAndRoutingKeySets(t *testing.T) {
 			case "binding":
 				want = appendExpectedPublicFields(want, contract.DiagnosticSubject{Kind: contract.SubjectOutputBinding, DestinationID: "d"}, contract.ReasonExpectedSettingAbsent, contract.FieldDestination, contract.FieldTargets)
 			case "target-set":
-				want = appendExpectedPublicFields(want, contract.DiagnosticSubject{Kind: contract.SubjectOutputTarget, DestinationID: "d", Name: "other"}, contract.ReasonObservedSettingAbsent, contract.FieldServiceContract, contract.FieldTargetContract, contract.FieldCanonicalTarget, contract.FieldConsumerLocator, contract.FieldTargetData, contract.FieldPayloadEncoding, contract.FieldLocatorRequiresCreation, contract.FieldCapabilities, contract.FieldCreateValueBounds, contract.FieldWriteValueBounds, contract.FieldConsumerPolicy)
+				want = appendExpectedPublicFields(want, contract.DiagnosticSubject{Kind: contract.SubjectOutputTarget, DestinationID: "d", Name: "other"}, contract.ReasonObservedSettingAbsent, contract.FieldServiceContract, contract.FieldTargetContract, contract.FieldCanonicalTarget, contract.FieldConsumerLocator, contract.FieldTargetData, contract.FieldPayloadEncoding, contract.FieldWriteSettings, contract.FieldConsumerParameters, contract.FieldWriteSemanticsID, contract.FieldLocatorRequiresCreation, contract.FieldCapabilities, contract.FieldCreateValueBounds, contract.FieldWriteValueBounds, contract.FieldConsumerPolicy)
 				want = appendExpectedPublicFields(want, contract.DiagnosticSubject{Kind: contract.SubjectRoutingRule, RoutingKey: contract.PublicRoutingKey{EntrySelector: contract.PublicNamedEntry, EntryName: "other"}}, contract.ReasonObservedSettingAbsent, contract.FieldDestinations)
 			case "default-vs-empty-name":
 				want = appendExpectedPublicFields(want, contract.DiagnosticSubject{Kind: contract.SubjectRoutingRule, RoutingKey: named}, contract.ReasonObservedSettingAbsent, contract.FieldDestinations)
@@ -944,7 +940,7 @@ func TestPublicComparisonUnavailableFactKeepsDefaultGroups(t *testing.T) {
 				observed.Groups.Value = [][]string{{"e"}}
 			}
 			input.Authority.Signing.PublicKey = contract.PublicField[[]byte]{State: contract.PublicUnavailable}
-			v := NewPublicConfigurationValidator(nil)
+			v := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 			want := []contract.Diagnostic{{Subject: contract.DiagnosticSubject{Kind: contract.SubjectAuthority}, Path: []contract.DiagnosticField{contract.FieldSigningPublicKey}, Outcome: contract.DiagnosticUnable, Reason: contract.ReasonPublicFactUnavailable}}
 			if observedNonempty {
 				want = append(want, contract.Diagnostic{Subject: contract.DiagnosticSubject{Kind: contract.SubjectConfiguration}, Path: []contract.DiagnosticField{contract.FieldGroups}, Outcome: contract.DiagnosticDifference, Reason: contract.ReasonSetDiffers})
@@ -958,20 +954,30 @@ func TestPublicComparisonUnavailableFactKeepsDefaultGroups(t *testing.T) {
 }
 
 // full_only: false
-func TestPublicComparisonRequestV4IndependentEmptyProjection(t *testing.T) {
-	// Python hashlib.sha256 over the v4 prefix and nonce(01+31*00), then:
-	// five empty PublicField vectors(80 bytes); Store 368; Authority 624;
-	// Recovery 18; scope vector 448. PublicField state/numerics and lengths are
-	// uint64be, ID arrays are length 32 then 32 uint64be bytes, nil pointers 00.
-	// Scope rows are the 12 declared families in order, each with "unchecked".
-	// The complete preimage is 1,604 bytes. Source locations are excluded.
-	// Generated semantic identity is carried by the canonical entry settings.
-	want, err := hex.DecodeString("fade6b01b0898a66a49751b4b185240e05b628156f86248ead89ad71dc9dad7f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := publicComparisonRequestDigest(contract.ID{1}, PublicConfigurationValidation{})
-	if !bytes.Equal(got[:], want) {
-		t.Fatalf("independent v4 request digest=%x", got)
+func TestPublicComparisonRequestIndependentProjections(t *testing.T) {
+	nonce := contract.ID{1}
+	withStore := contract.PublicConfiguration{Store: contract.PublicStoreSettings{
+		DomainID: observedPublicField(nonce), Provider: observedPublicField(contract.Family(7)),
+		ConstructionProfile: observedPublicField(uint16(3)), Location: observedPublicField([]byte("vault/cell")),
+		Owner: observedPublicField([]byte("principal")),
+	}}
+	for _, tc := range []struct {
+		name   string
+		config contract.PublicConfiguration
+		want   string
+	}{
+		{"empty", contract.PublicConfiguration{}, "a2b96657e4f3b38616f96e129a58eb1fc29976216b156f0b80bb7f1d45e91cee"},
+		{"canonical-store", withStore, "232e6f0a49163adb33c908c934ed65b3e4eb15d2807ac875b15fda2ede557864"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := publicComparisonRequestDigest(nonce, PublicConfigurationValidation{Configuration: tc.config})
+			if hex.EncodeToString(got[:]) != tc.want {
+				t.Fatalf("public request digest = %x, want %s", got, tc.want)
+			}
+			tc.config.Store.Region = observedPublicField("display only")
+			if publicComparisonRequestDigest(nonce, PublicConfigurationValidation{Configuration: tc.config}) != got {
+				t.Fatal("optional store display changed request identity")
+			}
+		})
 	}
 }

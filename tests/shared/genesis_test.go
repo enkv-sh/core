@@ -216,8 +216,17 @@ func (t genesisQualificationTrust) QualifySigningBinding(ctx context.Context, bi
 	return t.alter(t.QualifyingTrust.QualifySigningBinding(ctx, binding))
 }
 
+func (t genesisQualificationTrust) QualifySigningBindingScoped(ctx context.Context, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	return t.alter(t.QualifyingTrust.QualifySigningBindingScoped(ctx, binding, scope))
+}
+
 // full_only: false
 func TestInternalGenesisSigningQualificationOutcomes(t *testing.T) {
+	qualificationFailure := func(reason contract.Reason) func(contract.SigningQualificationResult) contract.SigningQualificationResult {
+		return func(observed contract.SigningQualificationResult) contract.SigningQualificationResult {
+			return contract.SigningQualificationResult{Reason: reason, Usage: observed.Usage}
+		}
+	}
 	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
 		for _, role := range []string{"normal", "recovery"} {
 			for _, tc := range []struct {
@@ -225,30 +234,17 @@ func TestInternalGenesisSigningQualificationOutcomes(t *testing.T) {
 				alter func(contract.SigningQualificationResult) contract.SigningQualificationResult
 				want  Result
 			}{
-				{"access", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
+				{"access", qualificationFailure(contract.ReasonAccess), failure(EvidenceUnavailable, SigningUnavailable)},
+				{"transport", qualificationFailure(contract.ReasonTransport), failure(EvidenceUnavailable, SigningUnavailable)},
+				{"limit", qualificationFailure(contract.ReasonLimit), failure(EvidenceUnavailable, SigningUnavailable)},
+				{"proof", qualificationFailure(contract.ReasonProof), failure(IntegrityFailure, InvalidProof)},
+				{"malformed", qualificationFailure(contract.ReasonMalformed), failure(IntegrityFailure, InvalidProof)},
+				{"construction", qualificationFailure(contract.ReasonConstruction), failure(IntegrityFailure, InvalidProof)},
+				{"missing-reason", qualificationFailure(contract.ReasonNone), failure(IntegrityFailure, InvalidProof)},
+				{"missing-usage-on-access-error", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
 					return contract.SigningQualificationResult{Reason: contract.ReasonAccess}
-				}, failure(EvidenceUnavailable, SigningUnavailable)},
-				{"transport", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
-					return contract.SigningQualificationResult{Reason: contract.ReasonTransport}
-				}, failure(EvidenceUnavailable, SigningUnavailable)},
-				{"limit", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
-					return contract.SigningQualificationResult{Reason: contract.ReasonLimit}
-				}, failure(EvidenceUnavailable, SigningUnavailable)},
-				{"proof", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
-					return contract.SigningQualificationResult{Reason: contract.ReasonProof}
 				}, failure(IntegrityFailure, InvalidProof)},
-				{"malformed", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
-					return contract.SigningQualificationResult{Reason: contract.ReasonMalformed}
-				}, failure(IntegrityFailure, InvalidProof)},
-				{"construction", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
-					return contract.SigningQualificationResult{Reason: contract.ReasonConstruction}
-				}, failure(IntegrityFailure, InvalidProof)},
-				{"missing-reason", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
-					return contract.SigningQualificationResult{}
-				}, failure(IntegrityFailure, InvalidProof)},
-				{"unknown-reason", func(contract.SigningQualificationResult) contract.SigningQualificationResult {
-					return contract.SigningQualificationResult{Reason: 255}
-				}, failure(IntegrityFailure, InvalidProof)},
+				{"unknown-reason", qualificationFailure(255), failure(IntegrityFailure, InvalidProof)},
 				{"invalid-qualified", func(q contract.SigningQualificationResult) contract.SigningQualificationResult {
 					q.Qualified = 2
 					q.Reason = contract.ReasonAccess
@@ -468,12 +464,12 @@ func TestInternalEmptyGenesisSingleRecipient(t *testing.T) {
 // full_only: false
 func TestInternalGenesisQualificationUsesMatchProvider(t *testing.T) {
 	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
-		expected := uint32(2)
+		limit := uint32(2)
 		if family == contract.GCP {
-			expected = 3
+			limit = 3
 		}
 		for _, recovery := range []bool{false, true} {
-			for count := uint32(0); count <= expected+1; count++ {
+			for count := uint32(0); count <= limit+1; count++ {
 				t.Run(fmt.Sprintf("%d/%t/%d", family, recovery, count), func(t *testing.T) {
 					env, keys := genesisEnvironment(t, family, recovery)
 					keys.SetQualificationUses(count)
@@ -481,13 +477,17 @@ func TestInternalGenesisQualificationUsesMatchProvider(t *testing.T) {
 					init, _ := fixtureInitAdmission(t, env, admitted)
 					s, result := Initialize(context.Background(), init, env.Store, env.Trust.(contract.QualifyingTrust), env.Recovery, env.Crypto)
 					store := env.Store.(*memoryStore)
-					if count == expected {
+					if count > 0 && count <= limit {
 						if s == nil || result.Outcome != ObservedCurrent {
-							t.Fatal("exact provider qualification facts were refused", result)
+							t.Fatal("valid provider qualification counts were refused", result)
 						}
 						return
 					}
-					if s != nil || result.Outcome != EvidenceUnavailable || store.creates != 0 || store.cas != 0 {
+					want := failure(EvidenceUnavailable, SigningUnavailable)
+					if count > limit {
+						want = failure(IntegrityFailure, InvalidProof)
+					}
+					if s != nil || result != want || store.creates != 0 || store.cas != 0 {
 						t.Fatal("inexact provider qualification facts reached dependent writes", result)
 					}
 				})
@@ -754,6 +754,12 @@ type cancelledQualificationTrust struct {
 
 func (q cancelledQualificationTrust) QualifySigningBinding(ctx context.Context, b contract.PublicSigningBinding) contract.SigningQualificationResult {
 	result := q.QualifyingTrust.QualifySigningBinding(ctx, b)
+	q.cancel()
+	return result
+}
+
+func (q cancelledQualificationTrust) QualifySigningBindingScoped(ctx context.Context, b contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	result := q.QualifyingTrust.QualifySigningBindingScoped(ctx, b, scope)
 	q.cancel()
 	return result
 }

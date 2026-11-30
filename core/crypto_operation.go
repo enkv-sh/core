@@ -20,6 +20,7 @@ type cryptoOperation struct {
 	authority                                contract.ID
 	accessSource                             *contract.BindingTableRow
 	probeBinding                             contract.ID
+	keyContractID                            contract.ID
 	context                                  contract.ApplyContext
 	deadline                                 time.Time
 	bindings                                 []contract.BindingTableRow
@@ -140,6 +141,9 @@ func (op *cryptoOperation) keyUsesValid(kind contract.CryptoKind, result contrac
 	opened := uint64(0)
 	qualified := uint64(0)
 	qualificationExpected := uint64(0)
+	if kind == contract.CryptoAccessReplace {
+		qualificationExpected = uint64(cryptoPublicReadLimit(op.adapter, op.keyContract()))
+	}
 	probed := uint64(0)
 	wrapped := make(map[contract.ID]uint64, len(op.wrapCounts))
 	qualifiedBindings := make(map[contract.ID]uint64, len(op.qualificationCounts))
@@ -164,10 +168,7 @@ func (op *cryptoOperation) keyUsesValid(kind contract.CryptoKind, result contrac
 				(use.Purpose != contract.KeyUsePublicKeyRead && (use.Purpose != contract.KeyUsePrivateRoleProbe || op.probeBinding.IsZero() || use.BindingID != op.probeBinding)) {
 				return false
 			}
-			qualificationExpected = 2
-			if row.Binding.Provider == contract.GCP {
-				qualificationExpected = 3
-			}
+
 		case contract.CryptoCompare:
 			if use.Purpose == contract.KeyUsePublicKeyRead {
 				expected := op.qualificationCounts[use.BindingID]
@@ -217,7 +218,7 @@ func (op *cryptoOperation) keyUsesValid(kind contract.CryptoKind, result contrac
 		}
 	}
 	if op.context.OperationClass == contract.CryptoAccessReplacementClass && result == contract.CryptoSuccess {
-		if kind == contract.CryptoAccessReplace && (qualificationExpected == 0 || qualified != qualificationExpected) {
+		if kind == contract.CryptoAccessReplace && (qualificationExpected == 0 || qualified == 0 || qualified > qualificationExpected) {
 			return false
 		}
 		if kind == contract.CryptoAccessReplace && ((!op.probeBinding.IsZero() && probed != 1) || (op.probeBinding.IsZero() && probed != 0)) {
@@ -241,7 +242,7 @@ func (op *cryptoOperation) keyUsesValid(kind contract.CryptoKind, result contrac
 		}
 		if kind == contract.CryptoCompare {
 			for binding, expected := range op.qualificationCounts {
-				if qualifiedBindings[binding] != uint64(expected) {
+				if qualifiedBindings[binding] == 0 || qualifiedBindings[binding] > uint64(expected) {
 					return false
 				}
 			}
@@ -256,3 +257,17 @@ func (op *cryptoOperation) keyUsesValid(kind contract.CryptoKind, result contrac
 	}
 	return true
 }
+
+func cryptoPublicReadLimit(adapter contract.Crypto, expected contract.ID) uint32 {
+	selected, ok := adapter.(contract.KeyQualificationRuntime)
+	if !ok {
+		return 0
+	}
+	profile := selected.QualificationProfile()
+	if !profile.Valid() || profile.ContractID != expected {
+		return 0
+	}
+	return profile.PublicReadLimit
+}
+
+func (op *cryptoOperation) keyContract() contract.ID { return op.keyContractID }

@@ -250,7 +250,7 @@ func TestGeneratedPlanningResultBoundsAndOwnedNames(t *testing.T) {
 			t.Fatal("result gained uncharged variable backing", entryType.Field(at).Name)
 		}
 	}
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	invalid := publicConfigurationFixture(t)
 	for at := 0; at < 129; at++ {
 		invalid.Entries.Value = append(invalid.Entries.Value, generatedPlanningUnitEntry(t, fmt.Sprintf("n%03d", at)))

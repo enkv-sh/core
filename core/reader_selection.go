@@ -50,7 +50,7 @@ func qualifyBorrowedReaderPublicBasis(image PublicBasis, domain contract.ID, sto
 				basis.control.AuthorityKMSBinding = *row.CurrentBinding
 			}
 		}
-		if d.InterpretationID != contract.InterpretationID() || d.TrustID != d.NormalSigning.Binding.Trust {
+		if d.InterpretationID != d.NormalSigning.Binding.Interpretation || d.TrustID != d.NormalSigning.Binding.Trust {
 			return readerPublicBasis{}, contract.ReasonUnsupportedProfile
 		}
 		basis.digest = contract.Hash(image.Descriptor)
@@ -65,7 +65,7 @@ func qualifyBorrowedReaderPublicBasis(image PublicBasis, domain contract.ID, sto
 		if err != nil || digest != head.Succession.Subject.AfterControlDigest || !currentSigningProofs(head, control) || !successionProofValid(head) || !successorEvidenceValid(head, control) {
 			return basis, contract.ReasonTrustBasisInvalid
 		}
-		if head.Core.Domain != domain || head.Core.Store != store.Identity || head.Core.Coordinate != store.Coordinate || head.Core.NonBody != store.NonBody || head.Core.Trust != control.NormalSigning.Binding.Trust || head.Core.Epoch != control.NormalSigning.Binding.Epoch || head.Core.Interpretation != contract.InterpretationID() {
+		if head.Core.Domain != domain || head.Core.Store != store.Identity || head.Core.Coordinate != store.Coordinate || head.Core.NonBody != store.NonBody || head.Core.Trust != control.NormalSigning.Binding.Trust || head.Core.Epoch != control.NormalSigning.Binding.Epoch || !head.AcceptsProviderControl(store, control) {
 			return basis, contract.ReasonDomainBasisInvalid
 		}
 		for _, row := range image.Enrollment {
@@ -95,10 +95,10 @@ func qualifyBorrowedReaderPublicBasis(image PublicBasis, domain contract.ID, sto
 	if c.DomainID != domain {
 		return readerPublicBasis{}, contract.ReasonDomainBasisInvalid
 	}
-	if c.Provider != store.Family || c.StoreID != store.Identity || c.CoordinateID != store.Coordinate || c.NonBodyID != store.NonBody {
+	if !store.AcceptsControl(c) || c.Provider != store.Family || c.StoreID != store.Identity || c.CoordinateID != store.Coordinate || c.NonBodyID != store.NonBody {
 		return readerPublicBasis{}, contract.ReasonStoreBasisInvalid
 	}
-	if c.TrustInterpretationID != contract.TrustInterpretationID() || c.CompatibilityID != contract.CompatibilityID() || c.CryptoSupportID != contract.CryptoSupportID() || c.NormalSigning.Binding.Interpretation != contract.InterpretationID() {
+	if !store.ReadableState(c.CurrentControl) {
 		return readerPublicBasis{}, contract.ReasonUnsupportedProfile
 	}
 	if _, err := contract.ControlCoreLength(c); err != nil {
@@ -109,11 +109,7 @@ func qualifyBorrowedReaderPublicBasis(image PublicBasis, domain contract.ID, sto
 
 type readerSigningQualifier struct{ binding contract.PublicSigningBinding }
 
-func (q readerSigningQualifier) QualifySigningBinding(ctx context.Context, offered contract.PublicSigningBinding) contract.SigningQualificationResult {
-	return q.qualifyCandidateSigningBinding(ctx, offered).SigningQualificationResult
-}
-
-func (q readerSigningQualifier) qualifyCandidateSigningBinding(ctx context.Context, offered contract.PublicSigningBinding) candidateSigningQualification {
+func (q readerSigningQualifier) qualifyCandidateSigningBinding(ctx context.Context, offered contract.PublicSigningBinding, _ contract.ID) candidateSigningQualification {
 	if ctx == nil || ctx.Err() != nil {
 		return candidateSigningQualification{SigningQualificationResult: contract.SigningQualificationResult{Reason: contract.ReasonLimit}}
 	}
@@ -167,7 +163,7 @@ func (i *readerInvocation) loadPublicReadBasis(ctx context.Context, operation st
 	e := i.engine
 	basis := i.admission.basis
 	location := e.candidate.CandidateLocation()
-	if location.Provider != i.admission.store.Family || location.PrefixBeforeHEAD != i.admission.store.Prefix {
+	if location.Contracts != i.admission.store.Contracts || !contract.StoreLocationValid(location) || location.Provider != i.admission.store.Family || location.PrefixBeforeHEAD != i.admission.store.Prefix {
 		return empty, readerRefusal(contract.ReasonStoreBasisInvalid)
 	}
 	normal := readerSigningQualifier{binding: basis.control.NormalSigning}
@@ -175,11 +171,23 @@ func (i *readerInvocation) loadPublicReadBasis(ctx context.Context, operation st
 	if basis.control.Recovery != nil {
 		recovery = readerSigningQualifier{binding: basis.control.Recovery.Signing}
 	}
-	configBody, err := contract.EncodeStoreConfiguration(contract.StoreConfiguration{
-		Provider: location.Provider, ConstructionProfile: contract.StoreConstructionProfile, DomainID: i.admission.domain,
-		Region: location.Region, Bucket: location.Bucket, PrefixBeforeHEAD: location.PrefixBeforeHEAD, ExpectedOwner: location.ExpectedOwner,
-	})
-	if err != nil {
+	var configBody []byte
+	if basis.observation != nil {
+		configBody = basis.observation.StoreConfiguration
+	} else {
+		store := i.admission.store
+		selected := contract.StoreConfiguration{Provider: store.Family, ConstructionProfile: contract.StoreConstructionProfile,
+			StoreContractID: store.Contracts.Store, DomainID: i.admission.domain, Location: location.Location, Owner: location.Owner}
+		if !store.AcceptsStoreConfiguration(selected) {
+			return empty, readerRefusal(contract.ReasonStoreBasisInvalid)
+		}
+		var err error
+		configBody, err = contract.EncodeStoreConfiguration(selected)
+		if err != nil {
+			return empty, readerRefusal(contract.ReasonStoreBasisInvalid)
+		}
+	}
+	if len(configBody) == 0 {
 		return empty, readerRefusal(contract.ReasonStoreBasisInvalid)
 	}
 	anchor, result := anchorConfiguredCandidate(ctx, e.candidate, i.admission.domain, normal, recovery, configBody)

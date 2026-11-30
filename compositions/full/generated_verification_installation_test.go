@@ -13,7 +13,7 @@ import (
 // full_only: false
 func TestGeneratedOriginalVerificationInstallationUsesPureCryptoAdmission(t *testing.T) {
 	t.Setenv("CLOUDFLARE_API_TOKEN", "invalid-input-must-not-be-read-here")
-	runtime, err := enkvcrypto.New(contract.GCP, nil)
+	runtime, err := enkvcrypto.New(stateProviderContracts(contract.GCP), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

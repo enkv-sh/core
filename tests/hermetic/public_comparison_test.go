@@ -21,12 +21,17 @@ func comparisonGenesisInput(t *testing.T, env fixtureEnvironment, s *StateSessio
 	}
 	c := env.Store.(contract.StoreConfigurationSource).StoreConfiguration()
 	signing := s.root.CurrentAccess.Core.NormalSigning
+	// Independent complete public labels for the two fixture provider contracts.
+	display := fmt.Sprintf(`{"region":%q,"bucket":%q,"prefix":%q}`, c.Region, c.Bucket, c.PrefixBeforeHEAD)
+	if c.Provider == contract.AWS {
+		display = display[:len(display)-1] + fmt.Sprintf(`,"expected_owner":%q}`, c.ExpectedOwner)
+	}
 	input := contract.PublicConfiguration{
 		Entries:        contract.PublicField[[]contract.PublicEntry]{State: contract.PublicPresent},
 		Recipients:     contract.PublicField[[]contract.PublicRecipient]{State: contract.PublicPresent},
 		OutputBindings: contract.PublicField[[]contract.PublicOutputBinding]{State: contract.PublicPresent},
 		Routing:        contract.PublicField[[]contract.PublicRoutingRule]{State: contract.PublicPresent},
-		Store:          contract.PublicStoreSettings{DomainID: contract.PublicField[contract.ID]{State: contract.PublicPresent, Value: env.Domain}, Provider: contract.PublicField[contract.Family]{State: contract.PublicPresent, Value: c.Provider}, ConstructionProfile: contract.PublicField[uint16]{State: contract.PublicPresent, Value: c.ConstructionProfile}, Region: p(c.Region), Bucket: p(c.Bucket), Prefix: p(c.PrefixBeforeHEAD), ExpectedOwner: p(c.ExpectedOwner)},
+		Store:          contract.PublicStoreSettings{DomainID: contract.PublicField[contract.ID]{State: contract.PublicPresent, Value: env.Domain}, Provider: contract.PublicField[contract.Family]{State: contract.PublicPresent, Value: c.Provider}, ConstructionProfile: contract.PublicField[uint16]{State: contract.PublicPresent, Value: c.ConstructionProfile}, Region: p(c.Region), Bucket: p(c.Bucket), Prefix: p(c.PrefixBeforeHEAD), ExpectedOwner: p(c.ExpectedOwner), Location: observedPublicField([]byte(c.Location)), Owner: observedPublicField([]byte(c.Owner)), Display: observedPublicField([]byte(display))},
 		Authority:      contract.PublicAuthoritySettings{RecipientID: contract.PublicField[contract.ID]{State: contract.PublicPresent, Value: s.root.CurrentAccess.Core.AuthorityRecipientID}, Signing: contract.PublicSigningSettings{Provider: contract.PublicField[contract.Family]{State: contract.PublicPresent, Value: signing.Provider}, Selector: p(signing.KeySelector), PublicKey: contract.PublicField[[]byte]{State: contract.PublicPresent, Value: signing.SPKI}, Fingerprint: contract.PublicField[contract.ID]{State: contract.PublicPresent, Value: signing.Fingerprint}, Role: contract.PublicField[uint8]{State: contract.PublicPresent, Value: signing.Role}, Profile: contract.PublicField[uint16]{State: contract.PublicPresent, Value: signing.SigningProfile}}},
 		Recovery:       contract.PublicRecoverySettings{Enabled: contract.PublicField[bool]{State: contract.PublicPresent, Value: false}},
 	}
@@ -244,9 +249,10 @@ func TestReaderComparisonDesiredPublicSettingsDifferFromTrust(t *testing.T) {
 			case "domain":
 				input.Store.DomainID.Value[0] ^= 1
 			case "bucket":
-				input.Store.Bucket.Value = "other-valid-bucket"
+				publicFixtureStoreLocation(t, &input.Store, input.Store.Region.Value, "other-valid-bucket", input.Store.Prefix.Value, input.Store.ExpectedOwner.Value)
 				subject = contract.DiagnosticSubject{Kind: contract.SubjectStore}
-				field = contract.FieldBucket
+				field = contract.FieldStoreLocation
+				reason = contract.ReasonBytesDiffer
 			case "signing-selector":
 				input.Authority.Signing.Selector.Value = strings.TrimSuffix(input.Authority.Signing.Selector.Value, "1") + "2"
 				subject = contract.DiagnosticSubject{Kind: contract.SubjectAuthority}
@@ -326,7 +332,7 @@ func comparisonOutputFixture(t *testing.T) (context.Context, context.CancelFunc,
 	input := comparisonCurrentInput(t, env, s)
 	input.OutputBindings = publicPresent([]contract.PublicOutputBinding{{DestinationID: "destination", Destination: publicPresent(output.bindings[0].destination), Targets: publicPresent([]contract.PublicOutputTarget{hermeticPublicOutputTarget("/\nα", target.target)})}})
 	input.Routing = publicPresent([]contract.PublicRoutingRule{{Key: contract.PublicRoutingKey{EntrySelector: contract.PublicNamedEntry, EntryName: "/\nα"}, Destinations: publicPresent([]string{"destination"})}})
-	v := NewPublicConfigurationValidator(comparisonOutputInterpreter)
+	v := NewPublicConfigurationValidator(testPublicProviderSelection, comparisonOutputInterpreter)
 	return ctx, cancel, env, s, input, v
 }
 
@@ -361,7 +367,7 @@ func TestReaderComparisonProjectsCompleteOutputAndRouting(t *testing.T) {
 				verdict, field, reason = contract.ComparisonUnable, contract.FieldTargets, contract.ReasonInvalidInput
 				subject = contract.DiagnosticSubject{Kind: contract.SubjectOutputBinding, DestinationID: "destination"}
 			case "without-interpreter":
-				e.validator = NewPublicConfigurationValidator(nil)
+				e.validator = NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 				verdict, field, reason = contract.ComparisonUnable, contract.FieldTargets, contract.ReasonPublicFactUnavailable
 				subject = contract.DiagnosticSubject{Kind: contract.SubjectOutputBinding, DestinationID: "destination"}
 			}
@@ -441,7 +447,7 @@ func TestReaderComparisonProjectsCompleteOutputAndRouting(t *testing.T) {
 		}
 		want.Routing.Value[len(names)] = contract.PublicRoutingRule{Key: contract.PublicRoutingKey{EntrySelector: contract.PublicDefaultRoute}, Destinations: publicPresent([]string(nil))}
 		e, _, source := readerEngineFixture(t, env, selected)
-		validator := NewPublicConfigurationValidator(selected.admission.outputInterpreter)
+		validator := NewPublicConfigurationValidator(testPublicProviderSelection, selected.admission.outputInterpreter)
 		e.validator = validator
 		owned := validator.Validate(ctx, want)
 		inv := readerInvocationFixture(t, e, ctx)
@@ -519,7 +525,7 @@ func comparisonGeneratedFixture(t *testing.T) (context.Context, context.CancelFu
 func TestReaderComparisonGeneratedIntentAndLateEvidence(t *testing.T) {
 	ctx, cancel, env, s, input := comparisonGeneratedFixture(t)
 	defer cancel()
-	validator := NewPublicConfigurationValidator(nil)
+	validator := NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 	e, _, source := readerEngineFixture(t, env, s)
 	e.validator = validator
 	content, err := newGeneratedContent(s)
@@ -579,7 +585,7 @@ func TestReaderComparisonGeneratedIntentAndLateEvidence(t *testing.T) {
 				}
 			}
 			if kind == "without-interpreter" {
-				e.validator = NewPublicConfigurationValidator(nil)
+				e.validator = NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 				verdict = contract.ComparisonMatch
 			}
 
@@ -670,7 +676,7 @@ func TestReaderComparisonGenericFieldDifferencesKeepIndependentDifference(t *tes
 				desired.OutputBindings.Value[0].Targets.Value[0].ConsumerLocator.Value = "accepted/current"
 			} else {
 				ctx, cancel, env, selected, desired = comparisonGeneratedFixture(t)
-				validator = NewPublicConfigurationValidator(nil)
+				validator = NewPublicConfigurationValidator(testPublicProviderSelection, nil)
 				for i := range desired.Entries.Value {
 					if desired.Entries.Value[i].Name == "generated" {
 						desired.Entries.Value[i].Generated.ContentIntent = publicPresent(generatedFixtureCanonicalIntent(t, []byte(`{"value":"changed"}`), defaultGeneratedFixtureProfile()))
@@ -747,7 +753,7 @@ func TestReaderComparisonWithoutInterpreterKeepsCanonicalGroups(t *testing.T) {
 			if condition != "healthy" {
 				interpret = nil
 			}
-			e.validator = NewPublicConfigurationValidator(interpret)
+			e.validator = NewPublicConfigurationValidator(testPublicProviderSelection, interpret)
 
 			desired := ownPublicConfiguration(input)
 			if condition == "independent-difference" {

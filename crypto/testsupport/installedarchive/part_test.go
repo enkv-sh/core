@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/x509"
 	"enkv.sh/core/contract"
+	"enkv.sh/core/testsupport/providercell"
 
 	"testing"
 
@@ -97,8 +98,8 @@ func TestInstalledArchiveCurrentPublicSelection(t *testing.T) {
 		t.Run(family, func(t *testing.T) {
 			a := Load(t, family)
 			h, err := format.DecodeHead(a.MustObject(t, a.Location.PrefixBeforeHEAD+"/HEAD").Body)
-			if err != nil {
-				t.Fatal("HEAD", err)
+			if err != nil || h.Core.Interpretation != providercell.Contracts(a.Family).InterpretationID() {
+				t.Fatal("current selected HEAD", err)
 			}
 			obj, err := a.selectedObject(h.Core.Root)
 			if err != nil {

@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"enkv.sh/core/contract"
 	"enkv.sh/sdk/artifact"
 )
 
@@ -164,7 +165,12 @@ func TestNativeCLIArchivesInstallOutsideCheckout(t *testing.T) {
 			if err := os.Mkdir(emptyPath, 0700); err != nil {
 				t.Fatal(err)
 			}
-			out, diagnostic := runCLIArchiveCommand(t, ctx, executable, install, []string{"PATH=" + emptyPath}, "inspect", "--help")
+			installedEnv := []string{"PATH=" + emptyPath}
+			out, diagnostic := runCLIArchiveCommand(t, ctx, executable, install, installedEnv, "version")
+			if len(diagnostic) != 0 || string(out) != contract.CoreVersion+"\n" {
+				t.Fatal("installed CLI version differs", string(out), string(diagnostic))
+			}
+			out, diagnostic = runCLIArchiveCommand(t, ctx, executable, install, installedEnv, "inspect", "--help")
 			if len(diagnostic) != 0 || string(out) != installedInspectHelp {
 				t.Fatal("installed CLI help differs", string(out), string(diagnostic))
 			}

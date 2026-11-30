@@ -18,7 +18,11 @@ import (
 
 func nativePublicationFixture(t *testing.T, secret bool, slots ...string) (*fixture, fixtureEnvironment, publicationInput, publicationPrivate, string) {
 	t.Helper()
-	env := memoryScenarioEnvironment(t)
+	return nativePublicationFixtureEnvironment(t, memoryScenarioEnvironment(t), secret, slots...)
+}
+
+func nativePublicationFixtureEnvironment(t *testing.T, env fixtureEnvironment, secret bool, slots ...string) (*fixture, fixtureEnvironment, publicationInput, publicationPrivate, string) {
+	t.Helper()
 	f := newEnvironmentFixture(t, t.Context(), env, nil, false)
 	entries := []ApplyEntryInput{{Name: "plain", Recipients: []contract.ID{f.admission.admission.recipient}, ValueSource: contract.Supplied, ConfidentialityClass: contract.Plain,
 		InputEncoding: contract.InputEncodingRaw, OutputEncoding: contract.OutputEncodingRaw, InputBytes: []byte("private data")}}

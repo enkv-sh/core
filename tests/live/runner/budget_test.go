@@ -8,6 +8,7 @@ import (
 
 	"enkv.sh/core/contract"
 	"enkv.sh/core/format"
+	testtrust "enkv.sh/crypto/testsupport/trust"
 )
 
 const operationBodyAllowance = 5 << 20
@@ -402,6 +403,37 @@ func (s budgetTrust) QualifySigningBinding(ctx context.Context, binding contract
 	return trust.QualifySigningBinding(ctx, binding)
 }
 
+func (s budgetTrust) UsageProfile() contract.TrustUsageProfile {
+	if trust, ok := s.Trust.(contract.ScopedTrust); ok {
+		return trust.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+
+func (s budgetTrust) SignScoped(ctx context.Context, request contract.SignRequest, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SignResult {
+	usage := &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPrivateSigning}}}
+	trust, ok := s.Trust.(contract.ScopedTrust)
+	if !ok {
+		return contract.SignResult{Reason: contract.ReasonConstruction, Usage: usage}
+	}
+	if !s.budget.reserve(2, operationBodyAllowance, "", 0) {
+		return contract.SignResult{Reason: contract.ReasonLimit, Usage: usage}
+	}
+	return trust.SignScoped(ctx, request, binding, scope)
+}
+
+func (s budgetTrust) QualifySigningBindingScoped(ctx context.Context, binding contract.PublicSigningBinding, scope contract.TrustUsageScope) contract.SigningQualificationResult {
+	usage := &contract.TrustUsageRecord{Scope: scope, Uses: []contract.TrustUse{{Kind: contract.TrustPublicKeyRead}}}
+	trust, ok := s.Trust.(contract.ScopedSigningQualifier)
+	if !ok {
+		return contract.SigningQualificationResult{Reason: contract.ReasonConstruction, Usage: usage}
+	}
+	if !s.budget.reserve(6, 3*operationBodyAllowance, "", 0) {
+		return contract.SigningQualificationResult{Reason: contract.ReasonLimit, Usage: usage}
+	}
+	return trust.QualifySigningBindingScoped(ctx, binding, scope)
+}
+
 func (b *runBudget) reserveCustody(operation string, count int) bool {
 	if count < 1 {
 		return false
@@ -422,4 +454,44 @@ func (b *runBudget) reserveCustody(operation string, count int) bool {
 		return false
 	}
 	return b.reserve(uint64(2*calls), uint64(calls)*operationBodyAllowance, "", 0)
+}
+
+// full_only: false
+func TestLiveTrustBudgetPreservesScopedDispatch(t *testing.T) {
+	for _, family := range []contract.Family{contract.AWS, contract.GCP} {
+		signer := testtrust.New(t, family, contract.Hash([]byte("budget signer")))
+		id := contract.Hash([]byte("budget binding"))
+		binding := contract.PublicSigningBinding{Schema: contract.CanonicalSchema, Role: contract.NormalSigningRole, Provider: family, SigningProfile: contract.P256SigningProfile, BindingID: id, KeySelector: signer.KeySelector(), SPKI: signer.PublicKey(), Fingerprint: contract.Hash(signer.PublicKey()), Binding: contract.BindingSubject{Domain: id, Coordinate: id, Store: id, Trust: signer.Identity(), PublicKey: contract.Hash(signer.PublicKey()), Interpretation: id, ControlIncarnationID: id, Epoch: 1}}
+		request, err := contract.NewBindingRequest(binding.Binding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		budget := &runBudget{limits: liveLimits{Requests: 8, BodyBytes: 4 * operationBodyAllowance}}
+		trust := budgetTrust{Trust: signer, budget: budget}
+		profile := trust.UsageProfile()
+		scope, err := contract.NewTrustUsageScope(id, profile.ContractID, binding, contract.OrdinaryWrapSubject, id, &request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed := trust.SignScoped(context.Background(), request, binding, scope)
+		if len(signed.Signature) == 0 || signed.Usage == nil || contract.ValidateTrustUsage(scope, profile, *signed.Usage, true) != nil || signer.Calls() != 1 {
+			t.Fatal("scoped signing was not forwarded", signed, signer.Calls())
+		}
+		qualificationScope, err := contract.NewTrustUsageScope(id, profile.ContractID, binding, contract.OrdinaryWrapSubject, id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		qualified := trust.QualifySigningBindingScoped(context.Background(), binding, qualificationScope)
+		if qualified.Qualified != 1 || qualified.Usage == nil || contract.ValidateTrustUsage(qualificationScope, profile, *qualified.Usage, true) != nil || signer.QualificationCalls() != 1 {
+			t.Fatal("scoped qualification was not forwarded", qualified, signer.QualificationCalls())
+		}
+		if got := budget.snapshot(); got.Requests != 8 || got.BodyBytes != 4*operationBodyAllowance {
+			t.Fatal("scoped calls changed existing reservations", got)
+		}
+		denied := trust.SignScoped(context.Background(), request, binding, scope)
+		refused := trust.QualifySigningBindingScoped(context.Background(), binding, qualificationScope)
+		if denied.Reason != contract.ReasonLimit || denied.Usage == nil || contract.ValidateTrustUsage(scope, profile, *denied.Usage, false) != nil || denied.Usage.Uses[0].Counts.Total() != 0 || refused.Reason != contract.ReasonLimit || refused.Usage == nil || contract.ValidateTrustUsage(qualificationScope, profile, *refused.Usage, false) != nil || refused.Usage.Uses[0].Counts.Total() != 0 || signer.Calls() != 1 || signer.QualificationCalls() != 1 {
+			t.Fatal("budget refusal dispatched or lost zero-use evidence")
+		}
+	}
 }

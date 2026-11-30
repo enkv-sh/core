@@ -601,3 +601,13 @@ func TestPublicBasisAdmitsLegalLargeRegistryInBothForms(t *testing.T) {
 	next, _ := localSelectedSignerSuccessor(t, env, selected)
 	check(next)
 }
+
+func (t localOperatorPanicTrust) UsageProfile() contract.TrustUsageProfile {
+	if route, ok := t.Trust.(contract.ScopedTrust); ok {
+		return route.UsageProfile()
+	}
+	return contract.TrustUsageProfile{}
+}
+func (s localOperatorPanicTrust) SignScoped(context.Context, contract.SignRequest, contract.PublicSigningBinding, contract.TrustUsageScope) contract.SignResult {
+	panic(s.signal)
+}

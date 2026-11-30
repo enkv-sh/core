@@ -29,7 +29,7 @@ func TestAccessStageRetirementBeforeWorkRegistration(t *testing.T) {
 	for _, name := range []string{"expired", "session-cancelled", "caller-cancelled", "used"} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r, err := New(contract.GCP, nil)
+				r, err := New(testProviderContracts(contract.GCP), nil)
 				if err != nil {
 					t.Fatal(err)
 				}

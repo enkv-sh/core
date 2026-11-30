@@ -410,6 +410,98 @@ func nativePublicationBinaries(t *testing.T, binaries nativeOutputExecutables) m
 }
 
 // full_only: false
+func TestPublicNativeAWSValueType(t *testing.T) {
+	output := newNativePublicationServer(t)
+	binaries := buildNativeOutputExecutables(t, output.server.URL)
+	s := newWorkflowServer(t, "aws", false)
+	s.childLimit, s.childRequestLimit, s.objectLimit = 24, 2048, 512
+	path := filepath.Join(t.TempDir(), "configuration.json")
+	if err := os.WriteFile(path, workflowSetup(t, s, false), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(phase string, policy observer.Policy, input []byte, args ...string) workflowChild {
+		return workflowRunEnvironment(t, s, binaries.cli, phase, policy, input, binaries.Environment(t, path), append(args, "--source", path, "--source-format", "json", "--json")...)
+	}
+	workflowResult(t, run("init", observer.Policy{}, nil, "init"), "success")
+	const account = "123456789012"
+	const physical = "arn:aws:secretsmanager:us-east-1:" + account + ":secret:API_TOKEN"
+	const key = "aws:" + physical + "-AbCd12"
+	pair := workflowReadPair(t, path)
+	coordinate := nativePublicationCoordinate(t, hex.EncodeToString(pair.descriptor.DomainID[:]), "ENKV/OUTPUT/AWS-SECRETS-MANAGER/v1", physical)
+	output.expect(account, map[string][]byte{key: []byte("hello")})
+	nativePublicationSource(t, path, func(source map[string]any) {
+		source["entries"] = map[string]any{"API_TOKEN": map[string]any{"confidentiality": "plain", "recipients": []any{}, "source": map[string]any{"kind": "supplied", "value": "hello"}}}
+		source["outputs"] = map[string]any{"destinations": map[string]any{"aws": map[string]any{"plugin": "aws-secrets-manager", "settings": map[string]any{"account": account, "region": "us-east-1"}}}, "routing": map[string]any{"default": []string{"aws"}}}
+	})
+	setType := func(mode string) {
+		nativePublicationSource(t, path, func(source map[string]any) {
+			destinations := source["outputs"].(map[string]any)["destinations"].(map[string]any)
+			destinations["aws"].(map[string]any)["settings"].(map[string]any)["value_type"] = mode
+		})
+	}
+	workflowResult(t, run("apply", observer.Policy{}, nil, "apply"), "success")
+	first := nativePublicationDecode(t, run("apply", observer.Policy{}, nil, "publish", "--name", "API_TOKEN"), map[string][]string{coordinate: {"create-empty", "write-value"}}, "success")
+	textVersion := *first.Payload.Entries[0].Actions[1].Attempt
+	setType("string")
+	nativePublicationCombined(t, run("noop", observer.Policy{NoKMS: true}, nil, "apply", "--publish"), map[string][]string{coordinate: {""}}, "no-op", "no-op")
+	setType("binary")
+	before := output.effectCount()
+	workflowResult(t, run("apply", observer.Policy{}, nil, "apply"), "success")
+	if before != output.effectCount() {
+		t.Fatal("apply changed the remote version")
+	}
+	output.expectAWSBinary(key, true)
+	second := nativePublicationDecode(t, run("apply", observer.Policy{}, nil, "publish", "--name", "API_TOKEN"), map[string][]string{coordinate: {"write-value"}}, "success")
+	binaryVersion := *second.Payload.Entries[0].Actions[0].Attempt
+	output.mu.Lock()
+	text, bin := output.versions[key][textVersion], output.versions[key][binaryVersion]
+	versionCount := len(output.versions[key])
+	output.mu.Unlock()
+	if versionCount != 2 || textVersion == binaryVersion || text.field != "SecretString" || bin.field != "SecretBinary" || string(text.value) != "hello" || string(bin.value) != "hello" {
+		t.Fatal("field switch lost the original version or created an incorrect successor")
+	}
+	nativePublicationDecode(t, run("noop", observer.Policy{NoKMS: true}, nil, "publish", "--name", "API_TOKEN"), map[string][]string{coordinate: {""}}, "no-op")
+	// The supplied file representation is independent of the AWS field.
+	nativePublicationSource(t, path, func(source map[string]any) {
+		entry := source["entries"].(map[string]any)["API_TOKEN"].(map[string]any)
+		entry["source"] = map[string]any{"kind": "supplied", "bytes": "AP8="}
+	})
+	output.expect(account, map[string][]byte{key: {0, 255}})
+	workflowResult(t, run("apply", observer.Policy{}, nil, "apply"), "success")
+	nativePublicationDecode(t, run("apply", observer.Policy{}, nil, "publish", "--name", "API_TOKEN"), map[string][]string{coordinate: {"write-value"}}, "success")
+	output.checkValues(t, []string{key}, false)
+
+	// A rejected text write must preserve the separately acknowledged empty secret.
+	const emptyKey = "aws:arn:aws:secretsmanager:us-east-1:" + account + ":secret:INVALID_TEXT-AbCd12"
+	nativePublicationSource(t, path, func(source map[string]any) {
+		entries := source["entries"].(map[string]any)
+		entries["INVALID_TEXT"] = entries["API_TOKEN"]
+	})
+	setType("string")
+	output.expect(account, map[string][]byte{emptyKey: {0, 255}})
+	workflowResult(t, run("apply", observer.Policy{}, nil, "apply"), "success")
+	before = output.effectCount()
+	failed := run("apply", observer.Policy{}, nil, "publish", "--name", "INVALID_TEXT")
+	var refused nativePublicationOutput
+	if json.Unmarshal(failed.out, &refused) != nil || failed.code != 2 || refused.State != "effect-terminal-failure" || refused.Summary != "output-mixed-terminal" || len(refused.Payload.Entries) != 1 || len(refused.Payload.Entries[0].Actions) != 2 {
+		t.Fatal("invalid text lost its separate birth and write outcomes", failed.code, refused.State, refused.Summary)
+	}
+	actions := refused.Payload.Entries[0].Actions
+	birth, write := actions[0], actions[1]
+	if birth.Action == nil || *birth.Action != "create-empty" || birth.Disposition != "acknowledged" || birth.Evidence == nil || birth.Evidence.Locator == nil || *birth.Evidence.Locator != emptyKey[len("aws:"):]+"?stage=AWSCURRENT" || write.Action == nil || *write.Action != "write-value" || write.Disposition != "rejected" || write.Evidence == nil || write.Evidence.Class != "qualified-no-effect" || write.Evidence.Entry != "not-entered" || output.effectCount() != before+1 {
+		t.Fatal("invalid text lost its empty birth or reached the value endpoint", birth.Disposition, write.Disposition)
+	}
+	output.mu.Lock()
+	empty, exists := output.objects[emptyKey]
+	versions := len(output.versions[emptyKey])
+	output.mu.Unlock()
+	if !exists || len(empty) != 0 || versions != 0 {
+		t.Fatal("invalid text changed or removed the acknowledged empty secret")
+	}
+
+}
+
+// full_only: false
 func TestPublicNativePublicationAllProfilesWithoutRecovery(t *testing.T) {
 	nativePublicationDomainCells(t, false)
 }

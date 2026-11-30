@@ -35,6 +35,9 @@ func NewReconstructionVerifier(r *Runtime, routeID contract.ID, pins contract.Re
 	if r == nil || routeID.IsZero() || !validDeadline(deadline) || !reconstructionPinsValid(pins, r.family) {
 		return nil, ErrAdmission
 	}
+	if _, _, ok := pins.ReadProfile.CryptoIDs(r.contracts); !ok {
+		return nil, ErrAdmission
+	}
 	var id contract.ID
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, ErrAdmission
@@ -167,8 +170,12 @@ func (v *ReconstructionVerifier) verifySelected(ctx context.Context, selected co
 		!reconstructionSelectionMatches(v.pins, selected) {
 		return contract.CryptoInvalidAdmission
 	}
-	index, packetContext, ok := checkConsumerSelection(selected, r.family)
-	if !ok {
+	compatibility, support, qualified := v.pins.ReadProfile.CryptoIDs(r.contracts)
+	if !qualified {
+		return contract.CryptoStoredAuthenticationFailed
+	}
+	index, packetContext, ok := checkConsumerValueProfile(selected, r.family, compatibility, support)
+	if !ok || !consumerEntryWrapsPresent(selected) {
 		return contract.CryptoInvalidAdmission
 	}
 	if code := sessionCancellation(ctx, a); code != contract.CryptoSuccess {
