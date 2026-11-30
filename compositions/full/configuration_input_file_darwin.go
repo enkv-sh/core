@@ -1,11 +1,37 @@
-//go:build darwin
+//go:build darwin && cgo
 
 package compositionfull
 
+/*
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sys/syslimits.h>
+
+static int configuration_input_path(int fd, char *path) {
+ if (fcntl(fd, F_GETPATH, path) == -1) return errno;
+ return 0;
+}
+
+static int configuration_input_block_output(sigset_t *original) {
+ sigset_t block;
+ if (sigemptyset(&block) == -1) return errno;
+ if (sigaddset(&block, SIGTTOU) == -1) return errno;
+ return pthread_sigmask(SIG_BLOCK, &block, original);
+}
+
+static int configuration_input_restore_signals(const sigset_t *original) {
+ return pthread_sigmask(SIG_SETMASK, original, NULL);
+}
+*/
+import "C"
+
 import (
 	"bytes"
-	"golang.org/x/sys/unix"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 func configurationInputTerminalState(fd int) (*unix.Termios, error) {
@@ -21,10 +47,9 @@ func configurationInputFlush(fd int) error {
 // The local fcntl(2) contract supplies a MAXPATHLEN buffer for F_GETPATH.
 // Reopen only a descriptor-derived path and authenticate the opened vnode.
 func configurationInputWriteDescriptor(fd int) (int, error) {
-	var path [1024]byte // Darwin MAXPATHLEN and PATH_MAX from sys/syslimits.h.
-	_, _, errno := unix.Syscall(unix.SYS_FCNTL, uintptr(fd), unix.F_GETPATH, uintptr(unsafe.Pointer(&path[0])))
-	if errno != 0 {
-		return -1, errno
+	var path [C.PATH_MAX]byte
+	if code := C.configuration_input_path(C.int(fd), (*C.char)(unsafe.Pointer(&path[0]))); code != 0 {
+		return -1, unix.Errno(code)
 	}
 	end := bytes.IndexByte(path[:], 0)
 	if end <= 0 || path[0] != '/' {
@@ -34,18 +59,14 @@ func configurationInputWriteDescriptor(fd int) (int, error) {
 }
 
 // The final ioctls must run on a locked thread with SIGTTOU blocked.
-// Darwin sigset_t is uint32. The XNU sigprocmask syscall takes set pointers.
 func configurationInputBlockOutputSignal() (func() error, error) {
-	block := uint32(1) << uint(unix.SIGTTOU-1)
-	var original uint32
-	_, _, errno := unix.RawSyscall(unix.SYS_SIGPROCMASK, 1, uintptr(unsafe.Pointer(&block)), uintptr(unsafe.Pointer(&original)))
-	if errno != 0 {
-		return nil, errno
+	var original C.sigset_t
+	if code := C.configuration_input_block_output(&original); code != 0 {
+		return nil, unix.Errno(code)
 	}
 	return func() error {
-		_, _, errno := unix.RawSyscall(unix.SYS_SIGPROCMASK, 3, uintptr(unsafe.Pointer(&original)), 0)
-		if errno != 0 {
-			return errno
+		if code := C.configuration_input_restore_signals(&original); code != 0 {
+			return unix.Errno(code)
 		}
 		return nil
 	}, nil

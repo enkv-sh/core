@@ -236,7 +236,7 @@ func Load(path string, options Options) (Resolved, error) {
 
 // LoadForConfidentialInput accepts settings only after the opened source has
 // been shown independent of input. The same handle supplies the parsed bytes.
-func LoadForConfidentialInput(ctx context.Context, path string, options Options, input io.Reader) (Resolved, error) {
+func LoadForConfidentialInput(ctx context.Context, path string, options Options, input io.Reader) (settings Resolved, resultErr error) {
 	if ctx == nil || ctx.Err() != nil {
 		return Resolved{}, errConfiguration
 	}
@@ -251,27 +251,31 @@ func LoadForConfidentialInput(ctx context.Context, path string, options Options,
 	if err != nil {
 		return Resolved{}, errConfiguration
 	}
+	defer func() {
+		if err := closeFile(); err != nil {
+			settings, resultErr = Resolved{}, errConfiguration
+		}
+	}()
 	info, err := file.Stat()
 	if err != nil {
-		closeFile()
 		return Resolved{}, errConfiguration
 	}
 	if !info.Mode().IsRegular() {
 		if err := file.SetReadDeadline(deadline); err != nil {
-			closeFile()
 			return Resolved{}, errConfiguration
 		}
 	}
 	joined := make(chan struct{})
+	var cancellationCloseErr error
 	stop := context.AfterFunc(ctx, func() {
 		defer close(joined)
-		closeFile()
+		cancellationCloseErr = closeFile()
 	})
-	settings, err := loadConfigurationFile(file, options, closeFile)
+	settings, err = loadConfigurationFile(file, options, closeFile)
 	if !stop() {
 		<-joined
 	}
-	if ctx.Err() != nil {
+	if cancellationCloseErr != nil || ctx.Err() != nil {
 		return Resolved{}, errConfiguration
 	}
 	return settings, err

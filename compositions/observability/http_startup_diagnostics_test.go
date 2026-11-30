@@ -90,11 +90,15 @@ func runTLSStartupDiagnosticChild(t *testing.T, mode string) {
 	}
 	owner := &tlsStartupPeerOwner{listener: listener}
 	peerDone := make(chan error, 1)
+	peerJoined := false
 	earlyWritten := make(chan struct{})
 	go func() { peerDone <- serveTLSStartupPeer(ctx, owner, earlyWritten) }()
 	defer func() {
 		cancel()
 		owner.close()
+		if peerJoined {
+			return
+		}
 		select {
 		case err := <-peerDone:
 			if err != nil {
@@ -176,6 +180,18 @@ func runTLSStartupDiagnosticChild(t *testing.T, mode string) {
 	}
 	if !barrierEntered || observedPeerError != nil || err == nil {
 		t.Fatalf("controlled TLS startup result invalid: barrier=%t peer_failed=%t refused=%t", barrierEntered, observedPeerError != nil, err != nil)
+	}
+	if err := transport.close(); err != nil {
+		t.Fatal("TLS startup transport cleanup failed", err)
+	}
+	select {
+	case err := <-peerDone:
+		peerJoined = true
+		if err != nil {
+			t.Fatal("TLS peer failed", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("TLS peer did not observe closure before the deadline")
 	}
 	fmt.Println("tls_startup_peer_joined first_delivery_accepted=true second_delivery_refused=true")
 }

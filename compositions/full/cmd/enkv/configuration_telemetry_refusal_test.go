@@ -19,6 +19,13 @@ import (
 	compositionfull "enkv.sh/compositions/full"
 )
 
+func closeCommandTestFile(t *testing.T, file *os.File) {
+	t.Helper()
+	if err := file.Close(); err != nil {
+		t.Error("test file cleanup", err)
+	}
+}
+
 // full_only: false
 func TestRecognizedConfigurationTelemetrySetupRefusalsReturnOneJSONResult(t *testing.T) {
 	for _, command := range []struct{ name, operation, sourceOption string }{
@@ -166,7 +173,12 @@ func TestConfidentialSetTelemetrySourceAliases(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer input.Close()
+			inputOwned := true
+			defer func() {
+				if inputOwned {
+					closeCommandTestFile(t, input)
+				}
+			}()
 			selected := settings
 			switch condition {
 			case "hard-link", "symbolic-link":
@@ -181,6 +193,7 @@ func TestConfidentialSetTelemetrySourceAliases(t *testing.T) {
 			case "descriptor":
 				selected = fmt.Sprintf("/dev/fd/%d", input.Fd())
 			case "pipe":
+				inputOwned = false
 				if err := input.Close(); err != nil {
 					t.Fatal(err)
 				}
@@ -189,12 +202,19 @@ func TestConfidentialSetTelemetrySourceAliases(t *testing.T) {
 					t.Fatal(err)
 				}
 				input = reader
-				defer input.Close()
+				inputOwned = true
+				defer func() {
+					if writer != nil {
+						closeCommandTestFile(t, writer)
+					}
+				}()
 				if _, err := writer.Write(body); err != nil {
 					t.Fatal(err)
 				}
-				if err := writer.Close(); err != nil {
-					t.Fatal(err)
+				closeErr := writer.Close()
+				writer = nil
+				if closeErr != nil {
+					t.Fatal(closeErr)
 				}
 				selected = fmt.Sprintf("/dev/fd/%d", input.Fd())
 			}
@@ -203,11 +223,12 @@ func TestConfidentialSetTelemetrySourceAliases(t *testing.T) {
 				t.Fatal(err)
 			}
 			observer := os.NewFile(uintptr(duplicate), "input-observer")
-			defer observer.Close()
+			defer closeCommandTestFile(t, observer)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			called := false
 			var out, diagnostic bytes.Buffer
+			inputOwned = false
 			code := runSetWithSetter(ctx, []string{"--source", source, "--source-format", "json", "--name", "entry", "--telemetry-config", selected, "--json"}, input, &out, &diagnostic,
 				func(context.Context, string, configuration.Format, string, io.ReadCloser, compositionfull.SetOptions) (*compositionfull.SetResult, error) {
 					called = true
@@ -251,7 +272,12 @@ func TestConfidentialSetIndependentTelemetryConfiguration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer file.Close()
+			ownedFile := file
+			defer func() {
+				if ownedFile != nil {
+					closeCommandTestFile(t, ownedFile)
+				}
+			}()
 			var input io.ReadCloser = file
 			args := []string{"--source", filepath.Join(t.TempDir(), "configuration.json"), "--source-format", "json", "--name", "entry", "--json"}
 			switch condition {
@@ -261,12 +287,15 @@ func TestConfidentialSetIndependentTelemetryConfiguration(t *testing.T) {
 				input = &setCommandInput{}
 				args = append(args, "--telemetry-config", settings)
 			case "plain-control":
-				file.Close()
+				ownedFile = nil
+				if err := file.Close(); err != nil {
+					t.Fatal(err)
+				}
 				file, err = os.Open(settings)
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer file.Close()
+				ownedFile = file
 				input = file
 				args = append(args, "--telemetry-config", settings, "--confidential=false")
 			default:
@@ -276,6 +305,9 @@ func TestConfidentialSetIndependentTelemetryConfiguration(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			var out, diagnostic bytes.Buffer
+			if input == file {
+				ownedFile = nil
+			}
 			code := runSetWithSetter(ctx, args, input, &out, &diagnostic,
 				func(_ context.Context, _ string, _ configuration.Format, _ string, owned io.ReadCloser, options compositionfull.SetOptions) (*compositionfull.SetResult, error) {
 					called = true

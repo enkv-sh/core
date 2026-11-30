@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestConfidentialConfigurationSourceIndependence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer input.Close()
+			closeInput := configurationTestClose(t, input)
 			selected := settings
 			var source io.Reader = input
 			var settingsOwner *os.File
@@ -42,12 +43,12 @@ func TestConfidentialConfigurationSourceIndependence(t *testing.T) {
 			case "unknown-input":
 				source = strings.NewReader(body)
 			case "same-file":
-				input.Close()
+				closeInput()
 				input, err = os.Open(settings)
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer input.Close()
+				configurationTestClose(t, input)
 				source = input
 			case "descriptor":
 				if _, err := input.WriteString(body); err != nil {
@@ -62,11 +63,12 @@ func TestConfidentialConfigurationSourceIndependence(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer read.Close()
+				configurationTestClose(t, read)
+				closeWrite := configurationTestClose(t, write)
 				if _, err := write.WriteString(body); err != nil {
 					t.Fatal(err)
 				}
-				write.Close()
+				closeWrite()
 				if condition == "pipe-alias" {
 					source = read
 				}
@@ -83,7 +85,7 @@ func TestConfidentialConfigurationSourceIndependence(t *testing.T) {
 						t.Fatal(err)
 					}
 					read := os.NewFile(uintptr(fd), "FIFO input")
-					defer read.Close()
+					configurationTestClose(t, read)
 					source = read
 				}
 			case "defaults":
@@ -133,12 +135,11 @@ func TestConfidentialConfigurationSourceIndependence(t *testing.T) {
 // full_only: false
 func TestConfidentialConfigurationControllingTerminalAliases(t *testing.T) {
 	master, slavePath := configurationTestTerminal(t)
-	defer master.Close()
 	slave, err := os.OpenFile(slavePath, os.O_RDWR|unix.O_NOCTTY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer slave.Close()
+	configurationTestClose(t, slave)
 	if err := configurationTestTerminalModes(int(slave.Fd())); err != nil {
 		t.Fatal(err)
 	}
@@ -152,14 +153,14 @@ func TestConfidentialConfigurationControllingTerminalAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ready.Close()
-	defer readyWriter.Close()
+	configurationTestClose(t, ready)
+	configurationTestClose(t, readyWriter)
 	gate, gateWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer gate.Close()
-	defer gateWriter.Close()
+	configurationTestClose(t, gate)
+	configurationTestClose(t, gateWriter)
 	command.ExtraFiles = []*os.File{readyWriter, gate}
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
@@ -201,8 +202,8 @@ func TestConfidentialConfigurationControllingTerminalChild(t *testing.T) {
 	}
 	ready := os.NewFile(3, "ready")
 	gate := os.NewFile(4, "gate")
-	defer ready.Close()
-	defer gate.Close()
+	configurationTestClose(t, ready)
+	configurationTestClose(t, gate)
 	if _, err := ready.Write([]byte{1}); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +259,7 @@ func TestConfidentialConfigurationReadCancellation(t *testing.T) {
 					t.Fatal(err)
 				}
 				settingsOwner, writer = read, write
-				defer read.Close()
+				configurationTestClose(t, read)
 				path = fmt.Sprintf("/dev/fd/%d", read.Fd())
 				settingsFlags = configurationTestInputFlags(t, read)
 			} else {
@@ -272,20 +273,20 @@ func TestConfidentialConfigurationReadCancellation(t *testing.T) {
 				}
 				writerFD, err := unix.Open(path, unix.O_WRONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 				if err != nil {
-					unix.Close(keeper)
-					t.Fatal(err)
+					closeErr := unix.Close(keeper)
+					t.Fatal(errors.Join(err, closeErr))
 				}
 				writer = os.NewFile(uintptr(writerFD), "telemetry FIFO writer")
 				if err := unix.Close(keeper); err != nil {
 					t.Fatal(err)
 				}
 			}
-			defer writer.Close()
+			closeWriter := configurationTestClose(t, writer)
 			input, err := os.CreateTemp(t.TempDir(), "confidential")
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer input.Close()
+			configurationTestClose(t, input)
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
 			done := make(chan error, 1)
@@ -303,7 +304,7 @@ func TestConfidentialConfigurationReadCancellation(t *testing.T) {
 				}
 				if !errors.Is(err, unix.EPIPE) || time.Since(started) > time.Second {
 					cancel()
-					writer.Close()
+					closeWriter()
 					select {
 					case <-done:
 					case <-time.After(time.Second):
@@ -316,7 +317,7 @@ func TestConfidentialConfigurationReadCancellation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer unix.Close(observerFD)
+			configurationTestClose(t, os.NewFile(uintptr(observerFD), "FIFO observer"))
 			// The prefix must leave the queue before cancellation. This
 			// establishes that the loader entered its read and now waits
 			// with its writer still open.
@@ -335,14 +336,13 @@ func TestConfidentialConfigurationReadCancellation(t *testing.T) {
 				time.Sleep(time.Millisecond)
 			}
 
-			if condition == "complete" {
+			switch condition {
+			case "complete":
 				if _, err := writer.WriteString(`1,"logs":{"level":"off"}}`); err != nil {
 					t.Fatal(err)
 				}
-				if err := writer.Close(); err != nil {
-					t.Fatal(err)
-				}
-			} else if condition == "cancel" || condition == "cancel-pipe" {
+				closeWriter()
+			case "cancel", "cancel-pipe":
 				cancel()
 			}
 			select {
@@ -353,7 +353,7 @@ func TestConfidentialConfigurationReadCancellation(t *testing.T) {
 			case <-time.After(2500 * time.Millisecond):
 				// Close the test writer only after recording failure. This
 				// permits bounded cleanup of a failing reader.
-				writer.Close()
+				closeWriter()
 				select {
 				case <-done:
 				case <-time.After(time.Second):
@@ -366,4 +366,16 @@ func TestConfidentialConfigurationReadCancellation(t *testing.T) {
 
 		})
 	}
+}
+
+func configurationTestClose(t *testing.T, file *os.File) func() {
+	t.Helper()
+	closeFile := sync.OnceFunc(func() {
+		t.Helper()
+		if err := file.Close(); err != nil {
+			t.Error("configuration test file close", err)
+		}
+	})
+	t.Cleanup(closeFile)
+	return closeFile
 }

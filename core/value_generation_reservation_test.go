@@ -38,12 +38,13 @@ func generatedEmptyPredecessorForFamily(t testing.TB, family contract.Family) *S
 	t.Helper()
 	id := generatedVectorID
 	binding := generatedPublicBinding(t, 65)
-	if family == contract.AWS {
+	switch family {
+	case contract.AWS:
 		binding.Provider, binding.ProtectionClass = contract.AWS, contract.HardwareProtection
 		binding.KeySelector = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000001"
-	} else if family == contract.GCP {
+	case contract.GCP:
 		binding.KeySelector = "projects/fixture-project/locations/us-central1/keyRings/fixture/cryptoKeys/fixture/cryptoKeyVersions/1"
-	} else {
+	default:
 		t.Fatal("unsupported predecessor provider")
 	}
 	spki, err := hex.DecodeString("3059301306072a8648ce3d020106082a8648ce3d030107034200043b3b69c250bef28de6d54c056c3ead1a4b4b1fb7d3acf1e936376f0f50cd9e5d1f82d8916a8ae0dbd28615676d405aa6a528727def8fad991fdd53dd67153b4e")

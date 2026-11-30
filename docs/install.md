@@ -12,8 +12,7 @@ release and read its platform requirements and known limits. If the release
 has no downloadable native archive, there is no binary installation path for
 that release yet. Do not substitute GitHub's source-code archive.
 
-Use beta.2 for new domains only. It uses a new stored domain format.
-This release has no migration from a beta.1 domain.
+Use beta.3 with a new domain. This release does not provide a migration for an earlier beta domain.
 
 | Your machine | Archive suffix | Requirement |
 |---|---|---|
@@ -26,18 +25,18 @@ that a particular OS version meets the release requirements.
 
 ## 2. Download the archive
 
-Download the exact archive through your browser over HTTPS. Beta.2 uses the following archive names.
+Download the exact archive from the selected release over HTTPS. The beta.3 archive names are shown below. Check the asset list for your platform.
 
 ```text
-enkv-full-0.1.0-beta.2-darwin-arm64.tar.gz
-enkv-full-0.1.0-beta.2-linux-amd64.tar.gz
+enkv-full-0.1.0-beta.3-darwin-arm64.tar.gz
+enkv-full-0.1.0-beta.3-linux-amd64.tar.gz
 ```
 
 For a terminal download, copy the archive's HTTPS asset link from the release
 page. Replace both values below with that release's actual name and link:
 
 ```sh
-archive='enkv-full-0.1.0-beta.2-darwin-arm64.tar.gz'
+archive='enkv-full-0.1.0-beta.3-darwin-arm64.tar.gz'
 archive_url='PASTE_HTTPS_ARCHIVE_ASSET_URL'
 curl --fail --location --proto '=https' --proto-redir '=https' \
   --output "$archive" "$archive_url"
@@ -54,13 +53,14 @@ Run these commands in the download directory. Set `archive` to the file you
 actually downloaded, including the correct platform suffix:
 
 ```sh
-archive='enkv-full-0.1.0-beta.2-darwin-arm64.tar.gz'
+archive='enkv-full-0.1.0-beta.3-darwin-arm64.tar.gz'
 install_dir=$(mktemp -d) || exit 1
 tar -xzf "$archive" -C "$install_dir" || exit 1
 mkdir -p "$HOME/.local/bin" || exit 1
 install -m 0755 "$install_dir/enkv" "$HOME/.local/bin/enkv" || exit 1
 export PATH="$HOME/.local/bin:$PATH"
 command -v enkv
+enkv version
 enkv --help
 ```
 
@@ -71,7 +71,7 @@ check `command -v enkv` again. If it finds a different installation, resolve the
 PATH order before using your domain.
 
 Expected result: `enkv --help` prints the supported commands and exits
-successfully. Run `enkv version` to check the local Core version. Both commands
+successfully. For the beta.3 archive, `enkv version` prints `v0.1.3`. Both commands
 work without cloud credentials. Use the retained archive to verify the exact build.
 
 ## 4. Approve the binary on macOS if required

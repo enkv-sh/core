@@ -200,7 +200,7 @@ func consumeReaderManifest(t *testing.T, artifact []byte) {
 			if json.Unmarshal(body, &payload) != nil {
 				t.Fatal("consumer response decode")
 			}
-			transport := payload.Payload.Data
+			var transport string
 			if destination.Provider == "aws-secrets-manager" {
 				want := strings.TrimSuffix(oracle.locator, "?stage=AWSCURRENT")
 				if payload.ARN != want || payload.Binary == nil || payload.Text != nil {

@@ -17,7 +17,7 @@ func configurationTestTerminal(t *testing.T) (*os.File, string) {
 		t.Fatal(err)
 	}
 	master := os.NewFile(uintptr(fd), "test terminal master")
-	t.Cleanup(func() { master.Close() })
+	configurationTestClose(t, master)
 	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
 		t.Fatal(err)
 	}

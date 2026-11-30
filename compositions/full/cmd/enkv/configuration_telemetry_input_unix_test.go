@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -55,11 +56,13 @@ func TestConfidentialSetTelemetryWaitCancellation(t *testing.T) {
 			}
 			writerFD, err := unix.Open(settings, unix.O_WRONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 			if err != nil {
-				unix.Close(keeper)
+				if closeErr := unix.Close(keeper); closeErr != nil {
+					t.Error("FIFO reader cleanup", closeErr)
+				}
 				t.Fatal(err)
 			}
 			writer := os.NewFile(uintptr(writerFD), "settings FIFO writer")
-			defer writer.Close()
+			defer closeCommandTestFile(t, writer)
 			if err := unix.Close(keeper); err != nil {
 				t.Fatal(err)
 			}
@@ -67,8 +70,8 @@ func TestConfidentialSetTelemetryWaitCancellation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer input.Close()
-			defer inputWriter.Close()
+			defer closeCommandTestFile(t, input)
+			defer closeCommandTestFile(t, inputWriter)
 			const secret = "synthetic confidential input"
 			if _, err := inputWriter.WriteString(secret); err != nil {
 				t.Fatal(err)
@@ -87,7 +90,19 @@ func TestConfidentialSetTelemetryWaitCancellation(t *testing.T) {
 			defer func() {
 				if !joined {
 					cancel()
-					child.Wait()
+					if err := child.Wait(); err != nil {
+						var exit *exec.ExitError
+						if !errors.As(err, &exit) {
+							t.Error("telemetry child cleanup", err)
+							return
+						}
+						status, ok := exit.Sys().(syscall.WaitStatus)
+						killed := ok && status.Signaled() && status.Signal() == syscall.SIGKILL
+						refused := ok && status.Exited() && status.ExitStatus() == 2
+						if !killed && !refused {
+							t.Error("unexpected telemetry child cleanup exit", err)
+						}
+					}
 				}
 			}()
 			started := time.Now()

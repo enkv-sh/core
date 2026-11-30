@@ -594,7 +594,8 @@ func configurationRecoveryCapture(t testing.TB, ctx context.Context, selected *S
 func configurationRecoveryCheckedDescriptor(t testing.TB, descriptor contract.Descriptor, configuration contract.StoreConfiguration, physical bool) contract.Descriptor {
 	t.Helper()
 	selected := providercell.Contracts(configuration.Provider)
-	if descriptor.Contracts != selected && !(descriptor.Contracts == (contract.ProviderContracts{}) && configuration.ConstructionProfile == 2) {
+	unboundFixture := descriptor.Contracts == (contract.ProviderContracts{}) && configuration.ConstructionProfile == 2
+	if descriptor.Contracts != selected && !unboundFixture {
 		t.Fatal("recovery setup semantic tuple differs from selected constructor")
 	}
 	descriptor.Contracts, descriptor.Checks = selected, qualifiedcell.Checks(configuration.Provider)

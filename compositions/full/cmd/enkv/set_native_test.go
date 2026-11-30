@@ -124,14 +124,14 @@ func setNativePipeCase(t *testing.T, mode string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer input.Close()
-	defer writer.Close()
+	defer closeCommandTestFile(t, input)
+	defer closeCommandTestFile(t, writer)
 	notice, noticeWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer notice.Close()
-	defer noticeWriter.Close()
+	defer closeCommandTestFile(t, notice)
+	defer closeCommandTestFile(t, noticeWriter)
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -420,7 +420,7 @@ func TestSetNativeTerminalConfirmationAndCancellation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer slave.Close()
+			defer closeCommandTestFile(t, slave)
 			modes, err := setNativeTerminalModes(slave)
 			if err != nil || modes.Lflag&unix.ECHO == 0 {
 				t.Fatal("terminal fixture must start with echo enabled", err)
@@ -435,7 +435,7 @@ func TestSetNativeTerminalConfirmationAndCancellation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer inputSlave.Close()
+				defer closeCommandTestFile(t, inputSlave)
 			}
 			binary, err := os.Executable()
 			if err != nil {
@@ -447,8 +447,8 @@ func TestSetNativeTerminalConfirmationAndCancellation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer receipt.Close()
-			defer receiptWriter.Close()
+			defer closeCommandTestFile(t, receipt)
+			defer closeCommandTestFile(t, receiptWriter)
 			child := exec.CommandContext(ctx, binary, "-test.run=^TestSetNativeTerminalConfirmationAndCancellation$")
 			child.Env = append(os.Environ(), "ENKV_SET_NATIVE_TERMINAL="+mode, "ENKV_SET_NATIVE_SOURCE="+path)
 			child.Stdin = inputSlave
@@ -704,7 +704,7 @@ func TestSetNativeStreamsPreserveExactBytes(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					defer file.Close()
+					defer closeCommandTestFile(t, file)
 					child.Stdin = file
 				}
 				if kind == "file" {
@@ -716,7 +716,7 @@ func TestSetNativeStreamsPreserveExactBytes(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					defer file.Close()
+					defer closeCommandTestFile(t, file)
 					child.Stdin = file
 				}
 				var out, diagnostic bytes.Buffer

@@ -160,10 +160,10 @@ func (v GeneratorAuthoritySubject) validate() error {
 		delta := length - v.ConditionalLength
 		return delta == 273 || delta == 266 || delta == 265
 	}
-	if !validLengths(coreLength) && !(grantedFinal && coreLength >= 32 && validLengths(coreLength-32)) {
-		return ErrRecord
+	if validLengths(coreLength) || (grantedFinal && coreLength >= 32 && validLengths(coreLength-32)) {
+		return nil
 	}
-	return nil
+	return ErrRecord
 }
 
 func writeGeneratorAuthoritySubject(w *cryptoWriter, v GeneratorAuthoritySubject) {

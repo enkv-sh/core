@@ -187,7 +187,11 @@ func TestConfigurationInputFilePreservesFileBytes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer reader.Close()
+			defer func() {
+				if err := reader.Close(); err != nil {
+					t.Error("inherited input cleanup", err)
+				}
+			}()
 			flags := configurationInputFlags(t, reader)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()

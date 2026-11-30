@@ -41,7 +41,11 @@ func TestConfigurationInputFileTerminalRestore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer input.Close()
+			defer func() {
+				if err := input.Close(); err != nil {
+					t.Error("inherited input cleanup", err)
+				}
+			}()
 			before, err := configurationInputTerminalState(int(input.Fd()))
 			if err != nil {
 				t.Fatal(err)
